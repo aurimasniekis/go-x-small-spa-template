@@ -17,8 +17,7 @@ Ordered by how much duplicated code they remove.
   wrong: usernames without case, the last administrator cannot be deleted,
   disabled or demoted, nobody changes their own role, disabling ends sessions
   and tokens in the same transaction, two-factor reset, optimistic versions.
-- **Use cases:** Foreman, Chronicle and Cirrus `internal/identity`; here
-  `internal/identity`.
+- **Use cases:** several applications; here `internal/identity`.
 - **API:** `sqlusers.New(db *sqlitedb.DB, opts...) *Store` implementing what
   `webapi` asks of a user store, `sqlusers.Migrations() fs.FS`,
   `NewService(store, policy) *Service` with `Create`, `Update(ctx, id, input, ifVersion)`,
@@ -36,12 +35,11 @@ Ordered by how much duplicated code they remove.
 - **Needed:** enqueue in the caller's transaction, event patterns, HMAC
   signature with a timestamp, growing pauses with a limit, `netpolicy` on every
   connection including redirects, manual retry, retention.
-- **Use cases:** Chronicle and Cirrus `publish/webhooks.go`; here
-  `internal/publish`.
+- **Use cases:** several applications; here `internal/publish`.
 - **API:** `webhook.New(db, keyring, policy, opts...)`, `Enqueue(ctx, tx, Event)`,
   `Run(ctx)`, `Sign`, `Verify(secret, header, body, now, tolerance)`.
 - **Compatibility:** new package; the header name must be configurable, since
-  receivers of the existing applications check theirs.
+  existing receivers check the one they know.
 - **Consumer:** `hooks.Enqueue(ctx, tx, webhook.Event{Type: "user.created", Data: …})`.
 - **Tests:** a rolled-back transaction sends nothing; a private address is
   refused after a DNS change; an old signature fails; a restart continues.
@@ -52,8 +50,7 @@ Ordered by how much duplicated code they remove.
 - **Needed:** one row per section with a version, defaults, validation, and
   secrets sealed with `keyring`. A secret is never returned; leaving it out
   keeps it, a value replaces it, and only an explicit clear removes it.
-- **Use cases:** `settings/settings.go` of Foreman, Chronicle, Cirrus; here
-  `internal/settings`.
+- **Use cases:** several applications; here `internal/settings`.
 - **API:** `var Mail = settings.Define[MailValues]("mail", defaults, validate, settings.Secrets("password"))`,
   `Mail.Get(ctx, q)`, `Mail.Put(ctx, tx, values, secrets, ifVersion)`,
   `Mail.Secret(ctx, q, "password")`.
@@ -67,7 +64,7 @@ Ordered by how much duplicated code they remove.
 - **Now:** `jobs.Periodic` blocks and tells nobody what it did.
 - **Needed:** a list of jobs with interval, last and next run, duration, error,
   runs and failures; start one now; never two runs of one job at a time.
-- **Use cases:** `app/app.go` of Foreman, Chronicle, Cirrus; here `internal/scheduler`.
+- **Use cases:** several applications; here `internal/scheduler`.
 - **API:** `jobs.NewScheduler(log, jobs.Job{Name, Description, Every, Run}...)`,
   `Run(ctx)`, `Status() []Status`, `Start(name) error` (`jobs.ErrRunning`).
 - **Compatibility:** `Periodic` stays.
@@ -82,7 +79,7 @@ Ordered by how much duplicated code they remove.
   changes a global of huma, so servers made in parallel (tests) race.
 - **Needed:** declare operation, permission and MCP exposure together; read
   them back for the MCP server and the documentation; `Install` safe to repeat.
-- **Use cases:** `httpapi/api.go` of Foreman, Chronicle, Cirrus and here.
+- **Use cases:** several applications; here `internal/httpapi`.
 - **API:** `ops := humakit.NewOperations(api, can)`,
   `humakit.Add(ops, op, rule, handler)`, `ops.List()`.
 - **Compatibility:** `Install` keeps its signature.
@@ -95,8 +92,8 @@ Ordered by how much duplicated code they remove.
 - **Now:** passwords in environment variables, or a command.
 - **Needed:** while no user exists, a one-time token in the log opens a setup
   page. Throttled, constant time, and only one of two parallel requests wins.
-- **Use cases:** here `internal/setup`; Foreman, Chronicle and Cirrus bootstrap
-  from the environment only.
+- **Use cases:** here `internal/setup`; other applications bootstrap from the
+  environment only.
 - **API:** `setup.New(users, throttle)`, `NewToken() string`, `Required(ctx)`,
   `Complete(ctx, token, input)`.
 - **Compatibility:** new package.
@@ -111,7 +108,7 @@ Ordered by how much duplicated code they remove.
   and oldest entry; a cleanup by age with an exact preview. For the audit log
   this needs `auditchain.PrunePreview(ctx, before)`, since only the chain knows
   what it may remove.
-- **Use cases:** here `internal/storage`; disk usage pages of Foreman and Orbit.
+- **Use cases:** here `internal/storage`; disk usage pages of other applications.
 - **API:** `storage.Table{…}`, `storage.Files(dir, suffix)`,
   `Cleanup(ctx, id, olderThan, dryRun) (Result, error)`.
 - **Compatibility:** new package; one new method on `auditchain.Store`.

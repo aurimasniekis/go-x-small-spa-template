@@ -1,11 +1,9 @@
 <!-- template:file -->
 # Design system
 
-Values taken from `web/src/styles/tokens.css` and `index.css` of the five
-applications, and from class names in their components. The rule for
-differences: Foreman wins unless there is a reason, and the reason is given.
-`ts-x-ui` keeps Foreman's CSS variable names (`--bg-canvas`) and Tailwind names
-(`bg-surface`, `text-muted`).
+The values of the design: colours, type, sizes, layers, breakpoints and motion.
+There is a dark and a light theme. `ts-x-ui` uses CSS variable names such as
+`--bg-canvas` and Tailwind names such as `bg-surface` and `text-muted`.
 
 ## Colours
 
@@ -56,21 +54,21 @@ at the given opacity).
 
 ### Charts
 
-| Token | Dark | Light | From |
-| ----- | ---- | ----- | ---- |
-| chart 1 | `#338CED` | `#257DE0` | F |
-| chart 2 | `#E76624` | `#F47230` | F |
-| chart 3 | `#00A888` | `#00B894` | F |
-| chart 4 | `#D28E05` | `#F2A600` | F |
-| chart 5 | `#E24D8B` | `#EE7FAC` | F |
-| chart 6 | `#0AAC23` | `#008A17` | F |
-| chart 7 | `#9887EF` | `#6A4CE2` | F |
-| chart 8 | `#EB6263` | `#EC4647` | W |
-| other | `#8D9AAD` | `#8A8A86` | F |
-| band | `rgba(156,163,175,.16)` | `rgba(71,78,92,.14)` | W |
-| grid | `rgba(255,255,255,.06)` | `rgba(15,23,42,.08)` | W |
-| axis | `#878E9D` | `#5F6675` | W |
-| cursor | `rgba(255,255,255,.28)` | `rgba(15,23,42,.3)` | W |
+| Token | Dark | Light |
+| ----- | ---- | ----- |
+| chart 1 | `#338CED` | `#257DE0` |
+| chart 2 | `#E76624` | `#F47230` |
+| chart 3 | `#00A888` | `#00B894` |
+| chart 4 | `#D28E05` | `#F2A600` |
+| chart 5 | `#E24D8B` | `#EE7FAC` |
+| chart 6 | `#0AAC23` | `#008A17` |
+| chart 7 | `#9887EF` | `#6A4CE2` |
+| chart 8 | `#EB6263` | `#EC4647` |
+| other | `#8D9AAD` | `#8A8A86` |
+| band | `rgba(156,163,175,.16)` | `rgba(71,78,92,.14)` |
+| grid | `rgba(255,255,255,.06)` | `rgba(15,23,42,.08)` |
+| axis | `#878E9D` | `#5F6675` |
+| cursor | `rgba(255,255,255,.28)` | `rgba(15,23,42,.3)` |
 
 Several light chart colours are below 3:1 on white: a chart always needs a table
 or text beside it, never colour alone.
@@ -93,7 +91,7 @@ or text beside it, never colour alone.
 ## Type
 
 Inter Variable for text and JetBrains Mono Variable for code, bundled with
-fontsource. Ligatures are off in code (F).
+fontsource. Ligatures are off in code: operators must read it as typed.
 
 | Utility | Size | Weight |
 | ------- | ---- | ------ |
@@ -104,9 +102,6 @@ fontsource. Ligatures are off in code (F).
 | body | .875 rem | normal |
 | meta | .75 rem | 500 |
 | micro | .6875 rem | 500 |
-
-Descriptions are often written as `text-[13px] leading-5` in all applications;
-a named size for it would remove most arbitrary values.
 
 ## Size and shape
 
@@ -120,15 +115,15 @@ a named size for it would remove most arbitrary values.
 | Navigation item | 32 px |
 | Badge, chip | 20, 22 px |
 | Table | header 32, row 36 px; 32 in the audit log, 44 for users |
-| Sidebar, rail | 240, 60 px |
+| Sidebar, rail | 240 (a variable), 60 px |
 | Tab bar, compact header | 56, 44 px |
-| Page, wide page | 1100, 1600 px |
+| Page, wide page | 1100, 1600 (a variable) px |
 | Settings navigation, content | 176 (`w-44`), 1080 px |
 | Dialog | Tailwind `max-w` sm, md, xl (size lg), 3xl (size xl) |
-| Sheet | 400 px by default; 360 to 560 in use |
+| Sheet | 400 px by default; 360 to 560 |
 | Command palette | 640 px |
 
-Spacing is Tailwind's 4 px scale, not changed by any application.
+Spacing is Tailwind's 4 px scale, unchanged.
 
 | Shadow | Value |
 | ------ | ----- |
@@ -147,8 +142,7 @@ Spacing is Tailwind's 4 px scale, not changed by any application.
 | 80 | tooltip |
 | 90 | skip link |
 
-Orbit adds 35 for the iOS status bar fill, 80 for its combobox list and 100 for
-a debug overlay. In the library the combobox uses 70 like other popovers.
+The combobox list uses 70, like other popovers.
 
 ## Breakpoints
 
@@ -162,57 +156,8 @@ a debug overlay. In the library the combobox uses 70 like other popovers.
 (max-width: 767.98px), (display-mode: standalone) and (pointer: coarse) and (max-width: 1023.98px)
 ```
 
-CSS and JavaScript must use the same query. Playhead does this with a
-`mobile-shell` variant that follows `data-shell="mobile"` on the shell.
+CSS and JavaScript must use the same query.
 
 ## Motion
 
 150 ms by default with `cubic-bezier(.16, 1, .3, 1)`; sheets take 220 ms.
-
-## Differences and decisions
-
-| Topic | F | C | W | O, P | Decision |
-| ----- | - | - | - | ---- | -------- |
-| Themes | dark, light | same | same | dark only | both. O and P can force dark until checked in light |
-| Role names | warning, success, danger | same | same | time, location, urgent, same dark colours | F; alias file for O and P |
-| Easing name | `ease-standard` | same | same | `ease-orbit`, `ease-playhead` | F; alias |
-| Muted text | `#878E9D` | same | same | `#868D9B` | F; no visible difference |
-| Sidebar width | 240 | 220 | 220 | 240 | variable, 240 by default |
-| Sidebar density | header 56, text 14, search 36, status 28 px | header 52, text 13.5, search 32, status 24 | as C | own layout | F, with `density="compact"` for C and W |
-| Wide page | 1600 | same | same | 1400 | 1600, as a variable |
-| Chart utilities | `bg-chart1` | none | `bg-chart-1` | none | one naming plus aliases; both are in use |
-| Chart colours | 7 + other | none | 8 + weather | none | F's, W's eighth and W's drawing tokens |
-| Ember | none | none | `#F97316` / `#FB923C`, light `#EA580C` / `#9A3412` | none | stays in Cirrus |
-| Weather colours | none | none | `--chart-temp`, `-cold`, `-precip`, `-prob`, `-wind` | none | stays in Cirrus |
-| Code ligatures | off | default | default | default | off: operators must read as typed |
-| Code, diff, shadow tokens | yes | yes | yes | none; shadow opacity fixed at .6 | F |
-| Table | 32 / 36 | same | same | O: 42 / 46 or 36, groups 44 | F, with a comfortable density |
-| Phone list row | none | none | none | 52 | take from O and P |
-| Page bottom padding | default | same | same | O 48, P 64 on desktop | a shell prop |
-| Capture bar, mini player | none | none | none | O 52, P 60; P also has `shadow-bar` | stays in the apps; the shell has a slot and a height variable |
-| iOS standalone fixes, `.sticky-top`, `standalone` variant | none | none | none | yes | take from O and P: they fix problems F, C and W would also have when installed |
-| `short-landscape` variant | none | none | none | P | stays in Playhead |
-| Logo gradient | own | own | own | `#6366F1` to `#818CF8` | per application |
-| Sonner's stylesheet | imported as a file, removed from the script at build | same | same | left as is | F: a strict CSP refuses the injected style. Offer the Vite plugin from `/vite` |
-
-## Alias file for Orbit and Playhead
-
-Load it after the library's CSS and delete it when the old names are gone.
-
-```css
-@theme inline {
-  --color-time: var(--accent-warning);
-  --color-time-fg: var(--accent-warning-fg);
-  --color-time-soft: var(--accent-warning-bg);
-  --color-location: var(--accent-success);
-  --color-location-fg: var(--accent-success-fg);
-  --color-location-soft: var(--accent-success-bg);
-  --color-urgent: var(--accent-danger);
-  --color-urgent-fg: var(--accent-danger-fg);
-  --color-urgent-soft: var(--accent-danger-bg);
-  --ease-orbit: cubic-bezier(0.16, 1, 0.3, 1);
-  --ease-playhead: cubic-bezier(0.16, 1, 0.3, 1);
-}
-```
-
-This is a draft; it was not built against either application.
