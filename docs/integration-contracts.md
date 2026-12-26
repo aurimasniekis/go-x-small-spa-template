@@ -10,12 +10,13 @@ what is stable and why. Everything is below `/api/v1`.
 | ----- | -------- |
 | Errors | RFC 9457 `application/problem+json` from go-x `apperr`: `status`, `code`, `title`, `detail`, `errors: [{field, message}]`; request ID in `X-Request-ID`; `Retry-After` on 429 |
 | Sessions | HttpOnly cookie from go-x `auth/webapi`; unsafe requests need `X-CSRF-Token`, whose value `GET /auth/me` returns |
-| Tokens | `Authorization: Bearer …`, same permissions model |
+| Tokens | `Authorization: Bearer …`, same permissions model. With it the cookie is not read, and a bad or empty token is 401; other schemes leave the session |
+| Audit actor | `via` is `session` or `token`, `run` the session's or the token's ID |
 | Permissions | `object:action`; `*` matches anything |
 | Lists | complete: `{items: []}`; paged: `{items: [], next_cursor?}` with `limit` and `cursor` |
 | Versions | `ETag` on resources that can be edited, `If-Match` on `PUT`; 412 when someone else was faster |
 | Secrets | never returned. `has_<secret>` says one is stored; leaving the field out keeps it; `clear_<secret>: true` removes it |
-| Live changes | SSE `GET /changes` (go-x `changefeed`): `position`, `change {seq,type,id,action}`, `gap`, `end` |
+| Live changes | SSE `GET /changes` (go-x `changefeed`): `position`, `change {seq,type,id,action}`, `gap`. The connection closes, with no last event, when the session or token ends (checked every 30 s, at once after a sign-out) and when the server shuts down: reconnect |
 
 ## Endpoints
 

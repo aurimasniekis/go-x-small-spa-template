@@ -172,14 +172,17 @@ type auditEvent struct {
 	Actor  struct {
 		Name string `json:"name"`
 		Via  string `json:"via"`
+		Run  string `json:"run"`
 	} `json:"actor"`
 	Target struct {
 		ID string `json:"id"`
 	} `json:"target"`
 	Details map[string]any `json:"details"`
 	Meta    struct {
-		Via string `json:"via"`
-		IP  string `json:"ip"`
+		Via       string `json:"via"`
+		IP        string `json:"ip"`
+		RequestID string `json:"request_id"`
+		UserAgent string `json:"user_agent"`
 	} `json:"meta"`
 }
 

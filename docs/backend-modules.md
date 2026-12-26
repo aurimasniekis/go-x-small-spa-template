@@ -15,7 +15,6 @@
 | `internal/storage` | usage and cleanup |
 | `internal/publish` | webhooks and Pulse |
 | `internal/mcpapi`, `internal/terralink` | the API for assistants and for Terraform |
-| `internal/drain` | ends streams at shutdown |
 | `internal/webui` | the embedded interface |
 | `internal/apptest` | a whole server for tests |
 
