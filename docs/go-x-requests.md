@@ -110,11 +110,11 @@ Ordered by how much duplicated code they remove.
 - **Needed:** categories (a table, or files in a directory) with count, bytes
   and oldest entry; a cleanup by age with an exact preview. For the audit log
   this needs `auditchain.PrunePreview(ctx, before)`, since only the chain knows
-  what it may remove.
+  what it may remove. It is in auditchain v0.6.0, and the template uses it.
 - **Use cases:** here `internal/storage`; disk usage pages of Foreman and Orbit.
 - **API:** `storage.Table{…}`, `storage.Files(dir, suffix)`,
   `Cleanup(ctx, id, olderThan, dryRun) (Result, error)`.
-- **Compatibility:** new package; one new method on `auditchain.Store`.
+- **Compatibility:** new package. The `auditchain.Store` method is done.
 - **Consumer:** `storage.New(db, dir, categories)`.
 - **Tests:** the preview equals what the cleanup removes; the newest entry of
   the audit chain stays and the chain still verifies.
@@ -130,4 +130,3 @@ Ordered by how much duplicated code they remove.
 | `sqlitedb` | `Backup(ctx, path, dir, keep)`: consistent, keeps the newest n | `internal/store/backup.go` | a backup during writes opens and passes `integrity_check` |
 | `auth/webapi` | its OpenAPI description, with exported request types | `internal/httpapi/authdocs.go` | every route is described and every description has a route |
 | `auth/webapi` | choose token or session, set the audit actor, end streams when a session ends | `internal/app/app.go` | a signed-out browser's event stream closes |
-| `apperr` | `WithRetryAfter(d)` | the field is set by hand | the header is present on 429 |

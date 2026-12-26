@@ -121,12 +121,10 @@ func (a *App) auditStorage() storage.Category {
 	const size = "length(details) + length(actor_name) + length(target_name) + length(user_agent) + 300"
 	c := storage.Table{Name: "audit_events", Time: "at", Bytes: size}.Category(a.Store, "audit", "Audit log",
 		"What people and the server did. The newest event is always kept.")
-	// What Chain.Prune removes: everything up to the newest event that is old
-	// enough, except the newest one of all.
-	c.Due = func(ctx context.Context, before time.Time) (due storage.Amount, err error) {
-		err = a.Store.Read().QueryRowContext(ctx, `SELECT count(*), coalesce(sum(`+size+`), 0) FROM audit_events WHERE seq <=
-			(SELECT max(seq) FROM audit_events WHERE at < ? AND seq < (SELECT max(seq) FROM audit_events))`, before.UnixMilli()).Scan(&due.Count, &due.Bytes)
-		return due, err
+	// The chain decides what Prune removes, so it also measures that.
+	c.Due = func(ctx context.Context, before time.Time) (storage.Amount, error) {
+		events, bytes, err := a.Store.Chain.PrunePreview(ctx, before)
+		return storage.Amount{Count: events, Bytes: bytes}, err
 	}
 	c.Clean = func(ctx context.Context, before time.Time) (storage.Amount, error) {
 		due, err := c.Due(ctx, before)
