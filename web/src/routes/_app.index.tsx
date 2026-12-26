@@ -1,15 +1,16 @@
-import { Badge, Button, Card, EmptyState, KVList, MetricCard } from '@aurimasniekis/ts-x-ui'
+import { Badge, Button, Card, EmptyState, KVList } from '@aurimasniekis/ts-x-ui'
 import { useClient } from '@aurimasniekis/ts-x-ui/api'
 import { displayName, useAuth } from '@aurimasniekis/ts-x-ui/auth'
 import { DashboardLayout, Page } from '@aurimasniekis/ts-x-ui/layouts'
 import { NavLink } from '@aurimasniekis/ts-x-ui/navigation'
-import { PermissionGate, useCan } from '@aurimasniekis/ts-x-ui/permissions'
+import { PermissionGate } from '@aurimasniekis/ts-x-ui/permissions'
 import { healthQuery, HealthStatus, versionQuery } from '@aurimasniekis/ts-x-ui/settings'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { Rocket } from 'lucide-react'
 // example:begin
-import { useFeature } from '@aurimasniekis/ts-x-ui/permissions'
+import { MetricCard } from '@aurimasniekis/ts-x-ui'
+import { useCan, useFeature } from '@aurimasniekis/ts-x-ui/permissions'
 import { resourcesQuery } from '@/resources/queries'
 // example:end
 
