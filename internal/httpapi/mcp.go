@@ -79,8 +79,32 @@ func AddMCP(ops *Operations, m MCP) {
 
 // TerraLinkType is a resource or data source Terraform can use.
 type TerraLinkType struct {
-	Name    string `json:"name" doc:"Type in Terraform"`
-	Summary string `json:"summary"`
+	Name        string               `json:"name" doc:"Type in Terraform"`
+	Summary     string               `json:"summary"`
+	Description string               `json:"description,omitempty" doc:"Markdown"`
+	Notes       []string             `json:"notes,omitempty" doc:"Markdown"`
+	Attributes  []TerraLinkAttribute `json:"attributes"`
+	Example     string               `json:"example,omitempty" doc:"Terraform configuration"`
+	ImportID    string               `json:"import_id,omitempty" doc:"What the ID of an import is; missing when it cannot be imported"`
+}
+
+// TerraLinkAttribute is an attribute of a TerraLinkType. One that is neither
+// required nor optional can only be read.
+type TerraLinkAttribute struct {
+	Name        string   `json:"name" doc:"Attributes of nested objects have their parent's name in front: parent.name"`
+	Type        string   `json:"type" doc:"Type in Terraform, such as set(string)"`
+	Description string   `json:"description,omitempty"`
+	Required    bool     `json:"required,omitempty"`
+	Optional    bool     `json:"optional,omitempty"`
+	Sensitive   bool     `json:"sensitive,omitempty"`
+	WriteOnly   bool     `json:"write_only,omitempty" doc:"Never stored by Terraform"`
+	Replaces    bool     `json:"replaces,omitempty" doc:"A change makes a new instance"`
+	Default     string   `json:"default,omitempty" doc:"As written in Terraform"`
+	Values      []string `json:"values,omitempty" doc:"The allowed values"`
+	Min         *int64   `json:"min,omitempty"`
+	Max         *int64   `json:"max,omitempty"`
+	MinLength   *int64   `json:"min_length,omitempty"`
+	MaxLength   *int64   `json:"max_length,omitempty"`
 }
 
 // TerraLinkInfo is what the server offers to Terraform.

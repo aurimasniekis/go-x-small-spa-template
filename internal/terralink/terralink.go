@@ -62,10 +62,14 @@ func Describe(f *link.Frozen, publicURL string) httpapi.TerraLinkInfo {
 		Resources: []httpapi.TerraLinkType{}, DataSources: []httpapi.TerraLinkType{}}
 	doc := f.Document()
 	for id, r := range doc.Resources {
-		info.Resources = append(info.Resources, httpapi.TerraLinkType{Name: typeName(id), Summary: r.Docs.Summary})
+		t := describeType(id, r.Docs, r.Attributes)
+		if r.Lifecycle.Import {
+			t.ImportID = r.Identity.ImportIDDescription
+		}
+		info.Resources = append(info.Resources, t)
 	}
 	for id, d := range doc.DataSources {
-		info.DataSources = append(info.DataSources, httpapi.TerraLinkType{Name: typeName(id), Summary: d.Docs.Summary})
+		info.DataSources = append(info.DataSources, describeType(id, d.Docs, d.Attributes))
 	}
 	byName := func(a, b httpapi.TerraLinkType) int { return strings.Compare(a.Name, b.Name) }
 	slices.SortFunc(info.Resources, byName)

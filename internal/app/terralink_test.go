@@ -53,6 +53,11 @@ func TestTerraLink(t *testing.T) {
 	if len(info.Resources) != len(fixtures.Resources) || info.Endpoint != s.URL {
 		t.Errorf("described as %+v", info)
 	}
+	for _, r := range info.Resources {
+		if len(r.Attributes) == 0 || r.Example == "" || r.ImportID == "" {
+			t.Errorf("%s is not described: %+v", r.Name, r)
+		}
+	}
 
 	// Without terralink:manage, or the resource's own permission, nothing runs.
 	path := "/terralink/v1/links/" + s.Link().ID() + "/resources/settings/read"

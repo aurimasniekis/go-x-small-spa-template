@@ -35,7 +35,7 @@ what is stable and why. Everything is below `/api/v1`.
 | `GET /mcp-tools`, `GET /mcp-activity`, `POST /mcp` (at the root, not below the prefix) | mcp | tools come from the OpenAPI document; `POST /mcp` accepts API tokens only, never the session cookie |
 | `GET /pulse/status`, `POST /pulse/test` | pulse | |
 | `/webhooks`, `/webhooks/{id}`, `/webhooks/{id}/test`, `/webhooks/{id}/rotate-secret`, `/webhook-deliveries`, `/webhook-deliveries/{id}/retry`, `/event-types` | webhooks | versioned; create and rotate-secret answer with `secret`, which is shown only then |
-| `GET /terralink` | terralink | what the Link serves and its resource types |
+| `GET /terralink` | terralink | what the Link serves, its resource types and their attributes |
 | `/resources`, `/resources/{id}` | example | the removable example: server-side `q`, `tag`, `enabled`, `sort`, `limit`, `cursor` |
 
 A disabled module's endpoints are not registered and answer 404 as a problem.

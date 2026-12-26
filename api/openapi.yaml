@@ -503,6 +503,55 @@ components:
       required:
         - required
       type: object
+    HttpapiTerraLinkAttribute:
+      additionalProperties: false
+      properties:
+        default:
+          description: As written in Terraform
+          type: string
+        description:
+          type: string
+        max:
+          format: int64
+          type: integer
+        max_length:
+          format: int64
+          type: integer
+        min:
+          format: int64
+          type: integer
+        min_length:
+          format: int64
+          type: integer
+        name:
+          description: "Attributes of nested objects have their parent's name in front: parent.name"
+          type: string
+        optional:
+          type: boolean
+        replaces:
+          description: A change makes a new instance
+          type: boolean
+        required:
+          type: boolean
+        sensitive:
+          type: boolean
+        type:
+          description: Type in Terraform, such as set(string)
+          type: string
+        values:
+          description: The allowed values
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        write_only:
+          description: Never stored by Terraform
+          type: boolean
+      required:
+        - name
+        - type
+      type: object
     HttpapiTerraLinkInfo:
       additionalProperties: false
       properties:
@@ -539,14 +588,37 @@ components:
     HttpapiTerraLinkType:
       additionalProperties: false
       properties:
+        attributes:
+          items:
+            $ref: "#/components/schemas/HttpapiTerraLinkAttribute"
+          type:
+            - array
+            - "null"
+        description:
+          description: Markdown
+          type: string
+        example:
+          description: Terraform configuration
+          type: string
+        import_id:
+          description: What the ID of an import is; missing when it cannot be imported
+          type: string
         name:
           description: Type in Terraform
           type: string
+        notes:
+          description: Markdown
+          items:
+            type: string
+          type:
+            - array
+            - "null"
         summary:
           type: string
       required:
         - name
         - summary
+        - attributes
       type: object
     HttpapiUserBody:
       additionalProperties: false

@@ -7,7 +7,7 @@
 | `main.tsx` | name, logo, theme, session |
 | `theme.ts` | the look, and which looks people may choose |
 | `navigation.ts` | sidebar, tab bar on phones, command palette, `g` shortcuts |
-| `settings.ts` | the settings pages, their groups and who sees them |
+| `settings.ts` | the settings pages, their groups, who sees them, and the sections ⌘K finds |
 | `live.ts` | which queries a change makes stale |
 | `api.ts` | the typed client |
 | `routes/` | one file per page (TanStack Router) |

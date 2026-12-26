@@ -12,6 +12,7 @@ import (
 	"github.com/aurimasniekis/terraform-provider-terralink/sdk/link"
 	"github.com/aurimasniekis/terraform-provider-terralink/sdk/schema"
 
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/httpapi"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/terralink"
 )
@@ -61,7 +62,12 @@ func definition() schema.Resource {
 	text := schema.TypeString
 	return schema.Resource{
 		Docs: schema.Docs{Summary: "A resource of the example module.", Category: "Example",
-			DescriptionMD: "The token needs `terralink:manage` and `resources:write`."},
+			DescriptionMD: "The token needs `terralink:manage` and `resources:write`.",
+			Examples: []schema.Example{{HCL: `resource "tl_` + config.Ident() + `_resource" "printer" {
+  name        = "Printer"
+  description = "Second floor"
+  tags        = ["office"]
+}`}}},
 		Identity:  schema.Identity{Attributes: []string{"id"}, ImportIDDescription: "the resource's ID"},
 		Lifecycle: schema.Lifecycle{Update: true, Import: true},
 		Attributes: map[string]*schema.Attribute{

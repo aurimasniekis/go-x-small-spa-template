@@ -1351,6 +1351,32 @@ export interface components {
         HttpapiSetupState: {
             required: boolean;
         };
+        HttpapiTerraLinkAttribute: {
+            /** @description As written in Terraform */
+            default?: string;
+            description?: string;
+            /** Format: int64 */
+            max?: number;
+            /** Format: int64 */
+            max_length?: number;
+            /** Format: int64 */
+            min?: number;
+            /** Format: int64 */
+            min_length?: number;
+            /** @description Attributes of nested objects have their parent's name in front: parent.name */
+            name: string;
+            optional?: boolean;
+            /** @description A change makes a new instance */
+            replaces?: boolean;
+            required?: boolean;
+            sensitive?: boolean;
+            /** @description Type in Terraform, such as set(string) */
+            type: string;
+            /** @description The allowed values */
+            values?: string[] | null;
+            /** @description Never stored by Terraform */
+            write_only?: boolean;
+        };
         HttpapiTerraLinkInfo: {
             data_sources: components["schemas"]["HttpapiTerraLinkType"][] | null;
             /** @description URL for the provider block */
@@ -1362,8 +1388,17 @@ export interface components {
             version: string;
         };
         HttpapiTerraLinkType: {
+            attributes: components["schemas"]["HttpapiTerraLinkAttribute"][] | null;
+            /** @description Markdown */
+            description?: string;
+            /** @description Terraform configuration */
+            example?: string;
+            /** @description What the ID of an import is; missing when it cannot be imported */
+            import_id?: string;
             /** @description Type in Terraform */
             name: string;
+            /** @description Markdown */
+            notes?: string[] | null;
             summary: string;
         };
         HttpapiUserBody: {
