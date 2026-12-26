@@ -62,7 +62,7 @@ test('code is coloured, and Terraform resources open to their schema', async ({ 
   await expect(page.getByRole('region', { name: 'Required attributes' })).toContainText('url')
   await expect(page.getByText('terraform import tl_starter_webhook.example')).toBeVisible()
   await goodPage(page)
-  await row.scrollIntoViewIfNeeded()
+  await page.getByRole('region', { name: 'Required attributes' }).evaluate((e) => e.scrollIntoView())
   await picture(page, `${info.project.name}-terraform-schema`)
 })
 
