@@ -6,5 +6,8 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
-- The audit log's cleanup reports its bytes as go-x's audit chain measures them,
-  so the number differs from earlier previews. The count of events is the same.
+- The storage page sizes the audit log as go-x's audit chain does: the length
+  of each stored column, summed. The size is an estimate. It leaves out indexes
+  and free space in the database file. The total and the cleanup preview use the
+  same measure, so a preview is never larger than the total. The count of events
+  is exact.
