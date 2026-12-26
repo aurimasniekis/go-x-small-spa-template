@@ -92,3 +92,10 @@ dev-frontend: web/node_modules
 init:
 	$(GO) run ./scripts/init -name "$(NAME)" -module "$(MODULE)" -title "$(TITLE)" -description "$(DESCRIPTION)" -example=$(if $(filter 0 no false,$(EXAMPLE)),false,true)
 # template:end
+
+# Takes ts-x-ui from a checkout beside this repository until it is on npm; see
+# docs/development.md. TSXUI=../path/to/ts-x-ui
+.PHONY: ui
+TSXUI ?= ../../TypeScript/ts-x-ui
+ui:
+	scripts/vendor-ui.sh $(TSXUI)
