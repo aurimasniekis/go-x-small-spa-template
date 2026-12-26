@@ -2,12 +2,12 @@ github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op h1:TfLnk/It42eZEg
 github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op/go.mod h1:FQyySiasQQM8735Ddel3MRojmy4dA1IqCeyJ5jmPMbI=
 github.com/aurimasniekis/go-pulse v0.2.2 h1:n6z53j37rItlCNnm2XpTpVqxhxQBsOcI6LrEEJjYXCs=
 github.com/aurimasniekis/go-pulse v0.2.2/go.mod h1:E3Jgp+pjiW2NMOZHtc853mQQIEzpB+E9eurlMSaD8Zs=
-github.com/aurimasniekis/go-x/apperr v0.3.0 h1:4TxMR4J+m9sTyP6jW7nLDD3BwHkovv+NDP03WvUlbZg=
-github.com/aurimasniekis/go-x/apperr v0.3.0/go.mod h1:sCJNYjzZwRQ9MhwDK3oJ8qkn+dE+dsFcGIMZPR78MMQ=
+github.com/aurimasniekis/go-x/apperr v0.4.0 h1:VSujP7VFbaTIHQALET2eJ0fZUcwFl5LJ/rWfwnPaaZ0=
+github.com/aurimasniekis/go-x/apperr v0.4.0/go.mod h1:sCJNYjzZwRQ9MhwDK3oJ8qkn+dE+dsFcGIMZPR78MMQ=
 github.com/aurimasniekis/go-x/audit v0.3.0 h1:E0WFO2kyGtPTzbfP4nY7e1ilO+Ci7lPl94GY97IqwQo=
 github.com/aurimasniekis/go-x/audit v0.3.0/go.mod h1:EaaZ3ExKnu5zi3yMfdIJdaccdQX2pNsEpJZWF6nBhH4=
-github.com/aurimasniekis/go-x/auditchain v0.3.0 h1:LRV61AGICmv7ZPnc267qLc/ZYOum5U/gD+wkX7UYc3c=
-github.com/aurimasniekis/go-x/auditchain v0.3.0/go.mod h1:KyHhxblR0d7EPIm+jFzTJt5fMjX7mtWs3gpltzNphK0=
+github.com/aurimasniekis/go-x/auditchain v0.6.0 h1:55GpwsWuDvlhlI28TuD/ChiT8JjTyQu5yhuANqbv27k=
+github.com/aurimasniekis/go-x/auditchain v0.6.0/go.mod h1:KyHhxblR0d7EPIm+jFzTJt5fMjX7mtWs3gpltzNphK0=
 github.com/aurimasniekis/go-x/auth/oidc v0.2.0 h1:SPlitzUuvp4JvaSkW17zJ+gL4oP+nMpat+Jb6i7PlmI=
 github.com/aurimasniekis/go-x/auth/oidc v0.2.0/go.mod h1:T2esn1RU7jCL6UD34HuxnvqXX43WKHqawFdtZTTxCj0=
 github.com/aurimasniekis/go-x/auth/otp v0.2.0 h1:N7X6yI+S8wfAt5rNniAYFubMHqb/ddT6izXcepyPKsQ=

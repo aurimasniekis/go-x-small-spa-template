@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/aurimasniekis/go-x/auth/rbac"
@@ -115,18 +116,29 @@ func (a *App) auditModule() modules.Module {
 	}
 }
 
+// auditColumns are the columns of an audit event in auditchain v0.6.0 (the
+// list in its row.go). Update it when auditchain changes its columns.
+const auditColumns = "seq, id, at, action, outcome, reason, actor_kind, actor_id, actor_name, actor_via, actor_run, actor_channel, " +
+	"target_kind, target_id, target_name, request_id, correlation_id, ip, user_agent, via, details, sealed, prev_hash, hash"
+
+// auditBytes is the size of an event as auditchain's PrunePreview (prune.go)
+// measures it: the length of each column, summed. The category's total and its
+// cleanup preview use it too, so a preview is never larger than the total, and
+// the total minus a preview is the size of what stays. The size is an estimate:
+// it leaves out indexes and free space in the database file.
+func auditBytes() string {
+	return "octet_length(" + strings.ReplaceAll(auditColumns, ", ", ") + octet_length(") + ")"
+}
+
 // auditStorage measures the audit log. Cleaning it cuts the oldest part off
 // the chain; what remains still verifies.
 func (a *App) auditStorage() storage.Category {
-	const size = "length(details) + length(actor_name) + length(target_name) + length(user_agent) + 300"
-	c := storage.Table{Name: "audit_events", Time: "at", Bytes: size}.Category(a.Store, "audit", "Audit log",
+	c := storage.Table{Name: "audit_events", Time: "at", Bytes: auditBytes()}.Category(a.Store, "audit", "Audit log",
 		"What people and the server did. The newest event is always kept.")
-	// What Chain.Prune removes: everything up to the newest event that is old
-	// enough, except the newest one of all.
-	c.Due = func(ctx context.Context, before time.Time) (due storage.Amount, err error) {
-		err = a.Store.Read().QueryRowContext(ctx, `SELECT count(*), coalesce(sum(`+size+`), 0) FROM audit_events WHERE seq <=
-			(SELECT max(seq) FROM audit_events WHERE at < ? AND seq < (SELECT max(seq) FROM audit_events))`, before.UnixMilli()).Scan(&due.Count, &due.Bytes)
-		return due, err
+	// The chain decides what Prune removes, so it also measures that.
+	c.Due = func(ctx context.Context, before time.Time) (storage.Amount, error) {
+		events, bytes, err := a.Store.Chain.PrunePreview(ctx, before)
+		return storage.Amount{Count: events, Bytes: bytes}, err
 	}
 	c.Clean = func(ctx context.Context, before time.Time) (storage.Amount, error) {
 		due, err := c.Due(ctx, before)

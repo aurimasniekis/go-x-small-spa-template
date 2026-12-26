@@ -80,8 +80,7 @@ func (s *Service) Complete(ctx context.Context, token string, in identity.UserIn
 	}
 	if !at.Allowed {
 		e := apperr.New(apperr.CodeRateLimited, "too many attempts; wait and try again")
-		e.RetryAfter = max(at.RetryAfter, time.Second)
-		return identity.User{}, e
+		return identity.User{}, e.WithRetryAfter(max(at.RetryAfter, time.Second))
 	}
 	if !s.valid(token) {
 		if err := at.Fail(context.WithoutCancel(ctx)); err != nil {

@@ -3,6 +3,7 @@ package app_test
 import (
 	"net/http"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -97,6 +98,9 @@ func TestSetupGuessesAreThrottled(t *testing.T) {
 	}
 	if limited == nil || limited.Get("Retry-After") == "" {
 		t.Fatalf("30 guesses were not throttled: %v", limited)
+	}
+	if n, err := strconv.Atoi(limited.Get("Retry-After")); err != nil || n < 1 {
+		t.Errorf("Retry-After = %q, want whole seconds of at least 1", limited.Get("Retry-After"))
 	}
 	// Not even the right token gets through now.
 	c.Want(http.StatusTooManyRequests, "POST", "/api/v1/setup", setupBody(token, "root"), nil)

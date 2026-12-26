@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/app"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/scheduler"
@@ -129,9 +130,43 @@ func TestStorage(t *testing.T) {
 		t.Errorf("audit: %+v", before)
 	}
 	time.Sleep(5 * time.Millisecond)
+	var head list[auditEvent]
+	admin.Want(http.StatusOK, "GET", "/api/v1/audit-events", nil, &head)
+	if len(head.Items) == 0 {
+		t.Fatal("no audit events")
+	}
+	newest := head.Items[0].Seq // the list is newest first
+	var newestBytes int64
+	if err := s.Store.Read().QueryRowContext(t.Context(), "SELECT "+app.AuditBytes()+" FROM audit_events WHERE seq = ?", newest).Scan(&newestBytes); err != nil {
+		t.Fatal(err)
+	}
 	preview := clean("audit", 0, true)
-	if done := clean("audit", 0, false); done.Count != preview.Count || done.Count == 0 {
+	done := clean("audit", 0, false)
+	// Everything older than now goes, except the newest event. The preview and
+	// the category are measured alike, so the rest is exactly the newest event.
+	if preview.Count != before.Count-1 || preview.Bytes <= 0 || preview.Bytes > before.Bytes {
+		t.Errorf("preview %+v, category %+v", preview, before)
+	}
+	if got := before.Bytes - preview.Bytes; got != newestBytes {
+		t.Errorf("total minus preview is %d bytes, the newest event is %d", got, newestBytes)
+	}
+	if done.Count != preview.Count || done.Bytes != preview.Bytes || done.Count == 0 || done.Bytes == 0 {
 		t.Errorf("audit cleanup: %+v, preview %+v", done, preview)
+	}
+	// The newest event is never deleted. The cleanup adds events of its own (the
+	// audit.pruned record and the request), so the count may not fall by exactly
+	// done.Count; the newest event from before must still be on the first page.
+	var kept list[auditEvent]
+	admin.Want(http.StatusOK, "GET", "/api/v1/audit-events", nil, &kept)
+	found := false
+	for _, e := range kept.Items {
+		found = found || e.Seq == newest
+	}
+	if !found {
+		t.Errorf("the newest event %d is gone after the cleanup", newest)
+	}
+	if after := category(t, admin, "audit"); after.Count == 0 || after.Count >= before.Count {
+		t.Errorf("audit after cleanup: %+v; before %+v, removed %d", after, before, done.Count)
 	}
 	var ok struct{ OK bool }
 	if admin.Want(http.StatusOK, "POST", "/api/v1/audit-events/verify", nil, &ok); !ok.OK {
