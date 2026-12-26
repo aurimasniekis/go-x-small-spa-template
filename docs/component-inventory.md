@@ -139,7 +139,7 @@ white, so every chart needs a table or text alternative.
 | DateField | O `features/items/inspector/fields/DateField.tsx` | base only | text entry, presets, exact picker, clear; the chrono parser is passed in; remove the fixed dark colour scheme |
 | Time zone select | C, W `lib/timezones.ts` | yes | |
 | FileDrop | P `features/imports/ImportPage.tsx` | yes | drop area, picker, progress bar, problems per file; `accept`, `multiple`, `validate`, `send(file, onProgress)` |
-| ExprEditor | O `features/pulse/editor/ExprEditor.tsx` | later | one-line CodeMirror with completion and error position; F's trigger conditions could use it |
+| ExpressionEditor | O `features/pulse/editor/ExprEditor.tsx` | yes | one-line CodeMirror; `completions`, `errorAt`; F's trigger conditions can use it |
 | FilterBuilder, ConditionEditor | O, W | leave | different models |
 
 ## Tables and lists
@@ -174,9 +174,12 @@ Rows that can be clicked must keep a real button or link inside, as O's
 | --------- | ----- | ------- |
 | MasterDetail | C `features/approvals/ApprovalsPage.tsx` | yes: list of 26 rem, detail beside it, a sheet on phones, selection in the URL. j/k keys as an option |
 | PanelHeading, When/Stamp, EnabledBadge | W `features/integrations/parts.tsx` | yes: heading with actions; time in the user's zone and clock |
-| Disclosure, follow-tail | F `features/runs/ExecutionFeed.tsx` | later: generic, one user |
+| ActivityFeed | F `features/runs/ExecutionFeed.tsx` | yes: entries of its own instead of run events; follows the end while live |
+| Terminal: live, player | F `features/terminal/*` | yes: any source; F's records and asciinema files |
+| Calendar: week, agenda, small month | C `features/calendar/*` | yes: events of its own instead of C's API types; the month view is new |
+| Board | O `views/layouts/board/*` | yes: columns, cards and moving; grouping and sort keys stay in O |
 | Swipe actions | O `views/layouts/list/useSwipe.ts` | later: one user |
-| SortableList | O `labels/ValuesEditor.tsx` | later: one user |
+| SortableList | O `labels/ValuesEditor.tsx` | yes: W's order of providers can use it |
 
 ## Feature packages
 
@@ -198,9 +201,9 @@ row, consent page, and the storage key (`foreman.ui.v1`, `orbit.ui.v1`).
 
 ## Leave in the applications
 
-- F: execution feed, terminal, agents, images, task editor, run status.
-- O: items, composer, views, board, calendar, notifications, offline queue,
+- F: how run events become feed entries, agents, images, task editor, run status.
+- O: items, composer, views, what a move on the board changes, notifications, offline queue,
   icon picker, Pulse rules.
-- C: calendars, proposals, decision dialogs, policy fields.
+- C: calendar accounts, proposals, decision dialogs, policy fields.
 - W: weather, forecast, comparison, providers, rules, MCP clients.
 - P: player, library, playlists, statistics pages.
