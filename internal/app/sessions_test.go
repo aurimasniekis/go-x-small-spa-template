@@ -1,0 +1,114 @@
+package app_test
+
+import (
+	"maps"
+	"net/http"
+	"testing"
+
+	"github.com/aurimasniekis/go-x/sqlitedb"
+
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
+)
+
+// What an administrator does to lock someone out of an account ends the
+// sessions of that account and their change streams, and no others.
+func TestAdminActionsEndSessions(t *testing.T) {
+	with := func(k string, v any) map[string]any {
+		b := newUser("bob", "viewer")
+		delete(b, "password")
+		maps.Copy(b, map[string]any{k: v})
+		return b
+	}
+	for name, act := range map[string]func(admin *apptest.Client, path string){
+		"two-factor reset": func(admin *apptest.Client, path string) {
+			admin.Want(http.StatusNoContent, "POST", path+"/reset-two-factor", nil, nil)
+		},
+		"password reset": func(admin *apptest.Client, path string) {
+			admin.Put(http.StatusOK, path, with("password", "another long passphrase"), nil)
+		},
+		"disabling": func(admin *apptest.Client, path string) {
+			admin.Put(http.StatusOK, path, with("disabled", true), nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := apptest.New(t)
+			admin := s.Admin()
+			var bob user
+			admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), &bob)
+			admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("carol", "admin"), nil)
+			ended := []*apptest.Client{s.SignIn("bob", apptest.AdminPassword), s.SignIn("bob", apptest.AdminPassword)}
+			kept := []*apptest.Client{admin, s.SignIn("carol", apptest.AdminPassword)}
+			var gone, open []<-chan string
+			for _, c := range ended {
+				gone = append(gone, readEvents(t, c))
+				next(t, gone[len(gone)-1], "position")
+			}
+			for _, c := range kept {
+				open = append(open, readEvents(t, c))
+				next(t, open[len(open)-1], "position")
+			}
+
+			act(admin, "/api/v1/users/"+bob.ID)
+
+			for _, c := range ended {
+				c.Want(http.StatusUnauthorized, "GET", "/api/v1/preferences", nil, nil)
+			}
+			for _, events := range gone {
+				closed(t, events)
+			}
+			for _, events := range open {
+				next(t, events, "change") // of the action
+			}
+			admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("dan", "viewer"), nil)
+			for i, c := range kept {
+				c.Want(http.StatusOK, "GET", "/api/v1/preferences", nil, nil)
+				next(t, open[i], "change")
+			}
+		})
+	}
+}
+
+// A reset that cannot end the sessions is not made, and says so.
+func TestTwoFactorResetNeedsSessionsEnded(t *testing.T) {
+	s := apptest.New(t)
+	admin := s.Admin()
+	var bob user
+	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), &bob)
+	browser := s.SignIn("bob", apptest.AdminPassword)
+	exec := func(query string, args ...any) {
+		t.Helper()
+		err := s.Store.Tx(t.Context(), "test", func(tx *sqlitedb.Tx) error {
+			_, err := tx.ExecContext(t.Context(), query, args...)
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec(`UPDATE users SET totp_enabled = 1 WHERE id = ?`, bob.ID)
+	exec(`CREATE TRIGGER keep_sessions BEFORE UPDATE ON auth_sessions BEGIN SELECT RAISE(ABORT, 'no'); END`)
+
+	path := "/api/v1/users/" + bob.ID
+	admin.Want(http.StatusInternalServerError, "POST", path+"/reset-two-factor", nil, nil)
+
+	var got struct {
+		TwoFactorEnabled bool `json:"two_factor_enabled"`
+	}
+	admin.Want(http.StatusOK, "GET", path, nil, &got)
+	if !got.TwoFactorEnabled {
+		t.Error("two-factor was turned off")
+	}
+	var log list[auditEvent]
+	admin.Want(http.StatusOK, "GET", "/api/v1/audit-events?action=user.reset_two_factor", nil, &log)
+	if len(log.Items) != 0 {
+		t.Error("the reset was recorded")
+	}
+	browser.Want(http.StatusOK, "GET", "/api/v1/preferences", nil, nil)
+
+	exec(`DROP TRIGGER keep_sessions`)
+	admin.Want(http.StatusNoContent, "POST", path+"/reset-two-factor", nil, nil)
+	browser.Want(http.StatusUnauthorized, "GET", "/api/v1/preferences", nil, nil)
+	if e := lastEvent(t, admin, "user.reset_two_factor"); e.Actor.Name != apptest.AdminName {
+		t.Errorf("recorded actor %+v", e.Actor)
+	}
+}
