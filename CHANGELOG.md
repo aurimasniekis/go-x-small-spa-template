@@ -11,7 +11,7 @@ First version.
   and free space in the database file. The total and the cleanup preview use the
   same measure, so a preview is never larger than the total. The count of events
   is exact.
-- Sign-in, the end of streams and shutdown come from go-x `auth/webapi` 0.4,
+- Sign-in, the end of streams and shutdown come from go-x `auth/webapi` 0.4.1,
   `httpserver` 0.3 and `mcpserver` 0.6. What behaves differently:
   - The audit log records how someone acted as go-x does: `via: "token"` with
     the token's ID in `run`, or `via: "session"` with the session's ID. Old
@@ -32,3 +32,9 @@ First version.
     is needed.
   - Unlinking a single sign-on identity also ends sessions of earlier versions
     whose provider is no longer configured.
+  - A sign-in, a session change or a new token that runs at the same time as a
+    password reset or the disabling of the account is taken back.
+  - A password change made while the hashing cost of passwords is being raised
+    no longer answers 409.
+  - With `auth/session` 0.6.1, renewing a session can no longer lose a "sign
+    out everywhere" of the same user that runs at the same time.

@@ -123,4 +123,3 @@ Ordered by how much duplicated code they remove.
 | `outbox` or go-pulse | a Pulse publisher that connects again when its settings change, with a status | `internal/publish/pulse.go` | against an embedded NATS server, including a change of credentials |
 | `sqlitedb` | `Backup(ctx, path, dir, keep)`: consistent, keeps the newest n | `internal/store/backup.go` | a backup during writes opens and passes `integrity_check` |
 | `auth/webapi` | its OpenAPI description, with exported request types | `internal/httpapi/authdocs.go` | every route is described and every description has a route |
-| `auth/webapi` | keep audit metadata that is already on the request, instead of setting `via` to `http` | `keepMeta` in `internal/app/app.go` | a write through MCP is recorded with `via: mcp` |

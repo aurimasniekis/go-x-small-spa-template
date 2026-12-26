@@ -38,16 +38,17 @@ func lastEvent(t *testing.T, c *apptest.Client, action string) auditEvent {
 	return log.Items[0]
 }
 
-// Every way in records who acted and how, with the request's ID and channel:
-// go-x's sign-in middleware would otherwise call MCP "http".
+// Every way in records who acted and how, with the request's ID and channel. A
+// tool call of the MCP server is the request to /mcp, not one of its own.
 func TestAuditKeepsRequestMetadata(t *testing.T) {
 	s := apptest.New(t)
 	admin := s.Admin()
 	full := issue(t, admin, "*", "*")
-	check := func(how, action, channel, via, run string) {
+	// request is the ID the answer named, or "" where the test does not see it.
+	check := func(how, action, channel, via, run, request string) {
 		t.Helper()
 		e := lastEvent(t, admin, action)
-		if e.Meta.RequestID == "" || e.Meta.Via != channel || e.Meta.IP != "127.0.0.1" || e.Meta.UserAgent == "" {
+		if e.Meta.RequestID == "" || request != "" && e.Meta.RequestID != request || e.Meta.Via != channel || e.Meta.IP != "127.0.0.1" || e.Meta.UserAgent == "" {
 			t.Errorf("%s: request %+v", how, e.Meta)
 		}
 		if e.Actor.Name != apptest.AdminName || e.Actor.Via != via || e.Actor.Run == "" || run != "" && e.Actor.Run != run {
@@ -56,16 +57,16 @@ func TestAuditKeepsRequestMetadata(t *testing.T) {
 	}
 
 	var made user
-	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), &made)
-	check("browser", "user.create", "http", "session", "")
+	h := admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), &made)
+	check("browser", "user.create", "http", "session", "", h.Get("X-Request-ID"))
 
-	s.WithToken(full.Token).Want(http.StatusCreated, "POST", "/api/v1/users", newUser("carol", "viewer"), nil)
-	check("API token", "user.create", "http", "token", full.ID)
+	h = s.WithToken(full.Token).Want(http.StatusCreated, "POST", "/api/v1/users", newUser("carol", "viewer"), nil)
+	check("API token", "user.create", "http", "token", full.ID, h.Get("X-Request-ID"))
 
-	if out, isErr := call(t, connect(t, s, full.Token), "create_user", map[string]any{"body": newUser("dan", "viewer")}); isErr {
-		t.Fatalf("create_user: %s", out)
-	}
-	check("MCP", "user.create", "mcp", "token", full.ID)
+	h = s.WithToken(full.Token).Want(http.StatusOK, "POST", "/mcp", map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+		"params": map[string]any{"name": "create_user", "arguments": map[string]any{"body": newUser("dan", "viewer")}}},
+		nil, http.Header{"Accept": {"application/json, text/event-stream"}})
+	check("MCP", "user.create", "mcp", "token", full.ID, h.Get("X-Request-ID"))
 
 	linktest.Conformance(t, s.Handler(), "", s.Link(), conformance.Fixtures{Resources: map[string]conformance.ResourceFixture{
 		"settings": {
@@ -73,7 +74,7 @@ func TestAuditKeepsRequestMetadata(t *testing.T) {
 			Update: map[string]any{"section": "general", "values": `{"instance_name":"Terraform", "timezone":"Europe/Vilnius"}`},
 		},
 	}}, map[string]string{"Authorization": "Bearer " + full.Token, "User-Agent": "terraform"})
-	check("TerraLink", "settings.update", "http", "token", full.ID)
+	check("TerraLink", "settings.update", "http", "token", full.ID, "")
 }
 
 // Which credential counts where pages and API clients share a route.

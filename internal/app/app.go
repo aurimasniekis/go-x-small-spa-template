@@ -345,7 +345,7 @@ func (a *App) routes(info buildinfo.Info) error {
 			return err
 		}
 		// Only API tokens: a browser session cannot call tools.
-		mux.Handle(mcpapi.Path, keepMeta(a.auth.Bearer(), h))
+		mux.Handle(mcpapi.Path, a.auth.Bearer()(h))
 	} else {
 		mux.HandleFunc(mcpapi.Path, notFound)
 	}
@@ -422,7 +422,7 @@ func (a *App) terralinkHandler() (http.Handler, error) {
 	}
 	// Terraform sends a token and no cookies: without one the Link answers
 	// in its own protocol, not with the browser's sign-in checks.
-	bearer := keepMeta(a.auth.Bearer(), open)
+	bearer := a.auth.Bearer()(open)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == "" {
 			open.ServeHTTP(w, r)
@@ -435,22 +435,7 @@ func (a *App) terralinkHandler() (http.Handler, error) {
 // authenticate uses the API token when a Bearer one is sent and the session
 // otherwise, and makes the caller the audit actor.
 func (a *App) authenticate(next http.Handler) http.Handler {
-	return keepMeta(a.auth.Authenticate(), next)
-}
-
-type metaKey struct{}
-
-// keepMeta runs the sign-in middleware auth and keeps the request's audit
-// metadata. go-x sets the channel to "http", also for a tool call of the MCP
-// server, which reaches the API through here as "mcp".
-func keepMeta(auth func(http.Handler) http.Handler, next http.Handler) http.Handler {
-	authed := auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		m, _ := r.Context().Value(metaKey{}).(audit.Meta)
-		next.ServeHTTP(w, r.WithContext(audit.WithMeta(r.Context(), m)))
-	}))
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		authed.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), metaKey{}, audit.MetaFrom(r.Context()))))
-	})
+	return a.auth.Authenticate()(next)
 }
 
 func auditMeta(next http.Handler) http.Handler {
