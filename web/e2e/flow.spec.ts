@@ -25,7 +25,7 @@ test('signing in takes the right password and leads back to the page asked for',
 test('the theme is kept, and applies before the page is drawn', async ({ page }) => {
   await signIn(page)
   await page.goto('/settings/appearance')
-  await page.getByRole('radio', { name: /^Dark/ }).click()
+  await page.getByRole('radio', { name: 'Dark', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
   await page.reload()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
