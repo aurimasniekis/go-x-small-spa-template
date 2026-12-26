@@ -441,8 +441,8 @@ func (a *App) authenticate(next http.Handler) http.Handler {
 type metaKey struct{}
 
 // keepMeta runs the sign-in middleware auth and keeps the request's audit
-// metadata. go-x sets its own, without the request ID and with "http" also for
-// what arrived through MCP.
+// metadata. go-x sets the channel to "http", also for a tool call of the MCP
+// server, which reaches the API through here as "mcp".
 func keepMeta(auth func(http.Handler) http.Handler, next http.Handler) http.Handler {
 	authed := auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		m, _ := r.Context().Value(metaKey{}).(audit.Meta)

@@ -38,7 +38,8 @@ repository.
 - **Secrets are never returned.** The API says that one is stored. Leaving it
   out keeps it; removing it is explicit. They are sealed with the master key.
 - **Live updates name, they do not carry.** The stream says "user 42 changed"
-  and the interface fetches what it shows, so permissions are checked once.
+  and the interface fetches what it shows, so permissions are checked once. A
+  stream ends with the session or token that opened it.
 - **SQLite with one writer.** Enough for one server and simple to back up. An
   application that needs several servers needs another store.
 

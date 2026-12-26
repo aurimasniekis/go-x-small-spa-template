@@ -38,8 +38,8 @@ func lastEvent(t *testing.T, c *apptest.Client, action string) auditEvent {
 	return log.Items[0]
 }
 
-// Every way in records who acted, and how, and keeps the request's ID: go-x's
-// sign-in middleware would otherwise drop it and call MCP "http".
+// Every way in records who acted and how, with the request's ID and channel:
+// go-x's sign-in middleware would otherwise call MCP "http".
 func TestAuditKeepsRequestMetadata(t *testing.T) {
 	s := apptest.New(t)
 	admin := s.Admin()

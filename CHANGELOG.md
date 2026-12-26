@@ -11,3 +11,24 @@ First version.
   and free space in the database file. The total and the cleanup preview use the
   same measure, so a preview is never larger than the total. The count of events
   is exact.
+- Sign-in, the end of streams and shutdown come from go-x `auth/webapi` 0.4,
+  `httpserver` 0.3 and `mcpserver` 0.6. What behaves differently:
+  - The audit log records how someone acted as go-x does: `via: "token"` with
+    the token's ID in `run`, or `via: "session"` with the session's ID. Old
+    entries keep the old text (`via: "token <id>"`, and nothing for a browser),
+    so a search for one form does not find the other. Events of the sign-in
+    endpoints carry this too.
+  - A change stream opened with an API token ends within 30 seconds of the
+    token being revoked or expiring, or its owner being disabled. Before, it
+    stayed open.
+  - A session's change stream closes without a final `end` event, within 30
+    seconds or at once after a sign-out. It also closes when the session is
+    renewed, as after a password change; the browser reconnects. A client that
+    waits for `end` must also handle a closed connection.
+  - An `Authorization` header that is not `Bearer` (a proxy's `Basic`, say) no
+    longer hides the session: the cookie counts, with its origin and CSRF
+    checks.
+  - `Authorization: Bearer` without a token answers 401, also where no sign-in
+    is needed.
+  - Unlinking a single sign-on identity also ends sessions of earlier versions
+    whose provider is no longer configured.
