@@ -1,0 +1,16 @@
+*
+!go.mod
+!go.sum
+!LICENSE
+!cmd
+!internal
+!migrations
+!api
+!web
+web/node_modules
+web/dist
+web/test-results
+web/playwright-report
+web/.e2e
+internal/webui/dist/*
+!internal/webui/dist/.gitkeep

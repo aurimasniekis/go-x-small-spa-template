@@ -1,0 +1,397 @@
+// Package apptest runs the whole server for tests and talks to it like a
+// browser or an API client.
+package apptest
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"net/http/cookiejar"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	gxconfig "github.com/aurimasniekis/go-x/config"
+
+	"github.com/aurimasniekis/go-x/auth/password"
+	"github.com/aurimasniekis/go-x/buildinfo"
+
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/app"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
+)
+
+// Admin credentials of every test server.
+const (
+	AdminName     = "admin"
+	AdminPassword = "correct horse battery staple"
+)
+
+// Server is a running server.
+type Server struct {
+	*app.App
+	URL string
+	tb  testing.TB
+
+	cfg     config.Config
+	options func(*app.Options)
+	handler atomic.Pointer[http.Handler]
+	logs    buffer
+}
+
+// New starts a server on an empty data directory with every module on, but
+// without background work: see Server.Work. It stops with the test.
+// configure functions change the configuration before the server starts.
+func New(tb testing.TB, configure ...func(*config.Config)) *Server {
+	tb.Helper()
+	return NewWith(tb, nil, configure...)
+}
+
+// NewWith is New with options for the app, such as the network policy of a
+// local identity provider.
+func NewWith(tb testing.TB, options func(*app.Options), configure ...func(*config.Config)) *Server {
+	tb.Helper()
+	s := &Server{tb: tb, options: options, cfg: config.Config{
+		Data:      config.Data{Dir: tb.TempDir()},
+		Bootstrap: config.Bootstrap{Username: AdminName, Password: gxconfig.NewSecret(AdminPassword)},
+		Features:  config.AllFeatures(),
+	}}
+	for _, c := range configure {
+		c(&s.cfg)
+	}
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h := s.handler.Load(); h != nil {
+			(*h).ServeHTTP(w, r)
+			return
+		}
+		http.Error(w, "the server is restarting", http.StatusServiceUnavailable)
+	}))
+	s.cfg.HTTP.ExternalURL = "http://" + srv.Listener.Addr().String()
+	if err := s.open(); err != nil {
+		srv.Close()
+		tb.Fatal(err)
+	}
+	srv.Start()
+	s.URL = srv.URL
+	tb.Cleanup(func() {
+		srv.CloseClientConnections()
+		srv.Close()
+		if err := s.Close(); err != nil {
+			tb.Error(err)
+		}
+	})
+	return s
+}
+
+func (s *Server) open() error {
+	cheap := password.OWASPMinimumParams()
+	o := app.Options{Info: buildinfo.Info{Version: "test", Commit: "0123abc"}, Log: slog.New(slog.DiscardHandler), PasswordParams: &cheap}
+	if s.options != nil {
+		s.options(&o)
+	}
+	a, err := app.New(s.tb.Context(), s.cfg, o)
+	if err != nil {
+		return err
+	}
+	s.App = a
+	h := a.Handler()
+	s.handler.Store(&h)
+	return nil
+}
+
+// Restart stops the server and starts it again on the same data, at the same
+// address, as an upgrade or a crash and restart would. Callers answered
+// meanwhile get 503.
+func (s *Server) Restart() {
+	s.tb.Helper()
+	s.handler.Store(nil)
+	if err := s.Close(); err != nil {
+		s.tb.Fatal(err)
+	}
+	if err := s.open(); err != nil {
+		s.tb.Fatal(err)
+	}
+}
+
+// Serve starts a server on an empty data directory the way the serve command does,
+// listening by itself, so that a test can shut it down. stop begins the
+// shutdown and returns how [app.App.Run] ended; the test stops the server
+// anyway when it ends.
+func Serve(tb testing.TB, configure ...func(*config.Config)) (s *Server, stop func() error) {
+	tb.Helper()
+	l, err := (&net.ListenConfig{}).Listen(tb.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		tb.Fatal(err)
+	}
+	// Run closes the listener; this is for a test that fails before.
+	tb.Cleanup(func() { _ = l.Close() })
+	addr := l.Addr().String()
+	s = &Server{tb: tb, URL: "http://" + addr, cfg: config.Config{
+		Data:      config.Data{Dir: tb.TempDir()},
+		Bootstrap: config.Bootstrap{Username: AdminName, Password: gxconfig.NewSecret(AdminPassword)},
+		HTTP:      config.HTTP{Listen: addr, ExternalURL: "http://" + addr},
+		Features:  config.AllFeatures(),
+	}}
+	s.options = func(o *app.Options) {
+		o.Listener, o.Log = l, slog.New(slog.NewJSONHandler(&s.logs, nil))
+	}
+	for _, c := range configure {
+		c(&s.cfg)
+	}
+	if err := s.open(); err != nil {
+		tb.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	var runErr error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// A Run that fails early leaves the listener open, and the wait for
+		// the server below hanging.
+		defer func() { _ = l.Close() }()
+		runErr = s.Run(ctx)
+	}()
+	stop = func() error {
+		cancel()
+		<-done
+		return runErr
+	}
+	tb.Cleanup(func() {
+		_ = stop()
+		if err := s.Close(); err != nil {
+			tb.Error(err)
+		}
+	})
+	for {
+		req, err := http.NewRequestWithContext(tb.Context(), http.MethodGet, s.URL+"/healthz", nil)
+		if err != nil {
+			tb.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err == nil {
+			_ = res.Body.Close()
+			return s, stop
+		}
+		select {
+		case <-done:
+			tb.Fatalf("the server stopped: %v", runErr)
+		case <-time.After(10 * time.Millisecond):
+		}
+	}
+}
+
+// Logs returns what a server started with Serve has logged, as JSON lines.
+func (s *Server) Logs() string { return s.logs.String() }
+
+// buffer is a bytes.Buffer for several goroutines.
+type buffer struct {
+	mu sync.Mutex
+	b  bytes.Buffer
+}
+
+func (b *buffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.Write(p)
+}
+
+func (b *buffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.b.String()
+}
+
+// Client is a caller with its own cookies.
+type Client struct {
+	srv   *Server
+	http  *http.Client
+	csrf  string
+	token string
+}
+
+// Work starts the background work, which stops with the test.
+func (s *Server) Work() {
+	stop := s.StartJobs(context.Background())
+	s.tb.Cleanup(stop)
+}
+
+// Token issues an API token of c's user with the permissions, such as
+// users:manage.
+func (c *Client) Token(perms ...string) string {
+	c.srv.tb.Helper()
+	list := []map[string]string{}
+	for _, p := range perms {
+		object, action, _ := strings.Cut(p, ":")
+		list = append(list, map[string]string{"object": object, "action": action})
+	}
+	var issued struct {
+		Token string `json:"token"`
+	}
+	c.Want(http.StatusCreated, "POST", "/api/v1/auth/tokens", map[string]any{"name": "test", "permissions": list}, &issued)
+	return issued.Token
+}
+
+// Put replaces a versioned resource: it reads the current entity tag first.
+func (c *Client) Put(status int, path string, body, out any) {
+	c.srv.tb.Helper()
+	etag := c.Want(http.StatusOK, "GET", path, nil, nil).Get("ETag")
+	c.Want(status, "PUT", path, body, out, http.Header{"If-Match": {etag}})
+}
+
+// Eventually waits until ok holds.
+func Eventually(tb testing.TB, what string, ok func() bool) {
+	tb.Helper()
+	for deadline := time.Now().Add(10 * time.Second); !ok(); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			tb.Fatalf("%s did not happen", what)
+		}
+	}
+}
+
+// Reconfigure changes the configuration and restarts the server with it, as
+// an operator editing the configuration file would.
+func (s *Server) Reconfigure(configure ...func(*config.Config)) {
+	s.tb.Helper()
+	for _, c := range configure {
+		c(&s.cfg)
+	}
+	s.Restart()
+}
+
+// Anonymous returns a caller that is not signed in.
+func (s *Server) Anonymous() *Client {
+	jar, err := cookiejar.New(nil)
+	if err != nil {
+		s.tb.Fatal(err)
+	}
+	return &Client{srv: s, http: &http.Client{Jar: jar}}
+}
+
+// WithToken returns a caller that sends an API token.
+func (s *Server) WithToken(raw string) *Client {
+	return &Client{srv: s, http: &http.Client{}, token: raw}
+}
+
+// SignIn returns a signed-in browser.
+func (s *Server) SignIn(username, pw string) *Client {
+	s.tb.Helper()
+	c := s.Anonymous()
+	var me struct {
+		Authenticated bool   `json:"authenticated"`
+		CSRF          string `json:"csrf_token"`
+	}
+	c.Want(http.StatusOK, "POST", "/api/v1/auth/login", map[string]string{"username": username, "password": pw}, &me)
+	if !me.Authenticated || me.CSRF == "" {
+		s.tb.Fatalf("sign-in as %s gave %+v", username, me)
+	}
+	c.csrf = me.CSRF
+	return c
+}
+
+// Admin returns the signed-in administrator.
+func (s *Server) Admin() *Client { s.tb.Helper(); return s.SignIn(AdminName, AdminPassword) }
+
+// NoRedirects returns the same browser, with the same cookies, that answers
+// redirects instead of following them, as single sign-on needs.
+func (c *Client) NoRedirects() *Client {
+	cp := *c
+	h := *c.http
+	h.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	cp.http = &h
+	return &cp
+}
+
+// WithoutCSRF returns the same browser without the CSRF token.
+func (c *Client) WithoutCSRF() *Client { cp := *c; cp.csrf = ""; return &cp }
+
+// Do sends a request; the caller closes the body.
+func (c *Client) Do(ctx context.Context, method, path string, body any, header http.Header) *http.Response {
+	c.srv.tb.Helper()
+	var r io.Reader
+	if body != nil {
+		b, err := json.Marshal(body)
+		if err != nil {
+			c.srv.tb.Fatal(err)
+		}
+		r = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, c.srv.URL+path, r)
+	if err != nil {
+		c.srv.tb.Fatal(err)
+	}
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	} else {
+		req.Header.Set("Origin", c.srv.URL)
+		if c.csrf != "" {
+			req.Header.Set("X-CSRF-Token", c.csrf)
+		}
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.srv.tb.Fatal(err)
+	}
+	return res
+}
+
+// Send sends a request with a body as it is; the caller closes the answer's.
+func (c *Client) Send(ctx context.Context, method, path string, r io.Reader, header http.Header) *http.Response {
+	c.srv.tb.Helper()
+	req, err := http.NewRequestWithContext(ctx, method, c.srv.URL+path, r)
+	if err != nil {
+		c.srv.tb.Fatal(err)
+	}
+	for k, v := range header {
+		req.Header[k] = v
+	}
+	if c.token != "" {
+		req.Header.Set("Authorization", "Bearer "+c.token)
+	} else {
+		req.Header.Set("Origin", c.srv.URL)
+		if c.csrf != "" {
+			req.Header.Set("X-CSRF-Token", c.csrf)
+		}
+	}
+	res, err := c.http.Do(req)
+	if err != nil {
+		c.srv.tb.Fatal(err)
+	}
+	return res
+}
+
+// Want sends a request, requires the status, decodes the answer into out
+// unless it is nil and returns the headers.
+func (c *Client) Want(status int, method, path string, body, out any, header ...http.Header) http.Header {
+	c.srv.tb.Helper()
+	var h http.Header
+	if len(header) > 0 {
+		h = header[0]
+	}
+	res := c.Do(c.srv.tb.Context(), method, path, body, h)
+	defer func() { _ = res.Body.Close() }()
+	b, err := io.ReadAll(res.Body)
+	if err != nil {
+		c.srv.tb.Fatal(err)
+	}
+	if res.StatusCode != status {
+		c.srv.tb.Fatalf("%s %s: got %d, want %d: %s", method, path, res.StatusCode, status, b)
+	}
+	if out != nil {
+		if err := json.Unmarshal(b, out); err != nil {
+			c.srv.tb.Fatalf("%s %s: %v in %s", method, path, err, b)
+		}
+	}
+	return res.Header
+}

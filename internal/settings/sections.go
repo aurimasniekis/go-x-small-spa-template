@@ -1,0 +1,137 @@
+package settings
+
+import (
+	"net/netip"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/nats-io/jwt/v2"
+
+	"github.com/aurimasniekis/go-pulse/pkg/pulse"
+	"github.com/aurimasniekis/go-x/apperr"
+
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
+)
+
+// GeneralValues are settings that fit nowhere else.
+type GeneralValues struct {
+	InstanceName string `json:"instance_name" maxLength:"100" doc:"Name of this installation, shown in the interface"`
+	Timezone     string `json:"timezone" doc:"IANA time zone the interface shows times in; empty: the browser's"`
+}
+
+// General is the section of GeneralValues.
+//
+//nolint:gochecknoglobals // read-only definition
+var General = Define("general", "General", func() GeneralValues { return GeneralValues{InstanceName: config.Title} },
+	func(s *GeneralValues, v *apperr.Validation) {
+		s.InstanceName = strings.TrimSpace(s.InstanceName)
+		v.Check(s.InstanceName != "", "instance_name", "must not be empty")
+		if s.Timezone != "" {
+			_, err := time.LoadLocation(s.Timezone)
+			v.Check(err == nil && s.Timezone != "Local", "timezone", "%q is not a time zone such as Europe/Vilnius", s.Timezone)
+		}
+	}, nil)
+
+// RetentionValues say after how many days history is deleted. 0 keeps it.
+type RetentionValues struct {
+	AuditDays      int `json:"audit_days" minimum:"0" maximum:"36500" doc:"Audit events; 0: keep forever"`
+	MCPDays        int `json:"mcp_days" minimum:"0" maximum:"36500" doc:"The log of MCP tool calls; 0: keep forever"`
+	DeliveriesDays int `json:"deliveries_days" minimum:"0" maximum:"36500" doc:"Finished webhook deliveries and published events; 0: keep forever"`
+}
+
+// Retention is the section of RetentionValues.
+//
+//nolint:gochecknoglobals // read-only definition
+var Retention = Define("retention", "Retention",
+	func() RetentionValues { return RetentionValues{AuditDays: 365, MCPDays: 30, DeliveriesDays: 30} },
+	func(s *RetentionValues, v *apperr.Validation) {
+		v.Check(s.AuditDays >= 0, "audit_days", "must not be negative")
+		v.Check(s.MCPDays >= 0, "mcp_days", "must not be negative")
+		v.Check(s.DeliveriesDays >= 0, "deliveries_days", "must not be negative")
+	}, nil)
+
+// MCPValues limit what MCP clients may do, below what their token may.
+type MCPValues struct {
+	ReadOnly      bool     `json:"read_only" doc:"Offer only tools that change nothing"`
+	DisabledTools []string `json:"disabled_tools" doc:"Names of tools that are not offered"`
+}
+
+// MCP is the section of MCPValues.
+//
+//nolint:gochecknoglobals // read-only definition
+var MCP = Define("mcp", "MCP", func() MCPValues { return MCPValues{DisabledTools: []string{}} },
+	func(s *MCPValues, _ *apperr.Validation) {
+		if s.DisabledTools == nil {
+			s.DisabledTools = []string{}
+		}
+	}, nil)
+
+// PulseValues are the connection to Pulse.
+type PulseValues struct {
+	Enabled bool   `json:"enabled"`
+	URL     string `json:"url" maxLength:"2000" doc:"NATS URL of Pulse, such as tls://pulse.example.com:4222"`
+	Prefix  string `json:"prefix" maxLength:"200" doc:"Subject prefix of published events"`
+	// CA is Pulse's certificate authority when it is not publicly trusted.
+	CA               string `json:"ca" required:"false" maxLength:"16384" doc:"PEM certificate of Pulse's CA, when it is not publicly trusted"`
+	Credentials      string `json:"credentials,omitempty" writeOnly:"true" maxLength:"16384" doc:"The .creds file Pulse issued; leave out to keep the stored one"`
+	ClearCredentials bool   `json:"clear_credentials,omitempty" writeOnly:"true" doc:"Remove the stored credentials"`
+	HasCredentials   bool   `json:"has_credentials" required:"false" readOnly:"true" doc:"Credentials are stored"`
+}
+
+// Pulse is the section of PulseValues.
+//
+//nolint:gochecknoglobals // read-only definition
+var Pulse = Define("pulse", "Pulse", func() PulseValues { return PulseValues{Prefix: "evt." + config.Name} },
+	func(s *PulseValues, v *apperr.Validation) {
+		s.URL = strings.TrimSpace(s.URL)
+		if s.URL != "" || s.Enabled {
+			u, err := url.Parse(s.URL)
+			v.Check(err == nil && (u.Scheme == "nats" || u.Scheme == "tls" || u.Scheme == "ws" || u.Scheme == "wss") && u.Host != "" && u.User == nil,
+				"url", "must be a URL such as tls://pulse.example.com:4222, without a password")
+		}
+		v.Check(s.Prefix != "" && !strings.ContainsAny(s.Prefix, " \t*>") && !strings.Contains("."+s.Prefix+".", ".."),
+			"prefix", "must be a subject without wildcards, such as evt.%s", config.Name)
+		v.Check(s.CA == "" || strings.Contains(s.CA, "-----BEGIN CERTIFICATE-----"), "ca", "must be a PEM certificate")
+		if s.Credentials != "" {
+			problem := credsProblem(s.Credentials)
+			v.Check(problem == "", "credentials", "%s", problem)
+		}
+	},
+	func(s *PulseValues) []Secret {
+		return []Secret{{"credentials", &s.Credentials, &s.ClearCredentials, &s.HasCredentials}}
+	})
+
+// credsProblem says what is wrong with a .creds file for Pulse, or "".
+func credsProblem(creds string) string {
+	if _, err := jwt.ParseDecoratedJWT([]byte(creds)); err != nil || !strings.Contains(creds, "-----BEGIN NATS USER JWT-----") {
+		return "must be a NATS .creds file, with the user's JWT and NKEY seed"
+	}
+	if _, err := jwt.ParseDecoratedNKey([]byte(creds)); err != nil {
+		return "has no user NKEY seed; paste the whole .creds file"
+	}
+	if _, err := pulse.ClientIDFromCreds([]byte(creds)); err != nil {
+		return "is not one Pulse issued: its user JWT has no pulse-client tag"
+	}
+	return ""
+}
+
+// WebhooksValues are the network policy of webhooks.
+type WebhooksValues struct {
+	AllowHTTP       bool     `json:"allow_http" doc:"Allow http:// addresses, not only https://"`
+	AllowedNetworks []string `json:"allowed_networks" doc:"Private networks webhooks may reach, such as 10.0.5.0/24; public addresses are always allowed"`
+}
+
+// Webhooks is the section of WebhooksValues.
+//
+//nolint:gochecknoglobals // read-only definition
+var Webhooks = Define("webhooks", "Webhooks", func() WebhooksValues { return WebhooksValues{AllowedNetworks: []string{}} },
+	func(s *WebhooksValues, v *apperr.Validation) {
+		if s.AllowedNetworks == nil {
+			s.AllowedNetworks = []string{}
+		}
+		for _, n := range s.AllowedNetworks {
+			_, err := netip.ParsePrefix(n)
+			v.Check(err == nil, "allowed_networks", "%q is not a range such as 10.0.5.0/24", n)
+		}
+	}, nil)

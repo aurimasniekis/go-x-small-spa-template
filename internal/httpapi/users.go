@@ -1,0 +1,57 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/aurimasniekis/go-x/auth/rbac"
+	"github.com/aurimasniekis/go-x/humakit"
+
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
+)
+
+// UserBody creates or changes a user.
+type UserBody struct {
+	Username    string      `json:"username" maxLength:"64"`
+	DisplayName string      `json:"display_name,omitempty" maxLength:"200"`
+	Roles       []rbac.Role `json:"roles" doc:"Role IDs, as GET /access lists them"`
+	Disabled    bool        `json:"disabled,omitempty"`
+	Password    string      `json:"password,omitempty" writeOnly:"true" doc:"Sets a new password. Leave out to keep it, or for an account that signs in with SSO only."`
+}
+
+func (b UserBody) input() identity.UserInput {
+	return identity.UserInput{Username: b.Username, DisplayName: b.DisplayName, Roles: b.Roles, Disabled: b.Disabled, Password: b.Password}
+}
+
+// AddUsers declares account administration.
+func AddUsers(ops *Operations, users *identity.Users) {
+	manage, tags := Can(identity.UsersManage), []string{"Users"}
+	Add(ops, huma.Operation{OperationID: "list-users", Method: http.MethodGet, Path: "/users", Summary: "List users", Tags: tags}, manage,
+		func(ctx context.Context, _ *struct{}) (*List[identity.User], error) {
+			return ListOf(users.List(ctx))
+		})
+	Add(ops, huma.Operation{OperationID: "get-user", Method: http.MethodGet, Path: "/users/{id}", Summary: "Get a user", Tags: tags}, manage,
+		func(ctx context.Context, in *ByID) (*Versioned[identity.User], error) {
+			return VersionedOf(users.Get(ctx, in.ID))
+		})
+	Add(ops, huma.Operation{OperationID: "create-user", Method: http.MethodPost, Path: "/users", Summary: "Create a user", Tags: tags, DefaultStatus: http.StatusCreated}, manage,
+		func(ctx context.Context, in *struct{ Body UserBody }) (*Versioned[identity.User], error) {
+			return VersionedOf(users.Create(ctx, in.Body.input()))
+		})
+	Add(ops, huma.Operation{OperationID: "update-user", Method: http.MethodPut, Path: "/users/{id}", Summary: "Update a user",
+		Description: "A new password or disabling the account ends its sessions.", Tags: tags}, manage,
+		func(ctx context.Context, in *struct {
+			ByID
+			humakit.IfMatchInput
+			Body UserBody
+		}) (*Versioned[identity.User], error) {
+			return VersionedOf(users.Update(ctx, in.ID, in.Body.input(), Matches[identity.User](in.IfMatchInput)))
+		})
+	Add(ops, huma.Operation{OperationID: "delete-user", Method: http.MethodDelete, Path: "/users/{id}", Summary: "Delete a user", Tags: tags}, manage,
+		func(ctx context.Context, in *ByID) (*struct{}, error) { return nil, users.Delete(ctx, in.ID) })
+	Add(ops, huma.Operation{OperationID: "reset-user-two-factor", Method: http.MethodPost, Path: "/users/{id}/reset-two-factor",
+		Summary: "Turn a user's second factor off", Tags: tags}, manage,
+		func(ctx context.Context, in *ByID) (*struct{}, error) { return nil, users.ResetTwoFactor(ctx, in.ID) })
+}

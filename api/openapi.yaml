@@ -1,0 +1,3837 @@
+components:
+  schemas:
+    ApperrFieldError:
+      additionalProperties: false
+      properties:
+        field:
+          type: string
+        message:
+          type: string
+      required:
+        - field
+        - message
+      type: object
+    AuditActor:
+      additionalProperties: false
+      properties:
+        channel:
+          type: string
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+        run:
+          type: string
+        via:
+          type: string
+      type: object
+    AuditMeta:
+      additionalProperties: false
+      properties:
+        correlation_id:
+          type: string
+        ip:
+          format: ip
+          type: string
+        request_id:
+          type: string
+        user_agent:
+          type: string
+        via:
+          type: string
+      type: object
+    AuditTarget:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        kind:
+          type: string
+        name:
+          type: string
+      type: object
+    AuditchainResult:
+      additionalProperties: false
+      properties:
+        broken_at:
+          format: int64
+          type: integer
+        events:
+          format: int64
+          type: integer
+        head_hash:
+          contentEncoding: base64
+          type: string
+        head_seq:
+          format: int64
+          type: integer
+        ok:
+          type: boolean
+        problem:
+          type: string
+        pruned_through:
+          format: int64
+          type: integer
+      required:
+        - ok
+        - events
+      type: object
+    BuildinfoInfo:
+      additionalProperties: false
+      properties:
+        commit:
+          type: string
+        date:
+          type: string
+        go_version:
+          type: string
+        modified:
+          type: boolean
+        name:
+          type: string
+        platform:
+          type: string
+        version:
+          type: string
+      required:
+        - version
+        - go_version
+        - platform
+      type: object
+    ExampleInput:
+      additionalProperties: false
+      properties:
+        description:
+          maxLength: 2000
+          type: string
+        enabled:
+          type: boolean
+        name:
+          description: Unique, whatever the case
+          maxLength: 100
+          minLength: 1
+          type: string
+        tags:
+          description: Lower-case letters, digits and dashes
+          items:
+            type: string
+          maxItems: 20
+          type:
+            - array
+            - "null"
+      required:
+        - name
+        - enabled
+      type: object
+    ExampleResource:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        description:
+          type: string
+        enabled:
+          type: boolean
+        etag:
+          description: "Entity tag of this version: send it as If-Match when updating"
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        tags:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        updated_at:
+          format: date-time
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - id
+        - name
+        - description
+        - tags
+        - enabled
+        - created_at
+        - updated_at
+        - version
+      type: object
+    HealthCheckResult:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        detail:
+          type: string
+        duration_ms:
+          format: double
+          type: number
+        name:
+          type: string
+        required:
+          type: boolean
+        status:
+          type: string
+      required:
+        - name
+        - status
+        - required
+      type: object
+    HealthReport:
+      additionalProperties: false
+      properties:
+        checked_at:
+          format: date-time
+          type: string
+        checks:
+          items:
+            $ref: "#/components/schemas/HealthCheckResult"
+          type:
+            - array
+            - "null"
+        status:
+          type: string
+      required:
+        - status
+        - checks
+      type: object
+    HttpapiAccess:
+      additionalProperties: false
+      properties:
+        permissions:
+          items:
+            $ref: "#/components/schemas/HttpapiPermissionInfo"
+          type:
+            - array
+            - "null"
+        roles:
+          description: Weakest first
+          items:
+            $ref: "#/components/schemas/IdentityRoleInfo"
+          type:
+            - array
+            - "null"
+      required:
+        - roles
+        - permissions
+      type: object
+    HttpapiAuditEvent:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        actor:
+          $ref: "#/components/schemas/AuditActor"
+        details:
+          additionalProperties: {}
+          type: object
+        id:
+          type: string
+        meta:
+          $ref: "#/components/schemas/AuditMeta"
+        outcome:
+          type: string
+        reason:
+          type: string
+        seq:
+          format: int64
+          type: integer
+        target:
+          $ref: "#/components/schemas/AuditTarget"
+        time:
+          format: date-time
+          type: string
+      required:
+        - seq
+        - action
+      type: object
+    HttpapiChangePasswordInput:
+      additionalProperties: false
+      properties:
+        current_password:
+          description: Not needed by an account without a password
+          type: string
+        new_password:
+          type: string
+      required:
+        - new_password
+      type: object
+    HttpapiCleanupInput:
+      additionalProperties: false
+      properties:
+        dry_run:
+          description: Only count what would be removed
+          type: boolean
+        older_than_days:
+          description: Remove what is older than this many days
+          format: int64
+          maximum: 36500
+          minimum: 0
+          type: integer
+      required:
+        - older_than_days
+        - dry_run
+      type: object
+    HttpapiCodeInput:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+      required:
+        - code
+      type: object
+    HttpapiFeatures:
+      additionalProperties: false
+      properties:
+        features:
+          additionalProperties:
+            type: boolean
+          description: Every optional module, and whether it is on
+          type: object
+        name:
+          description: Name of this installation
+          type: string
+        timezone:
+          description: "IANA time zone to show times in; empty: the browser's"
+          type: string
+        version:
+          type: string
+      required:
+        - name
+        - version
+        - timezone
+        - features
+      type: object
+    HttpapiIdentityList:
+      additionalProperties: false
+      properties:
+        identities:
+          items:
+            $ref: "#/components/schemas/WebapiIdentityInfo"
+          type:
+            - array
+            - "null"
+      required:
+        - identities
+      type: object
+    HttpapiIssueTokenInput:
+      additionalProperties: false
+      properties:
+        expires_in:
+          description: Lifetime in seconds, at most 365 days; default 30 days
+          format: int64
+          type: integer
+        name:
+          type: string
+        permissions:
+          description: "At most the caller's own; empty: all of them"
+          items:
+            $ref: "#/components/schemas/RbacPermission"
+          type:
+            - array
+            - "null"
+      required:
+        - name
+      type: object
+    HttpapiLoginInput:
+      additionalProperties: false
+      properties:
+        password:
+          type: string
+        username:
+          type: string
+      required:
+        - username
+        - password
+      type: object
+    HttpapiMCPCall:
+      additionalProperties: false
+      properties:
+        at:
+          format: date-time
+          type: string
+        duration_ms:
+          format: int64
+          type: integer
+        id:
+          type: string
+        outcome:
+          description: ok, or how the call failed
+          type: string
+        status:
+          description: "HTTP status of the API's answer; 0: the API was not called"
+          format: int64
+          type: integer
+        token_id:
+          type: string
+        tool:
+          type: string
+        user_id:
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - at
+        - user_id
+        - username
+        - token_id
+        - tool
+        - outcome
+        - status
+        - duration_ms
+      type: object
+    HttpapiMCPTool:
+      additionalProperties: false
+      properties:
+        class:
+          description: read, write or destructive
+          type: string
+        description:
+          type: string
+        enabled:
+          description: Offered to clients, as far as the MCP settings go
+          type: boolean
+        name:
+          type: string
+        permission:
+          description: What the caller's token needs
+          type: string
+        title:
+          type: string
+      required:
+        - name
+        - title
+        - description
+        - class
+        - enabled
+      type: object
+    HttpapiPermissionInfo:
+      additionalProperties: false
+      properties:
+        id:
+          description: object:action
+          type: string
+        label:
+          type: string
+      required:
+        - id
+        - label
+      type: object
+    HttpapiPreferences:
+      additionalProperties: false
+      properties:
+        value:
+          additionalProperties: {}
+          description: Only the interface knows what is in it; at most 64 KiB
+          type: object
+      required:
+        - value
+      type: object
+    HttpapiReauthInput:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        password:
+          type: string
+        recovery_code:
+          type: string
+      type: object
+    HttpapiRevoked:
+      additionalProperties: false
+      properties:
+        revoked:
+          format: int64
+          type: integer
+      required:
+        - revoked
+      type: object
+    HttpapiSSOLinkStart:
+      additionalProperties: false
+      properties:
+        url:
+          description: The provider's address; the browser navigates to it
+          type: string
+      required:
+        - url
+      type: object
+    HttpapiSecondFactorInput:
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+        recovery_code:
+          type: string
+      type: object
+    HttpapiSetupInput:
+      additionalProperties: false
+      properties:
+        display_name:
+          maxLength: 200
+          type: string
+        password:
+          maxLength: 1024
+          type: string
+          writeOnly: true
+        token:
+          description: The one-time token from the server's log
+          maxLength: 200
+          type: string
+          writeOnly: true
+        username:
+          maxLength: 64
+          type: string
+      required:
+        - token
+        - username
+        - password
+      type: object
+    HttpapiSetupState:
+      additionalProperties: false
+      properties:
+        required:
+          type: boolean
+      required:
+        - required
+      type: object
+    HttpapiTerraLinkInfo:
+      additionalProperties: false
+      properties:
+        data_sources:
+          items:
+            $ref: "#/components/schemas/HttpapiTerraLinkType"
+          type:
+            - array
+            - "null"
+        endpoint:
+          description: URL for the provider block
+          type: string
+        id:
+          type: string
+        name:
+          type: string
+        resources:
+          items:
+            $ref: "#/components/schemas/HttpapiTerraLinkType"
+          type:
+            - array
+            - "null"
+        version:
+          description: Version of the contract
+          type: string
+      required:
+        - id
+        - name
+        - version
+        - endpoint
+        - resources
+        - data_sources
+      type: object
+    HttpapiTerraLinkType:
+      additionalProperties: false
+      properties:
+        name:
+          description: Type in Terraform
+          type: string
+        summary:
+          type: string
+      required:
+        - name
+        - summary
+      type: object
+    HttpapiUserBody:
+      additionalProperties: false
+      properties:
+        disabled:
+          type: boolean
+        display_name:
+          maxLength: 200
+          type: string
+        password:
+          description: Sets a new password. Leave out to keep it, or for an account that signs in with SSO only.
+          type: string
+          writeOnly: true
+        roles:
+          description: Role IDs, as GET /access lists them
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        username:
+          maxLength: 64
+          type: string
+      required:
+        - username
+        - roles
+      type: object
+    HttpapiWebhookWithSecret:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        enabled:
+          type: boolean
+        event_types:
+          description: "Event names or patterns such as user.*; empty: all"
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        id:
+          type: string
+        last_delivery_at:
+          format: date-time
+          type: string
+        last_status:
+          description: "How the latest delivery ended; empty: none yet"
+          enum:
+            - ""
+            - ok
+            - failing
+          type: string
+        max_attempts:
+          format: int64
+          type: integer
+        name:
+          type: string
+        secret:
+          description: Signs the deliveries; shown only now
+          type: string
+        secret_hint:
+          description: Last characters of the signing secret
+          type: string
+        timeout_seconds:
+          format: int64
+          type: integer
+        updated_at:
+          format: date-time
+          type: string
+        url:
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - secret
+        - id
+        - name
+        - url
+        - enabled
+        - event_types
+        - secret_hint
+        - timeout_seconds
+        - max_attempts
+        - last_status
+        - created_at
+        - updated_at
+        - version
+      type: object
+    IdentityRoleInfo:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        id:
+          type: string
+        label:
+          type: string
+        permissions:
+          description: What the role may do, as object:action; * matches anything
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - id
+        - label
+        - description
+        - permissions
+      type: object
+    IdentityUser:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        disabled:
+          type: boolean
+        display_name:
+          type: string
+        has_password:
+          type: boolean
+        id:
+          type: string
+        roles:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        two_factor_enabled:
+          type: boolean
+        updated_at:
+          format: date-time
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - username
+        - display_name
+        - roles
+        - disabled
+        - has_password
+        - two_factor_enabled
+        - created_at
+        - updated_at
+      type: object
+    ListEventTypeBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PublishEventType"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListMCPToolBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/HttpapiMCPTool"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListStatusBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/SchedulerStatus"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListUserBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/IdentityUser"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    ListWebhookBody:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PublishWebhook"
+          type:
+            - array
+            - "null"
+      required:
+        - items
+      type: object
+    PageAuditEvent:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/HttpapiAuditEvent"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          description: Cursor of the next page; absent on the last page
+          type: string
+      required:
+        - items
+      type: object
+    PageDelivery:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/PublishDelivery"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          description: Cursor of the next page; absent on the last page
+          type: string
+      required:
+        - items
+      type: object
+    PageMCPCall:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/HttpapiMCPCall"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          description: Cursor of the next page; absent on the last page
+          type: string
+      required:
+        - items
+      type: object
+    PageResource:
+      additionalProperties: false
+      properties:
+        items:
+          items:
+            $ref: "#/components/schemas/ExampleResource"
+          type:
+            - array
+            - "null"
+        next_cursor:
+          description: Cursor of the next page; absent on the last page
+          type: string
+      required:
+        - items
+      type: object
+    ProblemError:
+      additionalProperties: false
+      properties:
+        code:
+          description: Stable machine-readable error code
+          type: string
+        detail:
+          type: string
+        errors:
+          items:
+            $ref: "#/components/schemas/ApperrFieldError"
+          type:
+            - array
+            - "null"
+        instance:
+          type: string
+        status:
+          format: int64
+          type: integer
+        title:
+          type: string
+        type:
+          description: URI identifying the problem type
+          type: string
+      required:
+        - type
+        - title
+        - status
+        - code
+      type: object
+    PublishDelivery:
+      additionalProperties: false
+      properties:
+        attempts:
+          format: int64
+          type: integer
+        created_at:
+          format: date-time
+          type: string
+        delivered_at:
+          format: date-time
+          type: string
+        duration_ms:
+          format: int64
+          type: integer
+        event_id:
+          type: string
+        event_type:
+          type: string
+        id:
+          type: string
+        last_error:
+          type: string
+        next_attempt_at:
+          description: Only while pending or failed
+          format: date-time
+          type: string
+        response_status:
+          description: "HTTP status of the latest answer; 0: none"
+          format: int64
+          type: integer
+        status:
+          description: "failed: will be tried again; dead: given up"
+          enum:
+            - pending
+            - succeeded
+            - failed
+            - dead
+          type: string
+        webhook_id:
+          type: string
+      required:
+        - id
+        - webhook_id
+        - event_id
+        - event_type
+        - status
+        - attempts
+        - response_status
+        - duration_ms
+        - last_error
+        - created_at
+      type: object
+    PublishEventType:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        name:
+          description: Name used in webhook filters, such as user.created
+          type: string
+      required:
+        - name
+        - description
+      type: object
+    PublishPulseStatus:
+      additionalProperties: false
+      properties:
+        client_id:
+          description: Pulse client named by the credentials
+          type: string
+        dead:
+          description: Events given up after repeated failures
+          format: int64
+          type: integer
+        error:
+          type: string
+        last_error:
+          description: Error of the latest failed publish
+          type: string
+        pending:
+          description: Events waiting in the outbox
+          format: int64
+          type: integer
+        published:
+          format: int64
+          type: integer
+        since:
+          format: date-time
+          type: string
+        state:
+          enum:
+            - disabled
+            - connecting
+            - connected
+            - error
+          type: string
+        url:
+          type: string
+      required:
+        - state
+        - pending
+        - published
+        - dead
+      type: object
+    PublishWebhook:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        enabled:
+          type: boolean
+        event_types:
+          description: "Event names or patterns such as user.*; empty: all"
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        id:
+          type: string
+        last_delivery_at:
+          format: date-time
+          type: string
+        last_status:
+          description: "How the latest delivery ended; empty: none yet"
+          enum:
+            - ""
+            - ok
+            - failing
+          type: string
+        max_attempts:
+          format: int64
+          type: integer
+        name:
+          type: string
+        secret_hint:
+          description: Last characters of the signing secret
+          type: string
+        timeout_seconds:
+          format: int64
+          type: integer
+        updated_at:
+          format: date-time
+          type: string
+        url:
+          type: string
+        version:
+          format: int64
+          type: integer
+      required:
+        - id
+        - name
+        - url
+        - enabled
+        - event_types
+        - secret_hint
+        - timeout_seconds
+        - max_attempts
+        - last_status
+        - created_at
+        - updated_at
+        - version
+      type: object
+    PublishWebhookInput:
+      additionalProperties: false
+      properties:
+        enabled:
+          type: boolean
+        event_types:
+          description: "Event names or patterns such as user.*; empty: all"
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        max_attempts:
+          description: Default 8
+          format: int64
+          maximum: 20
+          minimum: 1
+          type: integer
+        name:
+          maxLength: 100
+          minLength: 1
+          type: string
+        timeout_seconds:
+          description: Default 10
+          format: int64
+          maximum: 60
+          minimum: 1
+          type: integer
+        url:
+          maxLength: 2000
+          type: string
+      required:
+        - name
+        - url
+        - enabled
+        - event_types
+      type: object
+    RbacPermission:
+      additionalProperties: false
+      properties:
+        action:
+          type: string
+        object:
+          type: string
+      required:
+        - object
+        - action
+      type: object
+    ReportDatabaseStruct:
+      additionalProperties: false
+      properties:
+        size_bytes:
+          format: int64
+          type: integer
+        wal_bytes:
+          format: int64
+          type: integer
+      required:
+        - size_bytes
+        - wal_bytes
+      type: object
+    ReportDiskStruct:
+      additionalProperties: false
+      properties:
+        free_bytes:
+          format: int64
+          minimum: 0
+          type: integer
+        total_bytes:
+          format: int64
+          minimum: 0
+          type: integer
+      required:
+        - total_bytes
+        - free_bytes
+      type: object
+    SchedulerStatus:
+      additionalProperties: false
+      properties:
+        description:
+          type: string
+        failures:
+          description: Failed runs since the server started
+          format: int64
+          type: integer
+        interval_seconds:
+          format: int64
+          type: integer
+        last_duration_ms:
+          format: int64
+          type: integer
+        last_error:
+          description: Empty when the latest run succeeded
+          type: string
+        last_run_at:
+          description: When the latest run started; absent before the first
+          format: date-time
+          type: string
+        name:
+          type: string
+        next_run_at:
+          description: Absent while the job is running
+          format: date-time
+          type: string
+        running:
+          type: boolean
+        runs:
+          description: Finished runs since the server started
+          format: int64
+          type: integer
+      required:
+        - name
+        - description
+        - interval_seconds
+        - running
+        - last_duration_ms
+        - last_error
+        - runs
+        - failures
+      type: object
+    SettingsGeneralValues:
+      additionalProperties: false
+      properties:
+        instance_name:
+          description: Name of this installation, shown in the interface
+          maxLength: 100
+          type: string
+        timezone:
+          description: "IANA time zone the interface shows times in; empty: the browser's"
+          type: string
+      required:
+        - instance_name
+        - timezone
+      type: object
+    SettingsMCPValues:
+      additionalProperties: false
+      properties:
+        disabled_tools:
+          description: Names of tools that are not offered
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        read_only:
+          description: Offer only tools that change nothing
+          type: boolean
+      required:
+        - read_only
+        - disabled_tools
+      type: object
+    SettingsPulseValues:
+      additionalProperties: false
+      properties:
+        ca:
+          description: PEM certificate of Pulse's CA, when it is not publicly trusted
+          maxLength: 16384
+          type: string
+        clear_credentials:
+          description: Remove the stored credentials
+          type: boolean
+          writeOnly: true
+        credentials:
+          description: The .creds file Pulse issued; leave out to keep the stored one
+          maxLength: 16384
+          type: string
+          writeOnly: true
+        enabled:
+          type: boolean
+        has_credentials:
+          description: Credentials are stored
+          readOnly: true
+          type: boolean
+        prefix:
+          description: Subject prefix of published events
+          maxLength: 200
+          type: string
+        url:
+          description: NATS URL of Pulse, such as tls://pulse.example.com:4222
+          maxLength: 2000
+          type: string
+      required:
+        - enabled
+        - url
+        - prefix
+      type: object
+    SettingsRetentionValues:
+      additionalProperties: false
+      properties:
+        audit_days:
+          description: "Audit events; 0: keep forever"
+          format: int64
+          maximum: 36500
+          minimum: 0
+          type: integer
+        deliveries_days:
+          description: "Finished webhook deliveries and published events; 0: keep forever"
+          format: int64
+          maximum: 36500
+          minimum: 0
+          type: integer
+        mcp_days:
+          description: "The log of MCP tool calls; 0: keep forever"
+          format: int64
+          maximum: 36500
+          minimum: 0
+          type: integer
+      required:
+        - audit_days
+        - mcp_days
+        - deliveries_days
+      type: object
+    SettingsWebhooksValues:
+      additionalProperties: false
+      properties:
+        allow_http:
+          description: Allow http:// addresses, not only https://
+          type: boolean
+        allowed_networks:
+          description: Private networks webhooks may reach, such as 10.0.5.0/24; public addresses are always allowed
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - allow_http
+        - allowed_networks
+      type: object
+    StorageCategoryUsage:
+      additionalProperties: false
+      properties:
+        bytes:
+          description: Size of the content; the database also needs room for indexes and free pages
+          format: int64
+          type: integer
+        cleanable:
+          type: boolean
+        count:
+          format: int64
+          type: integer
+        description:
+          type: string
+        id:
+          type: string
+        label:
+          type: string
+        oldest_at:
+          format: date-time
+          type: string
+      required:
+        - id
+        - label
+        - description
+        - cleanable
+        - count
+        - bytes
+      type: object
+    StorageCleanupResult:
+      additionalProperties: false
+      properties:
+        bytes:
+          description: Size of the content; the database also needs room for indexes and free pages
+          format: int64
+          type: integer
+        count:
+          format: int64
+          type: integer
+        dry_run:
+          type: boolean
+      required:
+        - dry_run
+        - count
+        - bytes
+      type: object
+    StorageReport:
+      additionalProperties: false
+      properties:
+        categories:
+          items:
+            $ref: "#/components/schemas/StorageCategoryUsage"
+          type:
+            - array
+            - "null"
+        checked_at:
+          format: date-time
+          type: string
+        database:
+          $ref: "#/components/schemas/ReportDatabaseStruct"
+        disk:
+          $ref: "#/components/schemas/ReportDiskStruct"
+      required:
+        - database
+        - disk
+        - categories
+        - checked_at
+      type: object
+    WebapiConfirmation:
+      additionalProperties: false
+      properties:
+        me:
+          $ref: "#/components/schemas/WebapiMe"
+        recovery_codes:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+      required:
+        - recovery_codes
+      type: object
+    WebapiEnrollment:
+      additionalProperties: false
+      properties:
+        otpauth_uri:
+          type: string
+        secret:
+          type: string
+      required:
+        - secret
+        - otpauth_uri
+      type: object
+    WebapiIdentityInfo:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        issuer:
+          type: string
+        label:
+          type: string
+        linked_at:
+          format: date-time
+          type: string
+        provider:
+          type: string
+      required:
+        - id
+        - issuer
+        - provider
+        - label
+        - linked_at
+      type: object
+    WebapiIssuedToken:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        hint:
+          type: string
+        id:
+          type: string
+        last_used_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+        permissions:
+          items:
+            $ref: "#/components/schemas/RbacPermission"
+          type:
+            - array
+            - "null"
+        token:
+          type: string
+      required:
+        - token
+        - id
+        - name
+        - hint
+        - permissions
+        - created_at
+        - expires_at
+        - last_used_at
+      type: object
+    WebapiMe:
+      additionalProperties: false
+      properties:
+        authenticated:
+          type: boolean
+        csrf_token:
+          type: string
+        has_password:
+          type: boolean
+        identities:
+          format: int64
+          type: integer
+        limited:
+          type: boolean
+        mfa_required:
+          type: boolean
+        permissions:
+          items:
+            $ref: "#/components/schemas/RbacPermission"
+          type:
+            - array
+            - "null"
+        providers:
+          items:
+            $ref: "#/components/schemas/WebapiProviderInfo"
+          type:
+            - array
+            - "null"
+        roles:
+          items:
+            type: string
+          type:
+            - array
+            - "null"
+        two_factor_enabled:
+          type: boolean
+        user:
+          $ref: "#/components/schemas/WebapiUserInfo"
+      required:
+        - authenticated
+        - user
+        - roles
+        - permissions
+        - two_factor_enabled
+        - has_password
+        - limited
+        - mfa_required
+        - csrf_token
+        - providers
+        - identities
+      type: object
+    WebapiProviderInfo:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        label:
+          type: string
+      required:
+        - id
+        - label
+      type: object
+    WebapiSessionInfo:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        current:
+          type: boolean
+        expires_at:
+          format: date-time
+          type: string
+        id:
+          type: string
+        ip:
+          type: string
+        last_seen_at:
+          format: date-time
+          type: string
+        method:
+          type: string
+        provider:
+          type: string
+        provider_label:
+          type: string
+        user_agent:
+          type: string
+      required:
+        - id
+        - current
+        - method
+        - created_at
+        - last_seen_at
+        - expires_at
+      type: object
+    WebapiTokenInfo:
+      additionalProperties: false
+      properties:
+        created_at:
+          format: date-time
+          type: string
+        expires_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        hint:
+          type: string
+        id:
+          type: string
+        last_used_at:
+          format: date-time
+          type:
+            - string
+            - "null"
+        name:
+          type: string
+        permissions:
+          items:
+            $ref: "#/components/schemas/RbacPermission"
+          type:
+            - array
+            - "null"
+      required:
+        - id
+        - name
+        - hint
+        - permissions
+        - created_at
+        - expires_at
+        - last_used_at
+      type: object
+    WebapiUserInfo:
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        username:
+          type: string
+      required:
+        - id
+        - username
+        - name
+      type: object
+  securitySchemes:
+    session:
+      description: Browser session; unsafe requests also need X-CSRF-Token.
+      in: cookie
+      name: starter_session
+      type: apiKey
+    token:
+      description: API token.
+      scheme: bearer
+      type: http
+info:
+  description: A small self-hosted application.
+  title: Starter
+  version: dev
+openapi: 3.1.0
+paths:
+  /access:
+    get:
+      operationId: get-access
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiAccess"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Roles and permissions
+      tags:
+        - System
+      x-mcp-class: read
+  /audit-events:
+    get:
+      description: Requires `audit:read`.
+      operationId: list-audit-events
+      parameters:
+        - description: Opaque cursor from the next_cursor of a previous page
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque cursor from the next_cursor of a previous page
+            type: string
+        - description: Maximum number of items
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum number of items
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: Exact action, such as user.update
+          explode: false
+          in: query
+          name: action
+          schema:
+            description: Exact action, such as user.update
+            type: string
+        - explode: false
+          in: query
+          name: actor_id
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: target_kind
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: target_id
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: outcome
+          schema:
+            enum:
+              - success
+              - failure
+              - denied
+            type: string
+        - explode: false
+          in: query
+          name: since
+          schema:
+            format: date-time
+            type: string
+        - explode: false
+          in: query
+          name: until
+          schema:
+            format: date-time
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageAuditEvent"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List audit events, newest first
+      tags:
+        - Audit
+      x-mcp-class: read
+      x-mcp-permission: audit:read
+  /audit-events/verify:
+    post:
+      description: Requires `audit:read`.
+      operationId: verify-audit-log
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuditchainResult"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Check the audit log for tampering
+      tags:
+        - Audit
+      x-mcp-class: write
+      x-mcp-permission: audit:read
+  /auth/2fa/confirm:
+    post:
+      description: The answer holds the recovery codes, which are not shown again.
+      operationId: confirm-two-factor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiCodeInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebapiConfirmation"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Turn two-factor authentication on
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/2fa/disable:
+    post:
+      description: "Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate."
+      operationId: disable-two-factor
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Turn two-factor authentication off
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/2fa/enroll:
+    post:
+      description: "Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate."
+      operationId: enroll-two-factor
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebapiEnrollment"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Start turning two-factor authentication on
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/2fa/recovery-codes:
+    post:
+      description: "Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate."
+      operationId: regenerate-recovery-codes
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebapiConfirmation"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Replace my recovery codes
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/identities:
+    get:
+      operationId: list-identities
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiIdentityList"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: List my linked single sign-on identities
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/identities/{id}:
+    delete:
+      description: "Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate. 409 for the only way to sign in."
+      operationId: unlink-identity
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Unlink a single sign-on identity
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/login:
+    post:
+      description: With two-factor authentication on, limited is true until login-second-factor succeeds.
+      operationId: login
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiLoginInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebapiMe"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      summary: Sign in with a password
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/login/2fa:
+    post:
+      operationId: login-second-factor
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiSecondFactorInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebapiMe"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Finish signing in with a second factor
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/logout:
+    post:
+      operationId: logout
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Sign out
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/logout/others:
+    post:
+      operationId: logout-others
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiRevoked"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: End my other sessions
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/me:
+    get:
+      description: "Also for visitors: authenticated is false then. Holds the CSRF token that unsafe requests send as X-CSRF-Token."
+      operationId: get-me
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebapiMe"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      summary: Who is signed in
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/password:
+    post:
+      description: "Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate. Ends the other sessions."
+      operationId: change-password
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiChangePasswordInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebapiMe"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Change my password
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/reauth:
+    post:
+      description: Answers a reauth_required or mfa_required problem.
+      operationId: reauthenticate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiReauthInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebapiMe"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Prove again who is signed in
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/sessions:
+    get:
+      operationId: list-sessions
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/WebapiSessionInfo"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: List my sessions
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/sessions/{id}:
+    delete:
+      operationId: revoke-session
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: End one of my sessions
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/sso/{provider}/callback:
+    get:
+      description: The redirect URI to register at the identity provider.
+      operationId: finish-sso
+      parameters:
+        - in: path
+          name: provider
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: state
+          schema:
+            type: string
+        - in: query
+          name: code
+          schema:
+            type: string
+        - in: query
+          name: iss
+          schema:
+            type: string
+        - in: query
+          name: error
+          schema:
+            type: string
+        - in: query
+          name: error_description
+          schema:
+            type: string
+      responses:
+        "303":
+          description: See Other
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      summary: Single sign-on callback
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/sso/{provider}/link:
+    post:
+      description: "Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate. The browser then navigates to url."
+      operationId: link-sso
+      parameters:
+        - in: path
+          name: provider
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: next
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiSSOLinkStart"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Link a single sign-on identity
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/sso/{provider}/start:
+    get:
+      description: A browser navigation, not a fetch. With reauth=1 it reauthenticates the signed-in user. Errors land on /sign-in?sso_error=<reason>.
+      operationId: start-sso
+      parameters:
+        - in: path
+          name: provider
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: next
+          schema:
+            type: string
+        - in: query
+          name: reauth
+          schema:
+            type: string
+      responses:
+        "303":
+          description: See Other
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      summary: Sign in with single sign-on
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/tokens:
+    get:
+      operationId: list-tokens
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                items:
+                  $ref: "#/components/schemas/WebapiTokenInfo"
+                type:
+                  - array
+                  - "null"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: List my API tokens
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+    post:
+      description: "Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate. The answer holds the token, which is not shown again."
+      operationId: issue-token
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiIssueTokenInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebapiIssuedToken"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Create an API token
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /auth/tokens/{id}:
+    delete:
+      operationId: revoke-token
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+      summary: Revoke one of my API tokens
+      tags:
+        - Sign-in
+      x-mcp-class: excluded
+  /event-types:
+    get:
+      description: Requires `webhooks:read`.
+      operationId: list-event-types
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListEventTypeBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List the events that are published
+      tags:
+        - Webhooks
+      x-mcp-class: read
+      x-mcp-permission: webhooks:read
+  /features:
+    get:
+      operationId: get-features
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiFeatures"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: What this installation has
+      tags:
+        - System
+      x-mcp-class: read
+  /health:
+    get:
+      description: Requires `system:read`.
+      operationId: get-health
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReport"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Health checks with details
+      tags:
+        - System
+      x-mcp-class: read
+      x-mcp-permission: system:read
+  /jobs:
+    get:
+      description: Requires `jobs:read`.
+      operationId: list-jobs
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListStatusBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List background jobs
+      tags:
+        - Jobs
+      x-mcp-class: read
+      x-mcp-permission: jobs:read
+  /jobs/{name}/run:
+    post:
+      description: |-
+        Answers at once; the job runs in the background. 409 while it is already running.
+
+        Requires `jobs:run`.
+      operationId: run-job
+      parameters:
+        - in: path
+          name: name
+          required: true
+          schema:
+            type: string
+      responses:
+        "202":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SchedulerStatus"
+          description: Accepted
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Start a background job now
+      tags:
+        - Jobs
+      x-mcp-class: write
+      x-mcp-permission: jobs:run
+  /mcp-activity:
+    get:
+      description: |-
+        Arguments and results are not kept.
+
+        Requires `mcp:read`.
+      operationId: list-mcp-activity
+      parameters:
+        - description: Opaque cursor from the next_cursor of a previous page
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque cursor from the next_cursor of a previous page
+            type: string
+        - description: Maximum number of items
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum number of items
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: tool
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: user_id
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: outcome
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageMCPCall"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List tool calls, newest first
+      tags:
+        - MCP
+      x-mcp-class: excluded
+      x-mcp-permission: mcp:read
+  /mcp-tools:
+    get:
+      description: |-
+        The API's own operations. A client sees those its token has the permission for.
+
+        Requires `mcp:read`.
+      operationId: list-mcp-tools
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListMCPToolBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List the tools of the MCP server
+      tags:
+        - MCP
+      x-mcp-class: excluded
+      x-mcp-permission: mcp:read
+  /preferences:
+    get:
+      operationId: get-preferences
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiPreferences"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: My interface preferences
+      tags:
+        - Preferences
+      x-mcp-class: excluded
+    put:
+      operationId: update-preferences
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiPreferences"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiPreferences"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Replace my interface preferences
+      tags:
+        - Preferences
+      x-mcp-class: excluded
+  /pulse/status:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-pulse-status
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishPulseStatus"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Connection to Pulse and waiting events
+      tags:
+        - Pulse
+      x-mcp-class: read
+      x-mcp-permission: settings:read
+  /pulse/test:
+    post:
+      description: |-
+        Publishes nothing.
+
+        Requires `settings:manage`.
+      operationId: test-pulse
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishPulseStatus"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Connect to Pulse again with the stored settings
+      tags:
+        - Pulse
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
+  /resources:
+    get:
+      description: Requires `resources:read`.
+      operationId: list-resources
+      parameters:
+        - description: Opaque cursor from the next_cursor of a previous page
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque cursor from the next_cursor of a previous page
+            type: string
+        - description: Maximum number of items
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum number of items
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - description: Text the name or description contains
+          explode: false
+          in: query
+          name: q
+          schema:
+            description: Text the name or description contains
+            maxLength: 200
+            type: string
+        - explode: false
+          in: query
+          name: tag
+          schema:
+            type: string
+        - description: Leave out for both
+          explode: false
+          in: query
+          name: enabled
+          schema:
+            description: Leave out for both
+            enum:
+              - "true"
+              - "false"
+            type: string
+        - description: A dash sorts descending
+          explode: false
+          in: query
+          name: sort
+          schema:
+            default: name
+            description: A dash sorts descending
+            enum:
+              - name
+              - -name
+              - created_at
+              - -created_at
+              - updated_at
+              - -updated_at
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResource"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List resources
+      tags:
+        - Resources
+      x-mcp-class: read
+      x-mcp-permission: resources:read
+    post:
+      description: Requires `resources:write`.
+      operationId: create-resource
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExampleInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExampleResource"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Create a resource
+      tags:
+        - Resources
+      x-mcp-class: write
+      x-mcp-permission: resources:write
+  /resources/{id}:
+    delete:
+      description: Requires `resources:write`.
+      operationId: delete-resource
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Delete a resource
+      tags:
+        - Resources
+      x-mcp-class: destructive
+      x-mcp-permission: resources:write
+    get:
+      description: Requires `resources:read`.
+      operationId: get-resource
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExampleResource"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a resource
+      tags:
+        - Resources
+      x-mcp-class: read
+      x-mcp-permission: resources:read
+    put:
+      description: Requires `resources:write`.
+      operationId: update-resource
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExampleInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ExampleResource"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Replace a resource
+      tags:
+        - Resources
+      x-mcp-class: write
+      x-mcp-permission: resources:write
+  /settings/general:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-settings-general
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsGeneralValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: General settings
+      tags:
+        - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-settings-general
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsGeneralValues"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsGeneralValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change the general settings
+      tags:
+        - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
+  /settings/mcp:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-settings-mcp
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsMCPValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: MCP settings
+      tags:
+        - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-settings-mcp
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsMCPValues"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsMCPValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change the mCP settings
+      tags:
+        - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
+  /settings/pulse:
+    get:
+      description: |-
+        Secrets (credentials) are never returned: has_<name> says one is stored. Leave one out to keep it, or send clear_<name> to remove it.
+
+        Requires `settings:read`.
+      operationId: get-settings-pulse
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsPulseValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Pulse settings
+      tags:
+        - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
+    put:
+      description: |-
+        Secrets (credentials) are never returned: has_<name> says one is stored. Leave one out to keep it, or send clear_<name> to remove it.
+
+        Requires `settings:manage`.
+      operationId: update-settings-pulse
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsPulseValues"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsPulseValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change the pulse settings
+      tags:
+        - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
+  /settings/retention:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-settings-retention
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsRetentionValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Retention settings
+      tags:
+        - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-settings-retention
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsRetentionValues"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsRetentionValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change the retention settings
+      tags:
+        - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
+  /settings/webhooks:
+    get:
+      description: Requires `settings:read`.
+      operationId: get-settings-webhooks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsWebhooksValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Webhooks settings
+      tags:
+        - Settings
+      x-mcp-class: read
+      x-mcp-permission: settings:read
+    put:
+      description: Requires `settings:manage`.
+      operationId: update-settings-webhooks
+      parameters:
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SettingsWebhooksValues"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SettingsWebhooksValues"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change the webhooks settings
+      tags:
+        - Settings
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
+  /setup:
+    get:
+      operationId: get-setup
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiSetupState"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      summary: Whether the server still needs its first administrator
+      tags:
+        - Setup
+      x-mcp-class: excluded
+    post:
+      description: Needs the one-time token the server logs while no user exists. Answers 404 once one does. Sign in afterwards.
+      operationId: complete-setup
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiSetupInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityUser"
+          description: Created
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      summary: Create the first administrator
+      tags:
+        - Setup
+      x-mcp-class: excluded
+  /storage:
+    get:
+      description: Requires `storage:read`.
+      operationId: get-storage
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageReport"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: What takes up space
+      tags:
+        - Storage
+      x-mcp-class: read
+      x-mcp-permission: storage:read
+  /storage/{category}/cleanup:
+    post:
+      description: |-
+        This cannot be undone: ask with dry_run first, which only counts.
+
+        Requires `storage:manage`.
+      operationId: cleanup-storage
+      parameters:
+        - in: path
+          name: category
+          required: true
+          schema:
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiCleanupInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StorageCleanupResult"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Remove old data of a category
+      tags:
+        - Storage
+      x-mcp-class: destructive
+      x-mcp-permission: storage:manage
+  /terralink:
+    get:
+      operationId: get-terralink
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiTerraLinkInfo"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: What Terraform can manage here
+      tags:
+        - TerraLink
+      x-mcp-class: read
+  /users:
+    get:
+      description: Requires `users:manage`.
+      operationId: list-users
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListUserBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List users
+      tags:
+        - Users
+      x-mcp-class: read
+      x-mcp-permission: users:manage
+    post:
+      description: Requires `users:manage`.
+      operationId: create-user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiUserBody"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityUser"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Create a user
+      tags:
+        - Users
+      x-mcp-class: write
+      x-mcp-permission: users:manage
+  /users/{id}:
+    delete:
+      description: Requires `users:manage`.
+      operationId: delete-user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Delete a user
+      tags:
+        - Users
+      x-mcp-class: destructive
+      x-mcp-permission: users:manage
+    get:
+      description: Requires `users:manage`.
+      operationId: get-user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityUser"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a user
+      tags:
+        - Users
+      x-mcp-class: read
+      x-mcp-permission: users:manage
+    put:
+      description: |-
+        A new password or disabling the account ends its sessions.
+
+        Requires `users:manage`.
+      operationId: update-user
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/HttpapiUserBody"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IdentityUser"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Update a user
+      tags:
+        - Users
+      x-mcp-class: write
+      x-mcp-permission: users:manage
+  /users/{id}/reset-two-factor:
+    post:
+      description: Requires `users:manage`.
+      operationId: reset-user-two-factor
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Turn a user's second factor off
+      tags:
+        - Users
+      x-mcp-class: write
+      x-mcp-permission: users:manage
+  /version:
+    get:
+      operationId: get-version
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BuildinfoInfo"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Server version
+      tags:
+        - System
+      x-mcp-class: read
+  /webhook-deliveries:
+    get:
+      description: Requires `webhooks:read`.
+      operationId: list-webhook-deliveries
+      parameters:
+        - description: Opaque cursor from the next_cursor of a previous page
+          explode: false
+          in: query
+          name: cursor
+          schema:
+            description: Opaque cursor from the next_cursor of a previous page
+            type: string
+        - description: Maximum number of items
+          explode: false
+          in: query
+          name: limit
+          schema:
+            default: 50
+            description: Maximum number of items
+            format: int64
+            maximum: 200
+            minimum: 1
+            type: integer
+        - explode: false
+          in: query
+          name: webhook_id
+          schema:
+            type: string
+        - explode: false
+          in: query
+          name: status
+          schema:
+            enum:
+              - pending
+              - succeeded
+              - failed
+              - dead
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageDelivery"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List deliveries, newest first
+      tags:
+        - Webhooks
+      x-mcp-class: read
+      x-mcp-permission: webhooks:read
+  /webhook-deliveries/{id}/retry:
+    post:
+      description: Requires `webhooks:manage`.
+      operationId: retry-webhook-delivery
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishDelivery"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Send a failed delivery again now
+      tags:
+        - Webhooks
+      x-mcp-class: write
+      x-mcp-permission: webhooks:manage
+  /webhooks:
+    get:
+      description: Requires `webhooks:read`.
+      operationId: list-webhooks
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ListWebhookBody"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: List webhooks
+      tags:
+        - Webhooks
+      x-mcp-class: read
+      x-mcp-permission: webhooks:read
+    post:
+      description: |-
+        The answer holds the signing secret, which is not shown again.
+
+        Requires `webhooks:manage`.
+      operationId: create-webhook
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishWebhookInput"
+        required: true
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiWebhookWithSecret"
+          description: Created
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Add a webhook
+      tags:
+        - Webhooks
+      x-mcp-class: write
+      x-mcp-permission: webhooks:manage
+  /webhooks/{id}:
+    delete:
+      description: Requires `webhooks:manage`.
+      operationId: delete-webhook
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: No Content
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Remove a webhook and its deliveries
+      tags:
+        - Webhooks
+      x-mcp-class: destructive
+      x-mcp-permission: webhooks:manage
+    get:
+      description: Requires `webhooks:read`.
+      operationId: get-webhook
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishWebhook"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Get a webhook
+      tags:
+        - Webhooks
+      x-mcp-class: read
+      x-mcp-permission: webhooks:read
+    put:
+      description: Requires `webhooks:manage`.
+      operationId: update-webhook
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+        - description: Entity tag of the resource version this update is based on
+          in: header
+          name: If-Match
+          schema:
+            description: Entity tag of the resource version this update is based on
+            type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PublishWebhookInput"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishWebhook"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Change a webhook
+      tags:
+        - Webhooks
+      x-mcp-class: write
+      x-mcp-permission: webhooks:manage
+  /webhooks/{id}/rotate-secret:
+    post:
+      description: |-
+        The old secret stops signing at once. The answer holds the new one, which is not shown again.
+
+        Requires `webhooks:manage`.
+      operationId: rotate-webhook-secret
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HttpapiWebhookWithSecret"
+          description: OK
+          headers:
+            ETag:
+              schema:
+                type: string
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Replace the signing secret
+      tags:
+        - Webhooks
+      x-mcp-class: write
+      x-mcp-permission: webhooks:manage
+  /webhooks/{id}/test:
+    post:
+      description: |-
+        Answers when the endpoint did, with the delivery.
+
+        Requires `webhooks:manage`.
+      operationId: test-webhook
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishDelivery"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Send a test event now
+      tags:
+        - Webhooks
+      x-mcp-class: write
+      x-mcp-permission: webhooks:manage
+servers:
+  - url: /api/v1

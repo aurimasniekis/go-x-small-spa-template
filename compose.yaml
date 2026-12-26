@@ -1,0 +1,27 @@
+# docker compose up --build
+# Then open http://localhost:8090. Without STARTER_BOOTSTRAP_PASSWORD the setup
+# page asks for the one-time token from "docker compose logs starter".
+services:
+  starter:
+    build: .
+    ports:
+      - "127.0.0.1:8090:8090"
+    environment:
+      # The address browsers use. Behind a TLS proxy: its https:// origin, and
+      # its address in STARTER_HTTP_TRUSTED_PROXIES.
+      STARTER_HTTP_EXTERNAL_URL: ${STARTER_HTTP_EXTERNAL_URL:-http://localhost:8090}
+      STARTER_BOOTSTRAP_PASSWORD: ${STARTER_BOOTSTRAP_PASSWORD:-}
+      # In production keep the key that seals stored secrets outside the data
+      # volume: STARTER_SECRETS_MASTER_KEY or STARTER_SECRETS_MASTER_KEY_FILE.
+    volumes:
+      - starter-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
+volumes:
+  starter-data:

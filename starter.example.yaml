@@ -1,0 +1,86 @@
+http:
+  # Address to listen on.
+  listen: 127.0.0.1:8090
+  # Origin browsers and API clients use, such as https://app.example.com. Default: http:// and the listen address.
+  external_url: ""
+  # Addresses or prefixes of reverse proxies whose X-Forwarded-For is believed.
+  trusted_proxies: []
+  # PEM certificate file; enables HTTPS together with tls_key.
+  tls_cert: ""
+  # PEM private key file.
+  tls_key: ""
+  # Address of a second, plain-HTTP listener that serves /metrics without authentication, plus /healthz and /readyz. Empty: none. Keep it on a private network.
+  management_listen: ""
+
+data:
+  # Directory of the database, the generated master key, snapshots and backups.
+  dir: data
+  # SQLite file. Default: starter.db in the data directory.
+  database: ""
+
+secrets:
+  # Base64 key of 32 bytes that encrypts stored secrets. Default: the file master.key in the data directory, created on first start.
+  # master_key: file:/path/to/master_key
+
+log:
+  # debug, info, warn or error.
+  level: info
+  # json or text.
+  format: json
+
+bootstrap:
+  # Name of the first administrator.
+  username: admin
+  # Password of the first administrator. Used only while no user exists. Without it the server logs a one-time token for the setup page.
+  # password: file:/path/to/password
+
+auth:
+  oidc:
+    # Provider ID, part of the callback URL <external_url>/api/v1/auth/sso/<id>/callback.
+    id: sso
+    # Issuer URL of the OpenID Connect provider, such as https://id.example.com; turns single sign-on on. A trailing slash is removed.
+    issuer: ""
+    # Client ID registered at the provider.
+    client_id: ""
+    # Client secret registered at the provider.
+    # client_secret: file:/path/to/client_secret
+    # Text of the sign-in button.
+    label: Single sign-on
+    # Scopes to request; openid is always added.
+    scopes: [openid, email, profile]
+    # link: only identities linked to an account sign in. jit: an unknown identity that passes email_domains and groups gets a new account with jit_role.
+    provisioning: link
+    # Role of accounts created by provisioning=jit.
+    jit_role: viewer
+    # With provisioning=jit: e-mail domains (of a verified address) allowed to get an account.
+    email_domains: []
+    # With provisioning=jit: groups (the groups claim) of which a new account must have one.
+    groups: []
+    # Ask users who turned on two-factor authentication for their code after a single sign-on too.
+    require_second_factor: false
+    # Allow the provider on a private or loopback address. Default: public addresses only.
+    allow_private_network: false
+
+features:
+  # User administration. Off: accounts are made by bootstrap, setup, create-admin and single sign-on only.
+  users: true
+  # Personal API tokens. mcp and terralink need them.
+  api_tokens: true
+  # Reading and verifying the audit log. Events are recorded even when it is off.
+  audit: true
+  # The storage overview and cleanup.
+  storage: true
+  # Watching and starting background jobs. The jobs themselves run even when it is off.
+  jobs: true
+  # The MCP server at /mcp, which offers the API's operations as tools.
+  mcp: false
+  # Publishing events to Pulse.
+  pulse: false
+  # Posting events to webhooks.
+  webhooks: false
+  # Managing the server with Terraform through TerraLink.
+  terralink: true
+  # Prometheus metrics at /metrics.
+  metrics: true
+  # The example module (resources).
+  example: true
