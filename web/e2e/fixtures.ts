@@ -47,7 +47,7 @@ export async function csrf(page: Page) {
   return { 'X-CSRF-Token': me.csrf_token, Origin: new URL(page.url()).origin }
 }
 
-/** goodPage checks accessibility and that nothing scrolls sideways. */
+/** goodPage checks accessibility that nothing scrolls sideways, and that the page ends where its content does. */
 export async function goodPage(page: Page) {
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0)
   // Colours in the middle of a transition are not the page's colours.
@@ -56,6 +56,11 @@ export async function goodPage(page: Page) {
   expect.soft(violations.map((v) => `${v.id}: ${v.nodes.map((n) => `${n.target.join(' ')} ${n.html.slice(0, 160)} ${n.failureSummary}`).join('\n  ')}`), page.url()).toEqual([])
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
   expect.soft(over, `sideways overflow of ${page.url()}`).toBeLessThanOrEqual(0)
+  const below = await page.evaluate(() => {
+    const shell = document.querySelector('[data-shell]')
+    return shell ? document.documentElement.scrollHeight - (shell.getBoundingClientRect().bottom + window.scrollY) : 0
+  })
+  expect.soft(below, `empty space below ${page.url()}`).toBeLessThanOrEqual(2)
 }
 
 export const picture = (page: Page, name: string) => page.screenshot({ path: path.join('test-results', 'pictures', `${name}.png`) })
