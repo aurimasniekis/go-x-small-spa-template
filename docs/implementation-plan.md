@@ -19,10 +19,8 @@ What was planned, and where it stands. "Checked" names how.
 
 ## Open
 
-- ts-x-ui is not on npm; the template carries a packed copy.
 - Not tried against the real thing: an identity provider, a Pulse server, the
   published Terraform provider.
-- CI has not run on GitHub.
 - Reference pictures of ts-x-ui exist for macOS only.
 - [Requests to go-x](go-x-requests.md): the packages here that belong there.
 - [Migration](migration-strategy.md) of the five applications is planned, not begun.

@@ -9,6 +9,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 (cd "$ui" && pnpm run build && pnpm pack --pack-destination "$tmp") >/dev/null
 hash=$(tar -xOzf "$tmp"/*.tgz | cksum | cut -d' ' -f1)
+mkdir -p "$root/web/vendor"
 rm -f "$root"/web/vendor/ts-x-ui-*.tgz
 cp "$tmp"/*.tgz "$root/web/vendor/ts-x-ui-$hash.tgz"
 cd "$root/web"

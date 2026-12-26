@@ -128,7 +128,7 @@ init:
 	$(GO) run ./scripts/init -name "$(NAME)" -module "$(MODULE)" -title "$(TITLE)" -description "$(DESCRIPTION)" -example=$(if $(filter 0 no false,$(EXAMPLE)),false,true)
 # template:end
 
-# Takes ts-x-ui from a checkout beside this repository until it is on npm; see
+# Tries ts-x-ui from a checkout instead of the released version; see
 # docs/development.md. TSXUI=../path/to/ts-x-ui
 .PHONY: ui
 TSXUI ?= ../ts-x-ui

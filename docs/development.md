@@ -50,17 +50,18 @@ visual change, since a test cannot see that something is ugly.
 
 ## ts-x-ui
 
-The interface library is in `web/vendor` as a packed file, because it is not on
-npm yet. Once it is:
+The interface library comes from npm. To take another version:
 
 ```sh
-cd web && pnpm add @aurimasniekis/ts-x-ui@<version> && rm -r vendor
+cd web && pnpm add @aurimasniekis/ts-x-ui@<version>
 ```
 
-To try changes of the library, pack a checkout of it:
+To try changes of the library before they are released, pack a checkout of it
+into `web/vendor`. Go back to a released version before you commit:
 
 ```sh
 make ui TSXUI=../path/to/ts-x-ui
+cd web && pnpm add @aurimasniekis/ts-x-ui@<version> && rm -r vendor
 ```
 
 The file is named after its content, because pnpm does not notice a changed
