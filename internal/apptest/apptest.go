@@ -33,6 +33,9 @@ const (
 	AdminPassword = "correct horse battery staple"
 )
 
+// answerWithin is far more than any answer takes.
+const answerWithin = 30 * time.Second
+
 // Server is a running server.
 type Server struct {
 	*app.App
@@ -372,21 +375,24 @@ func (c *Client) Send(ctx context.Context, method, path string, r io.Reader, hea
 }
 
 // Want sends a request, requires the status, decodes the answer into out
-// unless it is nil and returns the headers.
+// unless it is nil and returns the headers. An answer that does not end, such
+// as a stream that should have been refused, fails the test.
 func (c *Client) Want(status int, method, path string, body, out any, header ...http.Header) http.Header {
 	c.srv.tb.Helper()
 	var h http.Header
 	if len(header) > 0 {
 		h = header[0]
 	}
-	res := c.Do(c.srv.tb.Context(), method, path, body, h)
+	ctx, cancel := context.WithTimeout(c.srv.tb.Context(), answerWithin)
+	defer cancel()
+	res := c.Do(ctx, method, path, body, h)
 	defer func() { _ = res.Body.Close() }()
 	b, err := io.ReadAll(res.Body)
-	if err != nil {
-		c.srv.tb.Fatal(err)
-	}
 	if res.StatusCode != status {
 		c.srv.tb.Fatalf("%s %s: got %d, want %d: %s", method, path, res.StatusCode, status, b)
+	}
+	if err != nil {
+		c.srv.tb.Fatalf("%s %s: read the answer: %v", method, path, err)
 	}
 	if out != nil {
 		if err := json.Unmarshal(b, out); err != nil {

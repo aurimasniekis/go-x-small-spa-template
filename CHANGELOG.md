@@ -6,6 +6,12 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- An open change stream follows the current permissions: each change is sent
+  only if the caller may see it then, with a session and with an API token,
+  which still hears no more than its scope.
+- An MCP `subscriptions/listen` ends within 30 seconds of its token being
+  revoked or expiring, or its owner being disabled. A tool call still running
+  then is canceled.
 - Resetting a user's two-factor sign-in ends their sessions and their change
   streams, as resetting their password or disabling the account does. API
   tokens are not revoked. If the sessions cannot be ended, nothing changes and

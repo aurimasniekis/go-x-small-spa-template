@@ -12,6 +12,7 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -78,6 +79,10 @@ type App struct {
 	features map[string]bool
 	sessions *session.Manager
 	auth     *webapi.API
+	tokens   *token.Manager[webapi.TokenScope]
+	// rights says what a user holds now. A pointer that can be swapped, so
+	// that tests can change what a role means while streams are open.
+	rights   atomic.Pointer[rbac.Engine]
 	health   *health.Checker
 	metrics  *metrics.Metrics // nil: off
 	storage  *storage.Service
@@ -217,12 +222,14 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	a.tokens = tokens
 	users := identity.NewStore(a.Store)
 	users.JITRole = rbac.Role(a.cfg.Auth.OIDC.Role())
 	engine, err := rbac.New(ctx, identity.Policy(a.permissions()), users, rbac.WithLogger(a.log))
 	if err != nil {
 		return err
 	}
+	a.rights.Store(engine)
 	a.Users = identity.NewUsers(users, hasher, a.sessions, tokens, engine)
 	if err := a.bootstrap(ctx); err != nil {
 		return err
@@ -321,15 +328,11 @@ func (a *App) routes(info buildinfo.Info) error {
 	api := http.NewServeMux()
 	a.API = ops.Mount(api, info.Version)
 	changes := changefeed.Handler(a.Store.Read(), a.Store.Changes,
-		changefeed.WithFilter(func(ctx context.Context, c changefeed.Change) bool {
-			perm, known := kinds[c.Type]
-			p, ok := webapi.PrincipalFrom(ctx)
-			return known && ok && p.Can(perm)
-		}))
+		changefeed.WithFilter(a.mayHear(kinds)))
 	// The stream ends with the session or token that opened it, and when the
 	// server begins to shut down.
 	whileValid := a.auth.EndWithSession(webapi.WithRecheck(a.recheck))
-	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(whileValid(untilDraining(changes))))
+	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(whileValid(a.withScope(untilDraining(changes)))))
 	api.HandleFunc("/", notFound)
 	authed := a.authenticate(api)
 
@@ -345,7 +348,9 @@ func (a *App) routes(info buildinfo.Info) error {
 			return err
 		}
 		// Only API tokens: a browser session cannot call tools.
-		mux.Handle(mcpapi.Path, a.auth.Bearer()(h))
+		// A subscription stays open, so it ends with its token too. That
+		// covers every request: the SDK, not a header, says which one stays.
+		mux.Handle(mcpapi.Path, a.auth.Bearer()(whileValid(h)))
 	} else {
 		mux.HandleFunc(mcpapi.Path, notFound)
 	}

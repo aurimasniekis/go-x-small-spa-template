@@ -195,6 +195,15 @@ func (s *Users) record(ctx context.Context, tx *sqlitedb.Tx, action string, u Us
 // ErrSetUp is returned by CreateFirst when an account exists.
 var ErrSetUp = apperr.New(apperr.CodeNotFound, "the server is already set up")
 
+// reloadOnCommit has the new roles in force before the change is announced,
+// so that no open change stream is asked about it with the old ones. Call it
+// before record. The function it returns gives the outcome after the commit.
+func (s *Users) reloadOnCommit(ctx context.Context, tx *sqlitedb.Tx) func() error {
+	var err error
+	tx.AfterCommit(func() { err = s.engine.Reload(context.WithoutCancel(ctx)) })
+	return func() error { return err }
+}
+
 // Create adds an account.
 func (s *Users) Create(ctx context.Context, in UserInput) (User, error) {
 	return s.create(ctx, in, nil)
@@ -225,6 +234,7 @@ func (s *Users) create(ctx context.Context, in UserInput, allowed func(*sqlitedb
 		return User{}, err
 	}
 	var u User
+	var reloaded func() error
 	err = s.store.db.Tx(ctx, "user.create", func(tx *sqlitedb.Tx) error {
 		if allowed != nil {
 			if err := allowed(tx); err != nil {
@@ -238,12 +248,13 @@ func (s *Users) create(ctx context.Context, in UserInput, allowed func(*sqlitedb
 		if u, err = getUser(ctx, tx, n.ID); err != nil {
 			return err
 		}
+		reloaded = s.reloadOnCommit(ctx, tx)
 		return s.record(ctx, tx, "create", u, map[string]any{"roles": u.Roles})
 	})
 	if err != nil {
 		return User{}, err
 	}
-	return u, s.engine.Reload(ctx)
+	return u, reloaded()
 }
 
 // Update replaces what an administrator controls on an account. A new
@@ -254,6 +265,7 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 		return User{}, err
 	}
 	var u User
+	var reloaded func() error
 	err = s.store.db.Tx(ctx, "user.update", func(tx *sqlitedb.Tx) error {
 		cur, err := getUser(ctx, tx, id)
 		if err != nil {
@@ -284,6 +296,7 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 		if u, err = getUser(ctx, tx, id); err != nil {
 			return err
 		}
+		reloaded = s.reloadOnCommit(ctx, tx)
 		return s.record(ctx, tx, "update", u, map[string]any{
 			"roles": u.Roles, "disabled": u.Disabled, "password_changed": hash != "",
 		})
@@ -291,7 +304,7 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 	if err != nil {
 		return User{}, err
 	}
-	return u, s.engine.Reload(ctx)
+	return u, reloaded()
 }
 
 // ResetTwoFactor turns a user's second factor off, for a lost device, and ends
@@ -323,6 +336,7 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
+	var reloaded func() error
 	err = s.store.db.Tx(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
 		u, err := getUser(ctx, tx, id)
 		if err != nil {
@@ -342,10 +356,11 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 		if err := keepAdmin(ctx, tx); err != nil {
 			return err
 		}
+		reloaded = s.reloadOnCommit(ctx, tx)
 		return s.record(ctx, tx, "delete", u, nil)
 	})
 	if err != nil {
 		return err
 	}
-	return s.engine.Reload(ctx)
+	return reloaded()
 }
