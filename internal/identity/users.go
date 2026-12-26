@@ -294,16 +294,23 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 	return u, s.engine.Reload(ctx)
 }
 
-// ResetTwoFactor turns a user's second factor off, for a lost device.
+// ResetTwoFactor turns a user's second factor off, for a lost device, and ends
+// their sessions, so that whoever else is signed in as them does not stay.
 func (s *Users) ResetTwoFactor(ctx context.Context, id string) error {
-	u, err := s.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := s.store.DisableTOTP(ctx, id); err != nil {
-		return err
-	}
+	// One transaction, as a password reset is: no reset is kept when the
+	// sessions cannot be ended. webapi.UserStore allows that because the
+	// sessions are in the same database and SQLite's writers take turns.
 	return s.store.db.Tx(ctx, "user.reset_two_factor", func(tx *sqlitedb.Tx) error {
+		u, err := getUser(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := disableTOTP(ctx, tx, id); err != nil {
+			return err
+		}
+		if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "changed by an administrator"); err != nil {
+			return err
+		}
 		return s.record(ctx, tx, "reset_two_factor", u, nil)
 	})
 }

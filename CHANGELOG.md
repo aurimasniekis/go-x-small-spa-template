@@ -6,6 +6,11 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Resetting a user's two-factor sign-in ends their sessions and their change
+  streams, as resetting their password or disabling the account does. API
+  tokens are not revoked. If the sessions cannot be ended, nothing changes and
+  the request fails.
+
 - The storage page sizes the audit log as go-x's audit chain does: the length
   of each stored column, summed. The size is an estimate. It leaves out indexes
   and free space in the database file. The total and the cleanup preview use the
@@ -17,13 +22,15 @@ First version.
     the token's ID in `run`, or `via: "session"` with the session's ID. Old
     entries keep the old text (`via: "token <id>"`, and nothing for a browser),
     so a search for one form does not find the other. Events of the sign-in
-    endpoints carry this too.
+    endpoints for API tokens carry this too; the
+    sign-in event itself carries no `via` and no `run`.
   - A change stream opened with an API token ends within 30 seconds of the
     token being revoked or expiring, or its owner being disabled. Before, it
     stayed open.
   - A session's change stream closes without a final `end` event, within 30
     seconds or at once after a sign-out. It also closes when the session is
-    renewed, as after a password change; the browser reconnects. A client that
+    renewed, as after a password change; other open tabs may then need a
+    reload. A client that
     waits for `end` must also handle a closed connection.
   - An `Authorization` header that is not `Bearer` (a proxy's `Basic`, say) no
     longer hides the session: the cookie counts, with its origin and CSRF
