@@ -24,6 +24,15 @@ One Go binary with the interface inside, and one SQLite file.
 - Changes appear live in every open window
 - Optional: MCP server, webhooks, Pulse, Terraform through TerraLink
 
+## Try it
+
+```sh
+make demo
+```
+
+This starts it with made-up accounts and data on <http://localhost:8098> and
+prints how to sign in. Everything is gone when you stop it.
+
 ## Run it
 
 ```sh
@@ -44,7 +53,9 @@ directory **with its master key**; without the key stored secrets are lost.
 Go 1.27, Node 24 and pnpm 11.
 
 ```sh
-make dev      # http://127.0.0.1:5173, sign in as admin / development-only
+make dev      # http://127.0.0.1:5173, without data; sign in as admin / development-only
+make demo     # http://localhost:8098, with demo data
+make docs-dev # the documentation site
 make check    # lint, race tests, and types, lint and tests of the interface
 make web build e2e   # a browser against the real binary
 make gen      # after a change of the API

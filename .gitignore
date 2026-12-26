@@ -4,6 +4,9 @@
 /starter.yaml
 /web/node_modules/
 /web/dist/
+/docs/node_modules/
+/docs/.vitepress/dist/
+/docs/.vitepress/cache/
 /web/test-results/
 /web/playwright-report/
 /web/.e2e/

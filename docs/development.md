@@ -4,6 +4,24 @@
 <http://127.0.0.1:5173>, which reloads changes of the interface at once. The
 data is in `.data/dev`; delete it to start again. Restart after changes in Go.
 
+`make demo` builds the interface and runs the server with demo data on
+<http://localhost:8098>, in a temporary directory: it starts the same every
+time. `DEMO_LISTEN=127.0.0.1:9000` picks another address. Whoever reaches the
+address can sign in, so keep it on your machine.
+
+The data is in `cmd/demo/data.go` and goes in through the API. Add your own
+module's there when you add the module; a test checks that it still fits.
+
+## Documentation site
+
+`docs/` is a [VitePress](https://vitepress.dev) site. `make docs-dev` shows it
+while you write, `make docs` builds it and fails on links that lead nowhere. A
+new page also goes into the sidebar in `docs/.vitepress/config.ts`.
+
+`.github/workflows/docs.yml` publishes it to GitHub Pages from `main`. Turn that
+on once: in the repository's Settings, Pages, choose "GitHub Actions" as the
+source, then run the workflow by hand.
+
 ## Generated files
 
 `make gen` writes `api/openapi.yaml`, `starter.example.yaml`,

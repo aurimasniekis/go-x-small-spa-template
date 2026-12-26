@@ -17,7 +17,7 @@
 | `STARTER_LOG_FORMAT` | `log.format` | string | `json` | json or text. |
 | `STARTER_BOOTSTRAP_USERNAME` | `bootstrap.username` | string | `admin` | Name of the first administrator. |
 | `STARTER_BOOTSTRAP_PASSWORD`, `STARTER_BOOTSTRAP_PASSWORD_FILE` | `bootstrap.password` | secret |  | Password of the first administrator. Used only while no user exists. Without it the server logs a one-time token for the setup page. |
-| `STARTER_AUTH_OIDC_ID` | `auth.oidc.id` | string | `sso` | Provider ID, part of the callback URL <external_url>/api/v1/auth/sso/<id>/callback. |
+| `STARTER_AUTH_OIDC_ID` | `auth.oidc.id` | string | `sso` | Provider ID, part of the callback URL &lt;external_url>/api/v1/auth/sso/&lt;id>/callback. |
 | `STARTER_AUTH_OIDC_ISSUER` | `auth.oidc.issuer` | string |  | Issuer URL of the OpenID Connect provider, such as https://id.example.com; turns single sign-on on. A trailing slash is removed. |
 | `STARTER_AUTH_OIDC_CLIENT_ID` | `auth.oidc.client_id` | string |  | Client ID registered at the provider. |
 | `STARTER_AUTH_OIDC_CLIENT_SECRET`, `STARTER_AUTH_OIDC_CLIENT_SECRET_FILE` | `auth.oidc.client_secret` | secret |  | Client secret registered at the provider. |

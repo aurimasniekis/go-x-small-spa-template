@@ -95,7 +95,7 @@ func skipped(rel string) bool {
 	case ".git", "node_modules", "test-results", "playwright-report", ".data", ".e2e":
 		return true
 	}
-	return rel == "bin" || rel == "data" || rel == filepath.Join("internal", "webui", "dist")
+	return rel == "bin" || rel == "data" || rel == filepath.Join("docs", ".vitepress", "dist") || rel == filepath.Join("docs", ".vitepress", "cache") || rel == filepath.Join("internal", "webui", "dist")
 }
 
 func run(root string, o options) error {

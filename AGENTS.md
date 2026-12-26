@@ -10,6 +10,8 @@ first.
 - Changes go through a `store` transaction and `Record`.
 - Never return a secret, log one, or overwrite a stored one with an empty value.
 - Released migrations are never edited.
+- A new module gets demo data in `cmd/demo/data.go`, a new page of the docs a line
+  in `docs/.vitepress/config.ts`.
 - No path of your machine in committed files: no `replace`, no `link:`.
 - Generated files (`*.gen.ts`, `api/`, `docs/reference/`) come from `make gen`.
 <!-- template:begin -->

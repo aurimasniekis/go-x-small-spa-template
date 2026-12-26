@@ -3,6 +3,7 @@
 | Package | What it does |
 | ------- | ------------ |
 | `cmd/starter` | commands: serve, create-admin, backup, config, openapi, version |
+| `cmd/demo` | the server with demo data, for `make demo` |
 | `internal/app` | puts everything together; `modules.go` is the list of modules |
 | `internal/config` | configuration and names of the application |
 | `internal/store` | database, transactions with `Record`, backup |
@@ -38,7 +39,8 @@ default because they talk to other systems. `GET /features` tells the interface.
 5. Give the new permissions to roles in `internal/identity`.
 6. Test it through HTTP with `apptest`: without a permission, with an old
    version, and with the module off.
-7. `make gen`, then [the interface](frontend-modules.md).
+7. Add some of its data to `cmd/demo/data.go`.
+8. `make gen`, then [the interface](frontend-modules.md).
 
 Fields of `modules.Module` you can leave empty: `Events`, `Kinds`, `Settings`,
 `Jobs`, `Workers`, `Storage`, `Checks`, `TerraLink`.
