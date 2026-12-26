@@ -11,15 +11,15 @@ import (
 )
 
 // A request that is canceled while its transaction begins must not leave the
-// only connection for writing inside that transaction. Without the driver's
-// correction this fails within a second or two.
+// only connection for writing inside that transaction. sqlitedb rolls back when
+// BEGIN reports an error; without that this fails within a second or two.
 func TestCanceledBegin(t *testing.T) {
 	const span = 40 * time.Microsecond // around how long BEGIN takes
 	nothing := func(*sqlitedb.Tx) error { return nil }
 	var wg sync.WaitGroup
 	for range 4 {
 		wg.Go(func() {
-			db, err := sqlitedb.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"), sqlitedb.WithDriver(driverName))
+			db, err := sqlitedb.Open(t.Context(), filepath.Join(t.TempDir(), "test.db"))
 			if err != nil {
 				t.Error(err)
 				return
