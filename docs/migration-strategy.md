@@ -1,3 +1,4 @@
+<!-- template:file -->
 # Migration strategy
 
 How each reference application can move to `ts-x-ui` and to more of go-x. This

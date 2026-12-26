@@ -1,3 +1,4 @@
+<!-- template:file -->
 # Design system
 
 Values taken from `web/src/styles/tokens.css` and `index.css` of the five

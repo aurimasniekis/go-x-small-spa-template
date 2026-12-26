@@ -1,0 +1,44 @@
+# Backend modules
+
+| Package | What it does |
+| ------- | ------------ |
+| `cmd/starter` | commands: serve, create-admin, backup, config, openapi, version |
+| `internal/app` | puts everything together; `modules.go` is the list of modules |
+| `internal/config` | configuration and names of the application |
+| `internal/store` | database, transactions with `Record`, backup |
+| `internal/identity` | users, roles, permissions |
+| `internal/setup` | the first administrator |
+| `internal/httpapi` | operations of the built-in modules |
+| `internal/settings` | typed settings with sealed secrets |
+| `internal/scheduler` | background jobs |
+| `internal/storage` | usage and cleanup |
+| `internal/publish` | webhooks and Pulse |
+| `internal/mcpapi`, `internal/terralink` | the API for assistants and for Terraform |
+| `internal/drain` | ends streams at shutdown |
+| `internal/webui` | the embedded interface |
+| `internal/apptest` | a whole server for tests |
+
+## Turning modules on and off
+
+`features.*` in the configuration. `mcp`, `pulse` and `webhooks` are off by
+default because they talk to other systems. `GET /features` tells the interface.
+
+## Adding a module
+
+<!-- example:begin -->
+`internal/example` is a complete one to copy.
+<!-- example:end -->
+
+1. Make `internal/<name>` with the types and a service. Change data inside
+   `store` transactions and call `Record` with the kind, id and action.
+2. Put its tables into `migrations`. Released migrations are never edited.
+3. Declare the operations with `httpapi.Add`, each with a rule.
+4. Return a `modules.Module` and add it in `internal/app/modules.go`, with a
+   switch in `internal/config` if it should have one.
+5. Give the new permissions to roles in `internal/identity`.
+6. Test it through HTTP with `apptest`: without a permission, with an old
+   version, and with the module off.
+7. `make gen`, then [the interface](frontend-modules.md).
+
+Fields of `modules.Module` you can leave empty: `Events`, `Kinds`, `Settings`,
+`Jobs`, `Workers`, `Storage`, `Checks`, `TerraLink`.

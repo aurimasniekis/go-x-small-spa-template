@@ -1,3 +1,4 @@
+<!-- template:file -->
 # Component inventory
 
 Per component: who has it, how alike the copies are, what to extract, and what

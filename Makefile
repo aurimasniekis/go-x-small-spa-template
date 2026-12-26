@@ -103,6 +103,6 @@ init:
 # Takes ts-x-ui from a checkout beside this repository until it is on npm; see
 # docs/development.md. TSXUI=../path/to/ts-x-ui
 .PHONY: ui
-TSXUI ?= ../../TypeScript/ts-x-ui
+TSXUI ?= ../ts-x-ui
 ui:
 	scripts/vendor-ui.sh $(TSXUI)

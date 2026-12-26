@@ -1,0 +1,48 @@
+# Development
+
+`make dev` runs the server on 127.0.0.1:8097 and Vite on
+<http://127.0.0.1:5173>, which reloads changes of the interface at once. The
+data is in `.data/dev`; delete it to start again. Restart after changes in Go.
+
+## Generated files
+
+`make gen` writes `api/openapi.yaml`, `starter.example.yaml`,
+`docs/reference/environment.md`, `web/src/api.gen.ts` and
+`web/src/routeTree.gen.ts`. Commit them; CI checks that they are current.
+
+## Tests
+
+| Command | What |
+| ------- | ---- |
+| `make test`, `make race` | Go, most of it through HTTP against a whole server |
+| `make web-check` | types, lint and unit tests of the interface |
+| `make web build e2e` | a browser against the binary: every page on a desktop and a phone with accessibility checks, and whole journeys |
+
+`make build` embeds the interface that `make web` built last, so run both
+before `e2e`. Once before: `cd web && pnpm exec playwright install chromium`.
+Pictures of every page are in `web/test-results/pictures`; look at them after a
+visual change, since a test cannot see that something is ugly.
+
+## ts-x-ui
+
+The interface library is in `web/vendor` as a packed file, because it is not on
+npm yet. Once it is:
+
+```sh
+cd web && pnpm add @aurimasniekis/ts-x-ui@<version> && rm -r vendor
+```
+
+To try changes of the library, pack a checkout of it:
+
+```sh
+make ui TSXUI=../path/to/ts-x-ui
+```
+
+The file is named after its content, because pnpm does not notice a changed
+file under the same name.
+
+## go-x
+
+For a local checkout use a workspace, which git ignores through your own
+excludes: `go work init . ../go-x/<package>`. Never commit a `replace` with a
+path of your machine.

@@ -1,3 +1,4 @@
+<!-- template:file -->
 # Reference applications
 
 What the five reference applications contain, where the best version of each
