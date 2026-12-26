@@ -1,5 +1,9 @@
 import type { Server } from './server'
-import { ADMIN, csrf, expect, goodPage, picture, signIn, startServer, test as base } from './fixtures'
+import { ADMIN, expect, goodPage, picture, signIn, startServer, test as base } from './fixtures'
+
+// example:begin
+import { csrf } from './fixtures'
+// example:end
 
 // Each test makes what it needs, so they run side by side.
 const test = base

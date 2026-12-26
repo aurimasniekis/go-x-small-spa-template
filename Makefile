@@ -58,9 +58,16 @@ web/node_modules: web/package.json web/pnpm-lock.yaml
 web: web/node_modules
 	$(WEB) run build
 
-# TypeScript types of the API, from api/openapi.yaml.
+# TypeScript types of the API, from api/openapi.yaml, and the tree of routes.
 web-types: web/node_modules
 	$(WEB) run gen:api
+	$(WEB) run gen:routes
+
+# The real server and interface in a browser, after "make web build". Once
+# before: cd web && pnpm exec playwright install chromium
+.PHONY: e2e
+e2e: web/node_modules
+	$(WEB) run e2e
 
 web-check: web/node_modules
 	$(WEB) run typecheck
