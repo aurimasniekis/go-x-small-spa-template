@@ -34,12 +34,10 @@ import (
 	"github.com/aurimasniekis/go-x/metrics"
 	"github.com/aurimasniekis/go-x/outbox"
 	"github.com/aurimasniekis/go-x/ratelimit"
-	"github.com/aurimasniekis/go-x/sse"
 
 	"github.com/aurimasniekis/terraform-provider-terralink/sdk/link"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
-	"github.com/aurimasniekis/go-x-small-spa-template/internal/drain"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/httpapi"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/mcpapi"
@@ -86,6 +84,7 @@ type App struct {
 	relay    *outbox.Relay // nil: pulse is off
 	mcp      *mcpapi.Server
 	link     *link.Frozen
+	recheck  time.Duration // of an open stream's session or token
 	handler  http.Handler
 	mgmt     http.Handler
 	listener net.Listener
@@ -102,6 +101,9 @@ type Options struct {
 	OIDC []oidc.Option
 	// Listener, when set, is what Run serves on instead of http.listen.
 	Listener net.Listener
+	// StreamRecheck replaces how often an open stream checks its session or
+	// token again, for tests; 0 keeps go-x's 30 s.
+	StreamRecheck time.Duration
 }
 
 // New opens the database and wires every service. Close releases it.
@@ -117,7 +119,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Store: st, cfg: cfg, log: o.Log, listener: o.Listener}
+	a := &App{Store: st, cfg: cfg, log: o.Log, listener: o.Listener, recheck: o.StreamRecheck}
 	if err := a.wire(ctx, o); err != nil {
 		return nil, errors.Join(err, st.Close())
 	}
@@ -318,13 +320,16 @@ func (a *App) routes(info buildinfo.Info) error {
 	}
 	api := http.NewServeMux()
 	a.API = ops.Mount(api, info.Version)
-	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(drain.Streams(changefeed.Handler(a.Store.Read(), a.Store.Changes,
+	changes := changefeed.Handler(a.Store.Read(), a.Store.Changes,
 		changefeed.WithFilter(func(ctx context.Context, c changefeed.Change) bool {
 			perm, known := kinds[c.Type]
 			p, ok := webapi.PrincipalFrom(ctx)
 			return known && ok && p.Can(perm)
-		}),
-		changefeed.WithGuard(a.streamGuard)))))
+		}))
+	// The stream ends with the session or token that opened it, and when the
+	// server begins to shut down.
+	whileValid := a.auth.EndWithSession(webapi.WithRecheck(a.recheck))
+	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(whileValid(untilDraining(changes))))
 	api.HandleFunc("/", notFound)
 	authed := a.authenticate(api)
 
@@ -340,7 +345,7 @@ func (a *App) routes(info buildinfo.Info) error {
 			return err
 		}
 		// Only API tokens: a browser session cannot call tools.
-		mux.Handle(mcpapi.Path, a.auth.Bearer()(h))
+		mux.Handle(mcpapi.Path, keepMeta(a.auth.Bearer(), h))
 	} else {
 		mux.HandleFunc(mcpapi.Path, notFound)
 	}
@@ -417,7 +422,7 @@ func (a *App) terralinkHandler() (http.Handler, error) {
 	}
 	// Terraform sends a token and no cookies: without one the Link answers
 	// in its own protocol, not with the browser's sign-in checks.
-	bearer := a.auth.Bearer()(withActor(open))
+	bearer := keepMeta(a.auth.Bearer(), open)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == "" {
 			open.ServeHTTP(w, r)
@@ -427,30 +432,24 @@ func (a *App) terralinkHandler() (http.Handler, error) {
 	}), nil
 }
 
-// authenticate uses the API token when one is sent and the session otherwise,
-// and makes the caller the audit actor.
+// authenticate uses the API token when a Bearer one is sent and the session
+// otherwise, and makes the caller the audit actor.
 func (a *App) authenticate(next http.Handler) http.Handler {
-	next = withActor(next)
-	browser, bearer := a.auth.Browser()(next), a.auth.Bearer()(next)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Header.Get("Authorization") != "" {
-			bearer.ServeHTTP(w, r)
-			return
-		}
-		browser.ServeHTTP(w, r)
-	})
+	return keepMeta(a.auth.Authenticate(), next)
 }
 
-func withActor(next http.Handler) http.Handler {
+type metaKey struct{}
+
+// keepMeta runs the sign-in middleware auth and keeps the request's audit
+// metadata. go-x sets its own, without the request ID and with "http" also for
+// what arrived through MCP.
+func keepMeta(auth func(http.Handler) http.Handler, next http.Handler) http.Handler {
+	authed := auth(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		m, _ := r.Context().Value(metaKey{}).(audit.Meta)
+		next.ServeHTTP(w, r.WithContext(audit.WithMeta(r.Context(), m)))
+	}))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if p, ok := webapi.PrincipalFrom(r.Context()); ok {
-			actor := audit.Actor{Kind: audit.KindUser, ID: p.UserID, Name: p.Username}
-			if p.FromToken() {
-				actor.Via = "token " + p.TokenID
-			}
-			r = r.WithContext(store.WithActor(r.Context(), actor))
-		}
-		next.ServeHTTP(w, r)
+		authed.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), metaKey{}, audit.MetaFrom(r.Context()))))
 	})
 }
 
@@ -462,26 +461,14 @@ func auditMeta(next http.Handler) http.Handler {
 	})
 }
 
-// streamGuard ends a stream when its session does.
-func (a *App) streamGuard(r *http.Request) sse.Guard {
-	s, ok := session.FromContext(r.Context())
-	if !ok { // an API token: checked again when the client reconnects
-		return sse.Guard{}
-	}
-	w := a.sessions.Watch(s)
-	context.AfterFunc(r.Context(), w.Close)
-	return sse.Guard{Signal: w.C, Every: time.Minute, Check: func(ctx context.Context) error {
-		list, err := a.sessions.List(ctx, s.UserID)
-		if err != nil {
-			return err
-		}
-		for _, cur := range list {
-			if cur.ID == s.ID {
-				return nil
-			}
-		}
-		return sse.ErrUnauthenticated
-	}}
+// untilDraining ends a stream when the server begins to shut down, which
+// would otherwise wait for it: the client reconnects and resumes.
+func untilDraining(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, cancel := httpserver.StreamContext(r.Context())
+		defer cancel()
+		next.ServeHTTP(w, r.WithContext(ctx))
+	})
 }
 
 // Handler is the whole HTTP application.
@@ -507,7 +494,6 @@ func (a *App) Run(ctx context.Context) error {
 	}
 	group := &httpserver.Group{Logger: a.log}
 	srv := httpserver.New(a.handler, cfg)
-	drain.CloseSilent(srv)
 	if a.listener != nil {
 		group.AddListener("api", srv, a.listener)
 	} else {

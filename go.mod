@@ -10,22 +10,22 @@ require (
 	github.com/aurimasniekis/go-x/auth/oidc v0.2.0
 	github.com/aurimasniekis/go-x/auth/password v0.1.1
 	github.com/aurimasniekis/go-x/auth/rbac v0.1.0
-	github.com/aurimasniekis/go-x/auth/session v0.4.0
+	github.com/aurimasniekis/go-x/auth/session v0.6.0
 	github.com/aurimasniekis/go-x/auth/sqlstore v0.3.0
-	github.com/aurimasniekis/go-x/auth/token v0.5.0
-	github.com/aurimasniekis/go-x/auth/webapi v0.3.0
+	github.com/aurimasniekis/go-x/auth/token v0.8.0
+	github.com/aurimasniekis/go-x/auth/webapi v0.4.0
 	github.com/aurimasniekis/go-x/buildinfo v0.1.0
 	github.com/aurimasniekis/go-x/changefeed v0.2.0
 	github.com/aurimasniekis/go-x/cli v0.2.0
 	github.com/aurimasniekis/go-x/config v0.2.0
 	github.com/aurimasniekis/go-x/health v0.2.0
 	github.com/aurimasniekis/go-x/httpmw v0.2.0
-	github.com/aurimasniekis/go-x/httpserver v0.2.0
+	github.com/aurimasniekis/go-x/httpserver v0.3.0
 	github.com/aurimasniekis/go-x/humakit v0.2.0
 	github.com/aurimasniekis/go-x/jobs v0.2.0
 	github.com/aurimasniekis/go-x/keyring v0.2.0
 	github.com/aurimasniekis/go-x/logger v0.2.0
-	github.com/aurimasniekis/go-x/mcpserver v0.2.0
+	github.com/aurimasniekis/go-x/mcpserver v0.6.0
 	github.com/aurimasniekis/go-x/metrics v0.2.0
 	github.com/aurimasniekis/go-x/netpolicy v0.2.0
 	github.com/aurimasniekis/go-x/outbox v0.2.0
@@ -35,7 +35,6 @@ require (
 	github.com/aurimasniekis/go-x/sqlitedb v0.3.1
 	github.com/aurimasniekis/go-x/sqlkeystore v0.2.0
 	github.com/aurimasniekis/go-x/sqlmigrate v0.3.0
-	github.com/aurimasniekis/go-x/sse v0.1.0
 	github.com/aurimasniekis/go-x/ulid v0.3.0
 	github.com/aurimasniekis/terraform-provider-terralink/sdk v0.2.0
 	github.com/danielgtaylor/huma/v2 v2.41.0
@@ -54,6 +53,7 @@ require (
 	github.com/aurimasniekis/go-x/backoff v0.2.0 // indirect
 	github.com/aurimasniekis/go-x/clock v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/redact v0.1.0 // indirect
+	github.com/aurimasniekis/go-x/sse v0.1.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bmatcuk/doublestar/v4 v4.6.1 // indirect
 	github.com/casbin/casbin/v2 v2.135.0 // indirect
@@ -79,7 +79,7 @@ require (
 	github.com/segmentio/encoding v0.5.4 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
-	golang.org/x/crypto v0.61.0 // indirect
+	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect

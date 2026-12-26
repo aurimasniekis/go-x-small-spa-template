@@ -24,7 +24,6 @@ import (
 	"github.com/aurimasniekis/go-x/ulid"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
-	"github.com/aurimasniekis/go-x-small-spa-template/internal/drain"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/httpapi"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/settings"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
@@ -62,13 +61,13 @@ func (s *Server) Build(openapi any, api http.Handler, version string) (http.Hand
 		mcpserver.InProcess(api, mcpserver.WithPathPrefix(httpapi.Prefix)),
 		mcpserver.WithInstructions(instructions),
 		mcpserver.WithLogger(s.log),
+		mcpserver.WithPermissionFilter(permitted),
 		mcpserver.WithToolFilter(s.offered),
 		mcpserver.WithObserver(s.observe),
 	)
 	if err != nil {
 		return nil, err
 	}
-	s.srv.MCP().AddReceivingMiddleware(endListens)
 	h := s.srv.Handler(mcpserver.HandlerOptions{
 		Realm: config.Name,
 		Authenticate: func(r *http.Request) bool {
@@ -83,36 +82,26 @@ func (s *Server) Build(openapi any, api http.Handler, version string) (http.Hand
 	}), nil
 }
 
-// endListens completes subscriptions/listen streams when the server begins to
-// shut down, which would otherwise wait for them until its deadline.
-func endListens(next mcp.MethodHandler) mcp.MethodHandler {
-	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
-		if method != "subscriptions/listen" {
-			return next(ctx, method, req)
-		}
-		ctx, cancel := drain.Context(ctx)
-		defer cancel()
-		return next(ctx, method, req)
-	}
-}
-
 func enabled(v settings.MCPValues, t mcpserver.Tool) bool {
 	return !slices.Contains(v.DisabledTools, t.Name) && (!v.ReadOnly || t.Class.String() == "read")
 }
 
-// offered shows a caller the tools its token may use, as far as the settings
-// go. It also runs before every call.
-func (s *Server) offered(ctx context.Context, t mcpserver.Tool) bool {
+// permitted offers a signed-in caller the tools its token has the permission
+// for, and those that need none. It also runs before every call.
+func permitted(ctx context.Context, permission string) bool {
 	p, ok := webapi.PrincipalFrom(ctx)
 	if !ok {
 		return false
 	}
-	if t.Permission != "" {
-		object, action, ok := strings.Cut(t.Permission, ":")
-		if !ok || !p.Can(rbac.Permission{Object: object, Action: action}) {
-			return false
-		}
+	if permission == "" {
+		return true
 	}
+	object, action, ok := strings.Cut(permission, ":")
+	return ok && p.Can(rbac.Permission{Object: object, Action: action})
+}
+
+// offered narrows that to what the settings leave on.
+func (s *Server) offered(ctx context.Context, t mcpserver.Tool) bool {
 	v, err := settings.MCP.Get(ctx, s.st.Read())
 	if err != nil {
 		s.log.ErrorContext(ctx, "mcp: read the settings", "error", err)

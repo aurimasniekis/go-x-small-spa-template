@@ -83,7 +83,7 @@ func TestMCP(t *testing.T) {
 	}
 	var log list[auditEvent]
 	admin.Want(http.StatusOK, "GET", "/api/v1/audit-events?action=user.create&limit=1", nil, &log)
-	if e := log.Items[0]; e.Actor.Name != apptest.AdminName || !strings.HasPrefix(e.Actor.Via, "token ") || e.Meta.Via != "mcp" {
+	if e := log.Items[0]; e.Actor.Name != apptest.AdminName || e.Actor.Via != "token" || e.Actor.Run == "" || e.Meta.Via != "mcp" {
 		t.Errorf("the tool's write in the audit log: %+v", e)
 	}
 	var calls list[httpapi.MCPCall]
