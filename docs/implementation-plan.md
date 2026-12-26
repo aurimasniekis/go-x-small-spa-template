@@ -5,7 +5,7 @@ What was planned, and where it stands. "Checked" names how.
 
 | Phase | State | Checked |
 | ----- | ----- | ------- |
-| 0 Discovery | done | [reference applications](reference-applications.md), [components](component-inventory.md), [design system](design-system.md) |
+| 0 Discovery | done | [design system](design-system.md) |
 | 1 Foundations and theme | done | unit and type tests, contrast of all presets, pictures |
 | 2 Components, forms, tables, charts | done | unit tests, every story in dark and light with axe |
 | 3 Shell, layouts, router, live updates | done | browser tests on three sizes |
@@ -23,6 +23,5 @@ What was planned, and where it stands. "Checked" names how.
   published Terraform provider.
 - Reference pictures of ts-x-ui exist for macOS only.
 - [Requests to go-x](go-x-requests.md): the packages here that belong there.
-- [Migration](migration-strategy.md) of the five applications is planned, not begun.
 - The template is not an installable (offline) application. `createSPAConfig`
   takes `pwa` options for one.
