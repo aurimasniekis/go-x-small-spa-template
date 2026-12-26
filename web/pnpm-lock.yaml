@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@aurimasniekis/ts-x-ui':
-        specifier: file:vendor/ts-x-ui-2449345893.tgz
-        version: file:vendor/ts-x-ui-2449345893.tgz(30916d591ac433d778e41bc467d3c6e9)
+        specifier: file:vendor/ts-x-ui-1684303293.tgz
+        version: file:vendor/ts-x-ui-1684303293.tgz(30916d591ac433d778e41bc467d3c6e9)
       '@tanstack/react-form':
         specifier: 1.33.6
         version: 1.33.6(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -126,8 +126,8 @@ packages:
   '@adobe/css-tools@4.5.0':
     resolution: {integrity: sha512-6OzddxPio9UiWTCemp4N8cYLV2ZN1ncRnV1cVGtve7dhPOtRkleRyx32GQCYSwDYgaHU3USMm84tNsvKzRCa1Q==}
 
-  '@aurimasniekis/ts-x-ui@file:vendor/ts-x-ui-2449345893.tgz':
-    resolution: {integrity: sha512-x9D394o3eRp9emY3VedaSfXeQNTGeSINIfOUSIYhMWPrY2jVvrY3ZTfwoB77aVPN7XVdPydxmEIYzwbd1fl1ig==, tarball: file:vendor/ts-x-ui-2449345893.tgz}
+  '@aurimasniekis/ts-x-ui@file:vendor/ts-x-ui-1684303293.tgz':
+    resolution: {integrity: sha512-zkCzrFZEoXfsSrg1gjYk52MSQONSDhZy+GilkimrTw4YfumGgFfcKrK4HHl4OyLWyhV1ljuOQqCOX7P+ZGH8Aw==, tarball: file:vendor/ts-x-ui-1684303293.tgz}
     version: 0.1.0
     engines: {node: '>=22'}
     peerDependencies:
@@ -3704,7 +3704,7 @@ snapshots:
 
   '@adobe/css-tools@4.5.0': {}
 
-  '@aurimasniekis/ts-x-ui@file:vendor/ts-x-ui-2449345893.tgz(30916d591ac433d778e41bc467d3c6e9)':
+  '@aurimasniekis/ts-x-ui@file:vendor/ts-x-ui-1684303293.tgz(30916d591ac433d778e41bc467d3c6e9)':
     dependencies:
       '@codemirror/commands': 6.11.2
       '@codemirror/lang-json': 6.0.2

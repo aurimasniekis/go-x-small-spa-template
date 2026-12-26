@@ -5,7 +5,7 @@ import { createRouter, RouterProvider } from '@tanstack/react-router'
 import { client, queryClient } from './api'
 import { Logo } from './logo'
 import { routeTree } from './routeTree.gen'
-import { theme } from './theme'
+import { useLook } from './theme'
 import './index.css'
 
 const router = createRouter({ ...routerDefaults, routeTree })
@@ -20,7 +20,7 @@ createApplication({
   app: { name: 'Starter', logo: <Logo /> },
   client,
   queryClient,
-  theme: { theme, defaultMode: 'system' },
+  theme: useLook,
   // The session, permissions and enabled modules, for every page.
   providers: (children) => <AuthProvider>{children}</AuthProvider>,
   render: () => <RouterProvider router={router} />,

@@ -34,6 +34,16 @@ test('the theme is kept, and applies before the page is drawn', async ({ page })
   await page.goto('/')
   await goodPage(page)
   await picture(page, 'dark-home')
+
+  await page.goto('/settings/appearance')
+  await page.getByRole('radio', { name: 'Solarized Light' }).check({ force: true })
+  await page.getByRole('radio', { name: 'Teal' }).check({ force: true })
+  await page.reload()
+  await expect(page.getByRole('radio', { name: 'Solarized Light' })).toBeChecked()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--bg-canvas').trim().toLowerCase())).toBe('#fdf6e3')
+  await goodPage(page)
+  await picture(page, 'preset-appearance')
 })
 
 // example:begin
