@@ -130,8 +130,15 @@ func TestStorage(t *testing.T) {
 	}
 	time.Sleep(5 * time.Millisecond)
 	preview := clean("audit", 0, true)
-	if done := clean("audit", 0, false); done.Count != preview.Count || done.Count == 0 {
+	done := clean("audit", 0, false)
+	if done.Count != preview.Count || done.Count == 0 {
 		t.Errorf("audit cleanup: %+v, preview %+v", done, preview)
+	}
+	// The newest event is never deleted. The cleanup itself adds events (the
+	// audit.pruned record and the request), so the count may not fall by exactly
+	// done.Count.
+	if after := category(t, admin, "audit"); after.Count == 0 || after.Count >= before.Count {
+		t.Errorf("audit after cleanup: %+v; before %+v, removed %d", after, before, done.Count)
 	}
 	var ok struct{ OK bool }
 	if admin.Want(http.StatusOK, "POST", "/api/v1/audit-events/verify", nil, &ok); !ok.OK {
