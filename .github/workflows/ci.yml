@@ -100,7 +100,7 @@ jobs:
             -v smoke-data:/data -v "$keys/master.key:/run/secrets/master_key:ro" \
             -e STARTER_SECRETS_MASTER_KEY_FILE=/run/secrets/master_key \
             -p 127.0.0.1:8090:8090 starter:ci
-          for i in $(seq 1 30); do
+          for _ in $(seq 1 30); do
             [ "$(docker inspect -f '{{.State.Health.Status}}' smoke)" = healthy ] && break
             sleep 2
           done

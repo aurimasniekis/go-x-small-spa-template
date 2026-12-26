@@ -2,7 +2,9 @@
 # The web interface built with Node, embedded into one static Go binary, run
 # as an unprivileged user on a distroless base.
 
-FROM node:24-alpine AS web
+# Both build stages run on the builder's own platform and compile for the target,
+# which is much faster than emulating it.
+FROM --platform=$BUILDPLATFORM node:24-alpine AS web
 WORKDIR /src/web
 RUN corepack enable
 COPY web/ ./
@@ -10,7 +12,7 @@ RUN pnpm install --frozen-lockfile
 COPY api/ /src/api/
 RUN mkdir -p /src/internal/webui/dist && pnpm run build
 
-FROM golang:1.27-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27-alpine AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
@@ -22,7 +24,8 @@ COPY --from=web /src/internal/webui/dist/ internal/webui/dist/
 ARG VERSION=dev
 ARG COMMIT=
 ARG DATE=
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" -o /out/starter ./cmd/starter \
+ARG TARGETOS TARGETARCH
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT} -X main.date=${DATE}" -o /out/starter ./cmd/starter \
  && mkdir /out/data
 
 FROM gcr.io/distroless/static-debian12:nonroot

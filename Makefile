@@ -42,6 +42,11 @@ check: lint race web-check
 docker:
 	docker build --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) --build-arg DATE=$(DATE) -t starter:dev .
 
+# The archives of a release in dist/, without publishing (needs goreleaser).
+.PHONY: release-check
+release-check:
+	goreleaser release --snapshot --clean
+
 # A consistent copy of the database, also while the server runs. It uses the
 # same configuration as the server: starter.yaml and STARTER_* variables.
 backup: build

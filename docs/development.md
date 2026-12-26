@@ -22,6 +22,13 @@ new page also goes into the sidebar in `docs/.vitepress/config.ts`.
 on once: in the repository's Settings, Pages, choose "GitHub Actions" as the
 source, then run the workflow by hand.
 
+## Releases
+
+Move the entries in `CHANGELOG.md` below the new version, commit, and push a tag
+such as `v1.2.0`. `.github/workflows/release.yml` then builds the archives and
+the container image and drafts the GitHub release; read it and publish it there.
+`make release-check` builds the archives on your machine.
+
 ## Generated files
 
 `make gen` writes `api/openapi.yaml`, `starter.example.yaml`,

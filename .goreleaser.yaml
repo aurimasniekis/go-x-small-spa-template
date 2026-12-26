@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://goreleaser.com/static/schema.json
+# Used by .github/workflows/release.yml. "make release-check" tries it here.
+version: 2
+project_name: starter
+
+before:
+  hooks:
+    - make web
+
+builds:
+  - main: ./cmd/starter
+    binary: starter
+    env: [CGO_ENABLED=0]
+    flags: [-trimpath]
+    ldflags:
+      - -s -w -X main.version=v{{ .Version }} -X main.commit={{ .FullCommit }} -X main.date={{ .CommitDate }}
+    goos: [linux, darwin]
+    goarch: [amd64, arm64]
+    mod_timestamp: "{{ .CommitTimestamp }}"
+
+archives:
+  - formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files: [LICENSE, README.md, CHANGELOG.md, SECURITY.md, starter.example.yaml]
+
+checksum:
+  name_template: checksums.txt
+
+changelog:
+  use: git
+  sort: asc
+  groups:
+    - { title: Features, regexp: '^feat(\(.+\))?!?:', order: 0 }
+    - { title: Fixes, regexp: '^fix(\(.+\))?!?:', order: 1 }
+    - { title: Other, order: 999 }
+  filters:
+    exclude: ['^docs(\(.+\))?:', '^test(\(.+\))?:']
+
+# Somebody reads the notes before the release is public.
+release:
+  draft: true
+  prerelease: auto
