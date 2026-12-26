@@ -11,8 +11,6 @@ import (
 	"os"
 	"path/filepath"
 
-	_ "modernc.org/sqlite" // registers the "sqlite" driver
-
 	"github.com/aurimasniekis/go-x/audit"
 	"github.com/aurimasniekis/go-x/auditchain"
 	"github.com/aurimasniekis/go-x/auth/sqlstore"
@@ -63,7 +61,7 @@ func Open(ctx context.Context, path string, kek keyring.KeyWrapper, log *slog.Lo
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create data directory: %w", err)
 	}
-	db, err := sqlitedb.Open(ctx, path, sqlitedb.WithLock(), sqlitedb.WithSynchronous(sqlitedb.SynchronousFull))
+	db, err := sqlitedb.Open(ctx, path, sqlitedb.WithDriver(driverName), sqlitedb.WithLock(), sqlitedb.WithSynchronous(sqlitedb.SynchronousFull))
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", path, err)
 	}
