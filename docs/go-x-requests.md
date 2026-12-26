@@ -126,7 +126,6 @@ Ordered by how much duplicated code they remove.
 | `httpserver` | a context for streams that ends when draining starts, and closing connections that never sent a request | `internal/drain` | shutdown with an open SSE stream and a silent connection takes less than a second |
 | `mcpserver` | end `subscriptions/listen` when draining; `WithPermissionFilter(can)` | `internal/drain`, `internal/mcpapi` | a tool the caller may not use is neither listed nor callable |
 | `outbox` or go-pulse | a Pulse publisher that connects again when its settings change, with a status | `internal/publish/pulse.go` | against an embedded NATS server, including a change of credentials |
-| `sqlitedb` | **a bug, first of all these:** `DB.attempt` must call `rollback(ctx, conn)` when `BEGIN` returns an error. A context canceled at that moment leaves the transaction open, and every later write fails until a restart | `internal/store/driver.go` | `TestCanceledBegin` in `internal/store` |
 | `sqlitedb` | `Backup(ctx, path, dir, keep)`: consistent, keeps the newest n | `internal/store/backup.go` | a backup during writes opens and passes `integrity_check` |
 | `auth/webapi` | its OpenAPI description, with exported request types | `internal/httpapi/authdocs.go` | every route is described and every description has a route |
 | `auth/webapi` | choose token or session, set the audit actor, end streams when a session ends | `internal/app/app.go` | a signed-out browser's event stream closes |
