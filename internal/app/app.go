@@ -528,10 +528,14 @@ func (a *App) StartJobs(ctx context.Context) (stop func()) {
 			wg.Go(func() { work(as) })
 		}
 	}
-	a.Jobs.Start(ctx)
+	wg.Go(func() {
+		if err := a.Jobs.Run(ctx); err != nil {
+			a.log.Error("run background jobs", "error", err)
+		}
+	})
+	a.Jobs.Ready(ctx)
 	return func() {
 		cancel()
-		a.Jobs.Wait()
 		wg.Wait()
 	}
 }

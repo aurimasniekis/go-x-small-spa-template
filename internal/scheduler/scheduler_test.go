@@ -33,11 +33,15 @@ func TestJobsMayWrite(t *testing.T) {
 				t.Fatal(err)
 			}
 			ctx, stop := context.WithCancel(t.Context())
+			done := make(chan error, 1)
+			go func() { done <- s.Run(ctx) }()
 			defer func() {
 				stop()
-				s.Wait()
+				if err := <-done; err != nil {
+					t.Error(err)
+				}
 			}()
-			s.Start(ctx)
+			s.Ready(ctx)
 			if name == "started" {
 				if _, err := s.Trigger(store.System(t.Context(), "test"), "write"); err != nil {
 					t.Fatal(err)

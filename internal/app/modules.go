@@ -182,7 +182,6 @@ func (a *App) jobsModule() modules.Module {
 		Operations: func(ops *httpapi.Operations) {
 			httpapi.AddJobs(ops, func() *scheduler.Scheduler { return a.Jobs })
 		},
-		Kinds: map[string]rbac.Permission{"job": identity.JobsRead},
 	}
 }
 

@@ -154,7 +154,7 @@ func TestChangeStreamRacesRoles(t *testing.T) {
 						return
 					default:
 					}
-					if err := announce(s, [2]string{"job", "x"}); err != nil {
+					if err := announce(s, [2]string{"settings", "x"}); err != nil {
 						failed <- err
 						return
 					}
@@ -235,7 +235,7 @@ func TestAccountChangesDoNotDelayStreams(t *testing.T) {
 		})
 	}
 	for range 20 {
-		must(t, announce(s, [2]string{"job", "x"}))
+		must(t, announce(s, [2]string{"settings", "x"}))
 		made := time.Now()
 		until(t, events, latest(t, s))
 		if d := time.Since(made); d > time.Second { // usually a few milliseconds
@@ -278,16 +278,16 @@ func TestChangeStreamEndsWhenRolesAreUnknown(t *testing.T) {
 
 	events := numbers(t, bob, from)
 	mend := breakRoles(t, s)
-	must(t, announce(s, [2]string{"job", "x"})) // the first: the roles were never read
+	must(t, announce(s, [2]string{"settings", "x"})) // the first: the roles were never read
 	ends(t, events)
 	mend()
 
 	events = numbers(t, bob, from)
 	until(t, events, from+1)
 	mend = breakRoles(t, s)
-	must(t, announce(s, [2]string{"job", "x"})) // by the roles read before
+	must(t, announce(s, [2]string{"settings", "x"})) // by the roles read before
 	until(t, events, from+2)
-	must(t, announce(s, [2]string{"user", id}, [2]string{"job", "x"}))
+	must(t, announce(s, [2]string{"user", id}, [2]string{"settings", "x"}))
 	ends(t, events)
 	mend()
 
@@ -340,7 +340,7 @@ func TestChangeStreamSurvivesCleanup(t *testing.T) {
 	id, token := bobAdmin(t, s)
 	from := latest(t, s)
 	for range 300 { // more than the stream reads at once
-		must(t, announce(s, [2]string{"job", "x"}))
+		must(t, announce(s, [2]string{"settings", "x"}))
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 4*soon)
 	defer cancel()
@@ -351,13 +351,13 @@ func TestChangeStreamSurvivesCleanup(t *testing.T) {
 		switch {
 		case n == from+1: // the stream is about to send what it read before
 			must(t, setRoles(s, id, identity.RoleViewer))
-			must(t, announce(s, [2]string{"job", "x"}))
+			must(t, announce(s, [2]string{"settings", "x"}))
 			late = latest(t, s)
 			_, err := changefeed.Prune(ctx, s.Store.Write(), late)
 			must(t, err)
 			go func() { // once the stream waits
 				time.Sleep(100 * time.Millisecond)
-				if err := errors.Join(setRoles(s, id, identity.RoleAdmin), announce(s, [2]string{"job", "x"})); err != nil {
+				if err := errors.Join(setRoles(s, id, identity.RoleAdmin), announce(s, [2]string{"settings", "x"})); err != nil {
 					t.Error(err)
 				}
 			}()
@@ -384,7 +384,7 @@ func TestChangeStreamEndsWithoutSkipping(t *testing.T) {
 	from := latest(t, s)
 	var entries [][2]string
 	for i := range 450 {
-		entries = append(entries, [2]string{"job", "x"})
+		entries = append(entries, [2]string{"settings", "x"})
 		if i%10 == 0 { // the roles are read again
 			entries[i] = [2]string{"user", id}
 		}

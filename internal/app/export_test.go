@@ -11,6 +11,7 @@ import (
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/modules"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/scheduler"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/storage"
 )
 
@@ -42,6 +43,17 @@ func RedefineRoles(a *App) (define func(rbac.Role, []rbac.Permission)) {
 		defer mu.Unlock()
 		changed[r] = p
 	}
+}
+
+// SetJobs replaces the server's jobs; its metrics hear of them as of its own.
+// Call it before the server starts its background work.
+func SetJobs(a *App, list ...scheduler.Job) error {
+	s, err := scheduler.New(a.Store, a.log, list...)
+	if err != nil {
+		return err
+	}
+	s.Observe, a.Jobs = a.Jobs.Observe, s
+	return nil
 }
 
 // AddWorker gives the server a module with a worker. Call it before the

@@ -64,20 +64,7 @@ Ordered by how much duplicated code they remove.
 - **Tests:** an empty string does not overwrite a stored secret; secrets do not
   appear in values, errors or audit entries; a lost update is refused.
 
-## 4. `jobs`: periodic jobs that can be seen and started
-
-- **Now:** `jobs.Periodic` blocks and tells nobody what it did.
-- **Needed:** a list of jobs with interval, last and next run, duration, error,
-  runs and failures; start one now; never two runs of one job at a time.
-- **Use cases:** several applications; here `internal/scheduler`.
-- **API:** `jobs.NewScheduler(log, jobs.Job{Name, Description, Every, Run}...)`,
-  `Run(ctx)`, `Status() []Status`, `Start(name) error` (`jobs.ErrRunning`).
-- **Compatibility:** `Periodic` stays.
-- **Consumer:** `go s.Run(ctx); s.Start("retention")`.
-- **Tests:** start during a run answers `ErrRunning`; a panic counts as a
-  failure and the job runs again; shutdown waits for a running job.
-
-## 5. `humakit`: one rule per operation, and a registry
+## 4. `humakit`: one rule per operation, and a registry
 
 - **Now:** `RequireRules` checks that a rule exists. The registry that connects
   an operation with its permission and its MCP class is copied. `Install`
@@ -92,7 +79,7 @@ Ordered by how much duplicated code they remove.
 - **Tests:** an operation without a rule fails at start; 100 parallel
   `Install` calls under the race detector.
 
-## 6. `auth/setup`: the first administrator
+## 5. `auth/setup`: the first administrator
 
 **Done in `auth/setup` v0.1.0**, which this template uses through `internal/setup`.
 The adapter over the user store is about 30 lines. Two things still differ and
@@ -101,7 +88,7 @@ template's API answers 404, and it lets clients with an unknown address share
 one throttle limit, so the template refuses them with 503. An option for either
 would remove the mapping.
 
-## 7. `storage`: what takes up space, and cleaning it up
+## 6. `storage`: what takes up space, and cleaning it up
 
 - **Now:** nothing.
 - **Needed:** categories (a table, or files in a directory) with count, bytes
@@ -117,10 +104,11 @@ would remove the mapping.
 - **Tests:** the preview equals what the cleanup removes; the newest entry of
   the audit chain stays and the chain still verifies.
 
-## 8. Smaller ones
+## 7. Smaller ones
 
 | Package | Needed | Today here | Tests |
 | ------- | ------ | ---------- | ----- |
 | `outbox` or go-pulse | a Pulse publisher that connects again when its settings change, with a status | `internal/publish/pulse.go` | against an embedded NATS server, including a change of credentials |
 | `sqlitedb` | `Backup(ctx, path, dir, keep)`: consistent, keeps the newest n | `internal/store/backup.go` | a backup during writes opens and passes `integrity_check` |
 | `auth/webapi` | its OpenAPI description, with exported request types | `internal/httpapi/authdocs.go` | every route is described and every description has a route |
+| `jobs` | a way to know that `Scheduler.Run` takes `Start`, and a step between accepting a `Start` and the run, to record who asked | `Ready` and the lock in `internal/scheduler` | a start right after `Run`; a run whose record fails does not begin |

@@ -6,6 +6,18 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Background jobs run on go-x `jobs` 0.3.0. What behaves differently:
+  - After a job is started by hand, its next scheduled run is one full interval
+    after that run. Before, the schedule did not move.
+  - What a job started by hand writes is recorded in the audit log as the job.
+    Who started it is in the `job.run` entry.
+  - The change stream no longer names jobs (kind `job`). The jobs page asks
+    again while a job runs.
+  - A job does not run when its `job.run` entry cannot be stored.
+  - A failed run is logged as a warning, `jobs: task failed`, not as an error.
+    A panic is logged as an error with its stack, and `last_error` begins with
+    `jobs: panic:`.
+  - `last_run_at` and `next_run_at` are in UTC.
 - A webhook's event filter is an event name (`user.created`), the start of
   names followed by `.*` (`user.*`), `*`, or empty for every event. Other
   patterns, such as `*.created`, are refused with 422, and in Terraform with an
