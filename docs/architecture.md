@@ -81,12 +81,13 @@ repository.
     chain measures each batch as it deletes it, so cleanups that run at the
     same time each state what they removed.
 - **Account changes confirm the session.** The sign-in API puts a check in
-  the context of each account change a signed-in user asks for. The account
-  store calls it in the transaction that writes, so the session must be live
-  and the account unchanged at that moment. A refused change stores nothing,
+  the context of each account change a signed-in user asks for, and when they
+  create or revoke an API token of their own. The account store and the token
+  store call it in the transaction that writes, so the session must be live and
+  the account unchanged at that moment. A refused change stores nothing,
   answers 401 (linking an identity redirects with `sso_error=failed`) and is
   audited with the reason `account_changed`. A new write of this kind goes
-  through `Store.change` in `internal/identity`, and a wrapper around the
+  through `Store.change` in `internal/identity`, and a wrapper around either
   store has to pass the context on. Sessions and accounts share one database.
 - **SQLite with one writer.** Enough for one server and simple to back up. An
   application that needs several servers needs another store.
