@@ -139,61 +139,25 @@ func (a *App) auditStorage() storage.Category {
 			return u, err
 		},
 		Due:   due,
-		Clean: a.cleanAudit(due),
+		Clean: a.cleanAudit,
 	}
 }
 
 // cleanAudit removes old audit events. The chain does that in batches, each in
 // a transaction of its own, so the caller is confirmed in every one.
-func (a *App) cleanAudit(due func(context.Context, time.Time) (storage.Amount, error)) func(context.Context, time.Time) (storage.Amount, error) {
-	return func(ctx context.Context, before time.Time) (storage.Amount, error) {
-		check, err := a.Store.Confirmation(ctx, "storage.cleanup")
-		if err != nil {
-			return storage.Amount{}, err
-		}
-		// Before what is due: should the newest event be old enough to go
-		// once another follows it, this is its size.
-		newest, err := a.newestAuditSize(ctx)
-		if err != nil {
-			return storage.Amount{}, err
-		}
-		all, err := due(ctx, before)
-		if err != nil {
-			return all, err
-		}
-		gone := all
-		gone.Count, err = a.Store.Chain.PruneChecked(ctx, before, check)
-		if err != nil || gone.Count != all.Count {
-			left, lerr := due(context.WithoutCancel(ctx), before)
-			// What went is what was due less what is due still. More than
-			// that is due only when the newest event of before now is too.
-			switch extra := left.Count - (all.Count - gone.Count); {
-			case lerr == nil && extra == 0:
-				gone.Bytes = all.Bytes - left.Bytes
-			case lerr == nil && extra == 1:
-				gone.Bytes = all.Bytes + newest - left.Bytes
-			default:
-				gone.Bytes = 0 // unknown, so claim nothing
-			}
-			err = errors.Join(err, lerr)
-		}
-		if gone.Count == 0 {
-			// Nothing went, so there is no cleanup to record, only a refusal.
-			a.Store.Refused(context.WithoutCancel(ctx), "storage.cleanup", err)
-		}
-		return gone, err
-	}
-}
-
-// newestAuditSize is the size of the newest event, which no cleanup removes:
-// the whole log less all that could go.
-func (a *App) newestAuditSize(ctx context.Context) (int64, error) {
-	_, others, err := a.Store.Chain.PrunePreview(ctx, time.Now().AddDate(100, 0, 0))
+func (a *App) cleanAudit(ctx context.Context, before time.Time) (storage.Amount, error) {
+	check, err := a.Store.Confirmation(ctx, "storage.cleanup")
 	if err != nil {
-		return 0, err
+		return storage.Amount{}, err
 	}
-	_, all, err := a.Store.Chain.Size(ctx)
-	return all - others, err
+	// The chain measures in the transaction that deletes, so another cleanup
+	// cannot change the numbers. On an error they are what went before it.
+	res, err := a.Store.Chain.PruneMeasured(ctx, before, check)
+	if res.Events == 0 {
+		// Nothing went, so there is no cleanup to record, only a refusal.
+		a.Store.Refused(context.WithoutCancel(ctx), "storage.cleanup", err)
+	}
+	return storage.Amount{Count: res.Events, Bytes: res.Bytes}, err
 }
 
 func (a *App) storageModule() modules.Module {

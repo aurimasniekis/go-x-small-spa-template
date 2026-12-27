@@ -30,6 +30,9 @@ First version.
   access ends, or the permission goes, it removes no more and answers 401 or
   403. What it removed stays removed: the answer says how many entries that
   was, and the audit log has the cleanup as `denied` with the count and size.
+- Cleanups of the audit log that run at the same time each state what they
+  removed themselves, in entries and in bytes. It takes go-x `auditchain`
+  0.9.0.
 - A change is stored only while its caller may make it. The transaction that
   writes confirms the session or API token, the account and the permission.
   Otherwise nothing is stored, the answer is 401 when the session or token has
