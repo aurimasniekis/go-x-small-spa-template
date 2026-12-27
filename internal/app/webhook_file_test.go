@@ -22,7 +22,8 @@ import (
 // testdata/webhooks-before-switch.sqlite is a database as the template's own
 // webhook code wrote it, before go-x webhook takes over its tables. The change
 // that moves them must open it and find everything this file lists. Do not
-// write it again from newer code. Its names are invented, and its key and
+// write it again from newer code. Its names are invented, also in the
+// payloads, so that "make init" finds no name of the template in it. Its key and
 // signing secrets are for this test only.
 const (
 	oldFileKey   = "test-only-key-for-old-webhooks!!" // the 32 bytes of the master key
