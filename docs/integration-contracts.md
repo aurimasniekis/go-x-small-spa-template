@@ -35,8 +35,35 @@ what is stable and why. Everything is below `/api/v1`.
 | `GET /storage`, `POST /storage/{category}/cleanup` | storage | `{database: {size_bytes, wal_bytes}, disk: {total_bytes, free_bytes}, categories: [{id,label,description,count,bytes,oldest_at,cleanable}], checked_at}`; cleanup takes `{older_than_days, dry_run}`, both required, and answers `{count, bytes, dry_run}` |
 | `GET /mcp-tools`, `GET /mcp-activity`, `POST /mcp` (at the root, not below the prefix) | mcp | tools come from the OpenAPI document; `POST /mcp` accepts API tokens only, never the session cookie. A `subscriptions/listen` ends with its token, checked every 30 s; a tool call already running finishes and is answered |
 | `GET /pulse/status`, `POST /pulse/test` | pulse | |
-| `/webhooks`, `/webhooks/{id}`, `/webhooks/{id}/test`, `/webhooks/{id}/rotate-secret`, `/webhook-deliveries`, `/webhook-deliveries/{id}/retry`, `/event-types` | webhooks | versioned; create and rotate-secret answer with `secret`, which is shown only then. `event_types` of a new or changed webhook takes event names (`user.created`), the start of names followed by `.*` (`user.*`) and `*`; an empty list means every event. A change may keep or remove other patterns that the webhook already has, but not add one. At most 100 filters, with names of at most 255 bytes; a new or changed `url` has at most 2048 bytes and no `#fragment` |
+| `/webhooks`, `/webhooks/{id}`, `/webhooks/{id}/test`, `/webhooks/{id}/rotate-secret`, `/webhook-deliveries`, `/webhook-deliveries/{id}/retry`, `/event-types` | webhooks | versioned; create and rotate-secret answer with `secret`, which is shown only then. `event_types` of a new or changed webhook takes event names (`user.created`), the start of names followed by `.*` (`user.*`) and `*`; an empty list means every event. A change may keep names that the webhook already has and no event has now. At most 100 filters, with names of at most 255 bytes; a new or changed `url` has at most 2048 bytes and no `#fragment`. `waiting` is how many events wait to be sent or tried again; see [webhook deliveries](#webhook-deliveries) |
 | `GET /terralink` | terralink | what the Link serves, its resource types and their attributes |
 | `/resources`, `/resources/{id}` | example | the removable example: server-side `q`, `tag`, `enabled`, `sort`, `limit`, `cursor` |
 
 A disabled module's endpoints are not registered and answer 404 as a problem.
+
+### Webhook deliveries
+
+go-x `webhook` sends them, within the limits and network rules of the webhook
+and the settings at that moment. If the settings cannot be read, the attempt
+fails and counts.
+
+- Any 2xx answer is a success. A redirect is not followed and is a failure.
+  After a failure the next attempt is in 30 seconds, then 1 minute, 2 minutes
+  and so on, up to 6 hours. A longer `Retry-After` is kept to, up to 6 hours. After its
+  last attempt, or the answer 410, a delivery is `dead`.
+- `status` is `pending` before the first attempt, `failed` while another one
+  follows, `succeeded` or `dead`.
+- A disabled webhook gets no new events. What already waits for it stays, and is
+  sent when it is enabled again. `waiting` says how much that is.
+- `test` and `retry` answer once the receiver did. When that takes about 5
+  seconds longer than the webhook's timeout they answer with the delivery as it
+  is: a `pending` one is still going to be sent. `retry` gives a `failed` or
+  `dead` delivery all its attempts again and answers 409 for any other.
+- A delivery can arrive twice when the server stops while it is sent. Receivers
+  should remember `Starter-Delivery-Id`. The other headers are
+  `Starter-Event-Id`, `Starter-Event-Type`, `Starter-Attempt` and
+  `Starter-Signature`, which is made of the time and the body with the
+  webhook's secret.
+- An event larger than 1 MiB is refused, with the change it is about.
+- Finished deliveries are kept as long as the retention settings say, counted
+  from their end.
