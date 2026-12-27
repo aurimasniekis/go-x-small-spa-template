@@ -13,6 +13,10 @@ First version.
 - A storage cleanup is recorded in the audit log also when the caller hangs up,
   and when a removal fails halfway: the entry says what was removed and has
   `incomplete`.
+- A cleanup of the audit log confirms its caller before each batch. When their
+  access ends, or the permission goes, it removes no more and answers 401 or
+  403. What it removed stays removed: the answer says how many entries that
+  was, and the audit log has the cleanup as `denied` with the count and size.
 - A change is stored only while its caller may make it. The transaction that
   writes confirms the session or API token, the account and the permission.
   Otherwise nothing is stored, the answer is 401 when the session or token has
@@ -40,8 +44,8 @@ First version.
   tokens are not revoked. If the sessions cannot be ended, nothing changes and
   the request fails.
 
-- The storage page sizes the audit log as go-x's audit chain does: the length
-  of each stored column, summed. The size is an estimate. It leaves out indexes
+- The storage page sizes the audit log with go-x's audit chain: the length of
+  each stored column, summed. The size is an estimate. It leaves out indexes
   and free space in the database file. The total and the cleanup preview use the
   same measure, so a preview is never larger than the total. The count of events
   is exact.

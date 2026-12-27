@@ -11,11 +11,11 @@ import (
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/modules"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/storage"
 )
 
-// AuditBytes gives the size expression of an audit event to the tests, so they
-// measure events the way the storage page does.
-func AuditBytes() string { return auditBytes() }
+// Storage is what the storage page's operations call.
+func Storage(a *App) *storage.Service { return a.storage }
 
 // RedefineRoles lets a test change what a role means on a running server, for
 // change streams only: define replaces a role's permissions, and nil brings

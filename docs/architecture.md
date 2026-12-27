@@ -75,8 +75,10 @@ repository.
     sign-on.
   - The database's own `DB.Tx` and `Write()`, which `store.Store` embeds, ask
     nothing. They are for start-up and background work only.
-  - go-x removes old audit events in transactions of its own: the caller is
-    confirmed before it starts.
+  - go-x removes old audit events in batches, each in a transaction of its
+    own, and the caller is confirmed in every one (`store.Confirmation`). A
+    cleanup that is refused between two batches stops: what it removed stays
+    removed, and the answer and the audit entry state how much that was.
 - **Account changes confirm the session.** The sign-in API puts a check in
   the context of each account change a signed-in user asks for. The account
   store calls it in the transaction that writes, so the session must be live
