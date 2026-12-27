@@ -70,11 +70,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Turn two-factor authentication on
-         * @description The answer holds the recovery codes, which are not shown again.
-         */
-        post: operations["confirm-two-factor"];
+        /** Turn TOTP on with its first code */
+        post: operations["authConfirmTOTP"];
         delete?: never;
         options?: never;
         head?: never;
@@ -90,11 +87,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Turn two-factor authentication off
-         * @description Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate.
-         */
-        post: operations["disable-two-factor"];
+        /** Turn TOTP off */
+        post: operations["authDisableTOTP"];
         delete?: never;
         options?: never;
         head?: never;
@@ -110,11 +104,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Start turning two-factor authentication on
-         * @description Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate.
-         */
-        post: operations["enroll-two-factor"];
+        /** Start TOTP enrollment */
+        post: operations["authEnrollTOTP"];
         delete?: never;
         options?: never;
         head?: never;
@@ -130,11 +121,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Replace my recovery codes
-         * @description Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate.
-         */
-        post: operations["regenerate-recovery-codes"];
+        /** Replace the recovery codes */
+        post: operations["authRegenerateRecoveryCodes"];
         delete?: never;
         options?: never;
         head?: never;
@@ -148,8 +136,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List my linked single sign-on identities */
-        get: operations["list-identities"];
+        /** List the linked SSO identities */
+        get: operations["authListIdentities"];
         put?: never;
         post?: never;
         delete?: never;
@@ -168,11 +156,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /**
-         * Unlink a single sign-on identity
-         * @description Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate. 409 for the only way to sign in.
-         */
-        delete: operations["unlink-identity"];
+        /** Unlink an SSO identity */
+        delete: operations["authUnlinkIdentity"];
         options?: never;
         head?: never;
         patch?: never;
@@ -187,11 +172,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Sign in with a password
-         * @description With two-factor authentication on, limited is true until login-second-factor succeeds.
-         */
-        post: operations["login"];
+        /** Sign in with a password */
+        post: operations["authLogin"];
         delete?: never;
         options?: never;
         head?: never;
@@ -207,8 +189,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Finish signing in with a second factor */
-        post: operations["login-second-factor"];
+        /** Complete a sign-in with a second factor */
+        post: operations["authLoginSecondFactor"];
         delete?: never;
         options?: never;
         head?: never;
@@ -225,7 +207,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Sign out */
-        post: operations["logout"];
+        post: operations["authLogout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -241,8 +223,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** End my other sessions */
-        post: operations["logout-others"];
+        /** End the user's other sessions */
+        post: operations["authLogoutOthers"];
         delete?: never;
         options?: never;
         head?: never;
@@ -256,11 +238,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Who is signed in
-         * @description Also for visitors: authenticated is false then. Holds the CSRF token that unsafe requests send as X-CSRF-Token.
-         */
-        get: operations["get-me"];
+        /** The signed-in user, or what a sign-in page needs */
+        get: operations["authMe"];
         put?: never;
         post?: never;
         delete?: never;
@@ -278,11 +257,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Change my password
-         * @description Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate. Ends the other sessions.
-         */
-        post: operations["change-password"];
+        /** Change the password */
+        post: operations["authChangePassword"];
         delete?: never;
         options?: never;
         head?: never;
@@ -298,11 +274,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Prove again who is signed in
-         * @description Answers a reauth_required or mfa_required problem.
-         */
-        post: operations["reauthenticate"];
+        /** Prove the password or second factor again */
+        post: operations["authReauth"];
         delete?: never;
         options?: never;
         head?: never;
@@ -316,8 +289,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List my sessions */
-        get: operations["list-sessions"];
+        /** List the user's sessions */
+        get: operations["authListSessions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -336,8 +309,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** End one of my sessions */
-        delete: operations["revoke-session"];
+        /** End one of the user's sessions */
+        delete: operations["authRevokeSession"];
         options?: never;
         head?: never;
         patch?: never;
@@ -350,11 +323,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Single sign-on callback
-         * @description The redirect URI to register at the identity provider.
-         */
-        get: operations["finish-sso"];
+        /** Finish an SSO flow and redirect into the app */
+        get: operations["authSSOCallback"];
         put?: never;
         post?: never;
         delete?: never;
@@ -372,11 +342,8 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Link a single sign-on identity
-         * @description Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate. The browser then navigates to url.
-         */
-        post: operations["link-sso"];
+        /** Start linking an SSO identity */
+        post: operations["authLinkIdentity"];
         delete?: never;
         options?: never;
         head?: never;
@@ -390,11 +357,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Sign in with single sign-on
-         * @description A browser navigation, not a fetch. With reauth=1 it reauthenticates the signed-in user. Errors land on /sign-in?sso_error=<reason>.
-         */
-        get: operations["start-sso"];
+        /** Redirect to an identity provider */
+        get: operations["authSSOStart"];
         put?: never;
         post?: never;
         delete?: never;
@@ -410,14 +374,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List my API tokens */
-        get: operations["list-tokens"];
+        /** List the user's API tokens */
+        get: operations["authListTokens"];
         put?: never;
-        /**
-         * Create an API token
-         * @description Needs a recent sign-in: answers reauth_required (or mfa_required) otherwise, see reauthenticate. The answer holds the token, which is not shown again.
-         */
-        post: operations["issue-token"];
+        /** Issue an API token */
+        post: operations["authIssueToken"];
         delete?: never;
         options?: never;
         head?: never;
@@ -434,8 +395,8 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke one of my API tokens */
-        delete: operations["revoke-token"];
+        /** Revoke an API token */
+        delete: operations["authRevokeToken"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1177,6 +1138,138 @@ export interface components {
             /** Format: int64 */
             pruned_through?: number;
         };
+        AuthChangePasswordRequest: {
+            current_password?: string;
+            new_password: string;
+        };
+        AuthCodeRequest: {
+            code: string;
+        };
+        AuthConfirmation: {
+            me?: components["schemas"]["AuthMe"];
+            recovery_codes: string[];
+        };
+        AuthEnrollment: {
+            otpauth_uri: string;
+            secret: string;
+        };
+        AuthFieldError: {
+            field: string;
+            message: string;
+        };
+        AuthIdentityInfo: {
+            id: string;
+            issuer: string;
+            label: string;
+            /** Format: date-time */
+            linked_at: string;
+            provider: string;
+        };
+        AuthIdentityList: {
+            identities: components["schemas"]["AuthIdentityInfo"][];
+        };
+        AuthIssueTokenRequest: {
+            expires_in?: number;
+            name: string;
+            permissions?: components["schemas"]["AuthPermission"][];
+        };
+        AuthIssuedToken: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            hint: string;
+            id: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+            name: string;
+            permissions: components["schemas"]["AuthPermission"][];
+            token: string;
+        };
+        AuthLinkRequest: {
+            next?: string;
+        };
+        AuthLinkStart: {
+            url: string;
+        };
+        AuthLoginRequest: {
+            password: string;
+            username: string;
+        };
+        AuthMe: {
+            authenticated: boolean;
+            csrf_token: string;
+            has_password: boolean;
+            identities: number;
+            limited: boolean;
+            mfa_required: boolean;
+            permissions: components["schemas"]["AuthPermission"][];
+            providers: components["schemas"]["AuthProviderInfo"][];
+            roles: string[];
+            two_factor_enabled: boolean;
+            user: components["schemas"]["AuthUserInfo"] | null;
+        };
+        AuthPermission: {
+            action: string;
+            object: string;
+        };
+        AuthProblem: {
+            code?: string;
+            detail?: string;
+            errors?: components["schemas"]["AuthFieldError"][];
+            instance?: string;
+            status?: number;
+            title?: string;
+            type?: string;
+        };
+        AuthProviderInfo: {
+            id: string;
+            label: string;
+        };
+        AuthReauthRequest: {
+            code?: string;
+            password?: string;
+            recovery_code?: string;
+        };
+        AuthRevokedSessions: {
+            revoked: number;
+        };
+        AuthSecondFactorRequest: {
+            code?: string;
+            recovery_code?: string;
+        };
+        AuthSessionInfo: {
+            /** Format: date-time */
+            created_at: string;
+            current: boolean;
+            /** Format: date-time */
+            expires_at: string;
+            id: string;
+            ip?: string;
+            /** Format: date-time */
+            last_seen_at: string;
+            method: string;
+            provider?: string;
+            provider_label?: string;
+            user_agent?: string;
+        };
+        AuthTokenInfo: {
+            /** Format: date-time */
+            created_at: string;
+            /** Format: date-time */
+            expires_at: string | null;
+            hint: string;
+            id: string;
+            /** Format: date-time */
+            last_used_at: string | null;
+            name: string;
+            permissions: components["schemas"]["AuthPermission"][];
+        };
+        AuthUserInfo: {
+            id: string;
+            name: string;
+            username: string;
+        };
         BuildinfoInfo: {
             commit?: string;
             date?: string;
@@ -1245,11 +1338,6 @@ export interface components {
             /** Format: date-time */
             time?: string;
         };
-        HttpapiChangePasswordInput: {
-            /** @description Not needed by an account without a password */
-            current_password?: string;
-            new_password: string;
-        };
         HttpapiCleanupInput: {
             /** @description Only count what would be removed */
             dry_run: boolean;
@@ -1258,9 +1346,6 @@ export interface components {
              * @description Remove what is older than this many days
              */
             older_than_days: number;
-        };
-        HttpapiCodeInput: {
-            code: string;
         };
         HttpapiFeatures: {
             /** @description Every optional module, and whether it is on */
@@ -1272,23 +1357,6 @@ export interface components {
             /** @description IANA time zone to show times in; empty: the browser's */
             timezone: string;
             version: string;
-        };
-        HttpapiIdentityList: {
-            identities: components["schemas"]["WebapiIdentityInfo"][] | null;
-        };
-        HttpapiIssueTokenInput: {
-            /**
-             * Format: int64
-             * @description Lifetime in seconds, at most 365 days; default 30 days
-             */
-            expires_in?: number;
-            name: string;
-            /** @description At most the caller's own; empty: all of them */
-            permissions?: components["schemas"]["RbacPermission"][] | null;
-        };
-        HttpapiLoginInput: {
-            password: string;
-            username: string;
         };
         HttpapiMCPCall: {
             /** Format: date-time */
@@ -1329,23 +1397,6 @@ export interface components {
             value: {
                 [key: string]: unknown;
             };
-        };
-        HttpapiReauthInput: {
-            code?: string;
-            password?: string;
-            recovery_code?: string;
-        };
-        HttpapiRevoked: {
-            /** Format: int64 */
-            revoked: number;
-        };
-        HttpapiSSOLinkStart: {
-            /** @description The provider's address; the browser navigates to it */
-            url: string;
-        };
-        HttpapiSecondFactorInput: {
-            code?: string;
-            recovery_code?: string;
         };
         HttpapiSetupInput: {
             display_name?: string;
@@ -1626,10 +1677,6 @@ export interface components {
             /** @description At most 2048 bytes, without a #fragment */
             url: string;
         };
-        RbacPermission: {
-            action: string;
-            object: string;
-        };
         ReportDatabaseStruct: {
             /** Format: int64 */
             size_bytes: number;
@@ -1755,85 +1802,6 @@ export interface components {
             database: components["schemas"]["ReportDatabaseStruct"];
             disk: components["schemas"]["ReportDiskStruct"];
         };
-        WebapiConfirmation: {
-            me?: components["schemas"]["WebapiMe"];
-            recovery_codes: string[] | null;
-        };
-        WebapiEnrollment: {
-            otpauth_uri: string;
-            secret: string;
-        };
-        WebapiIdentityInfo: {
-            id: string;
-            issuer: string;
-            label: string;
-            /** Format: date-time */
-            linked_at: string;
-            provider: string;
-        };
-        WebapiIssuedToken: {
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            expires_at: string | null;
-            hint: string;
-            id: string;
-            /** Format: date-time */
-            last_used_at: string | null;
-            name: string;
-            permissions: components["schemas"]["RbacPermission"][] | null;
-            token: string;
-        };
-        WebapiMe: {
-            authenticated: boolean;
-            csrf_token: string;
-            has_password: boolean;
-            /** Format: int64 */
-            identities: number;
-            limited: boolean;
-            mfa_required: boolean;
-            permissions: components["schemas"]["RbacPermission"][] | null;
-            providers: components["schemas"]["WebapiProviderInfo"][] | null;
-            roles: string[] | null;
-            two_factor_enabled: boolean;
-            user: components["schemas"]["WebapiUserInfo"];
-        };
-        WebapiProviderInfo: {
-            id: string;
-            label: string;
-        };
-        WebapiSessionInfo: {
-            /** Format: date-time */
-            created_at: string;
-            current: boolean;
-            /** Format: date-time */
-            expires_at: string;
-            id: string;
-            ip?: string;
-            /** Format: date-time */
-            last_seen_at: string;
-            method: string;
-            provider?: string;
-            provider_label?: string;
-            user_agent?: string;
-        };
-        WebapiTokenInfo: {
-            /** Format: date-time */
-            created_at: string;
-            /** Format: date-time */
-            expires_at: string | null;
-            hint: string;
-            id: string;
-            /** Format: date-time */
-            last_used_at: string | null;
-            name: string;
-            permissions: components["schemas"]["RbacPermission"][] | null;
-        };
-        WebapiUserInfo: {
-            id: string;
-            name: string;
-            username: string;
-        };
     };
     responses: never;
     parameters: never;
@@ -1943,16 +1911,18 @@ export interface operations {
             };
         };
     };
-    "confirm-two-factor": {
+    authConfirmTOTP: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["HttpapiCodeInput"];
+                "application/json": components["schemas"]["AuthCodeRequest"];
             };
         };
         responses: {
@@ -1962,24 +1932,108 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebapiConfirmation"];
+                    "application/json": components["schemas"]["AuthConfirmation"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: invalid_code, mfa_required, reauth_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unsupported_media_type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: rate_limited */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "disable-two-factor": {
+    authDisableTOTP: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -1992,18 +2046,215 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, reauth_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "enroll-two-factor": {
+    authEnrollTOTP: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthEnrollment"];
+                };
+            };
+            /** @description Problem code: mfa_required, reauth_required, unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+        };
+    };
+    authRegenerateRecoveryCodes: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthConfirmation"];
+                };
+            };
+            /** @description Problem code: mfa_required, reauth_required, unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+        };
+    };
+    authListIdentities: {
         parameters: {
             query?: never;
             header?: never;
@@ -2018,82 +2269,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebapiEnrollment"];
+                    "application/json": components["schemas"]["AuthIdentityList"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "regenerate-recovery-codes": {
+    authUnlinkIdentity: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WebapiConfirmation"];
-                };
+            header: {
+                "X-CSRF-Token": string;
             };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
-                };
-            };
-        };
-    };
-    "list-identities": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HttpapiIdentityList"];
-                };
-            };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
-                };
-            };
-        };
-    };
-    "unlink-identity": {
-        parameters: {
-            query?: never;
-            header?: never;
             path: {
                 id: string;
             };
@@ -2108,27 +2330,83 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, reauth_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    login: {
+    authLogin: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-CSRF-Token"?: string;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["HttpapiLoginInput"];
+                "application/json": components["schemas"]["AuthLoginRequest"];
             };
         };
         responses: {
@@ -2138,30 +2416,105 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebapiMe"];
+                    "application/json": components["schemas"]["AuthMe"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: invalid_credentials */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unsupported_media_type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: rate_limited */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "login-second-factor": {
+    authLoginSecondFactor: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["HttpapiSecondFactorInput"];
+                "application/json": components["schemas"]["AuthSecondFactorRequest"];
             };
         };
         responses: {
@@ -2171,24 +2524,108 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebapiMe"];
+                    "application/json": components["schemas"]["AuthMe"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: invalid_code, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unsupported_media_type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: rate_limited */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    logout: {
+    authLogout: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-CSRF-Token"?: string;
+            };
             path?: never;
             cookie?: never;
         };
@@ -2201,18 +2638,112 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: csrf_failed */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "logout-others": {
+    authLogoutOthers: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthRevokedSessions"];
+                };
+            };
+            /** @description Problem code: mfa_required, unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+        };
+    };
+    authMe: {
         parameters: {
             query?: never;
             header?: never;
@@ -2227,59 +2758,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HttpapiRevoked"];
+                    "application/json": components["schemas"]["AuthMe"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: canceled */
+            499: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "get-me": {
+    authChangePassword: {
         parameters: {
             query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["WebapiMe"];
-                };
+            header: {
+                "X-CSRF-Token": string;
             };
-            /** @description Error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
-                };
-            };
-        };
-    };
-    "change-password": {
-        parameters: {
-            query?: never;
-            header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["HttpapiChangePasswordInput"];
+                "application/json": components["schemas"]["AuthChangePasswordRequest"];
             };
         };
         responses: {
@@ -2289,30 +2811,114 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebapiMe"];
+                    "application/json": components["schemas"]["AuthMe"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: invalid_credentials, mfa_required, reauth_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unsupported_media_type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: rate_limited */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    reauthenticate: {
+    authReauth: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["HttpapiReauthInput"];
+                "application/json": components["schemas"]["AuthReauthRequest"];
             };
         };
         responses: {
@@ -2322,21 +2928,103 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebapiMe"];
+                    "application/json": components["schemas"]["AuthMe"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: invalid_code, invalid_credentials, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unsupported_media_type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: rate_limited */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "list-sessions": {
+    authListSessions: {
         parameters: {
             query?: never;
             header?: never;
@@ -2351,24 +3039,53 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebapiSessionInfo"][] | null;
+                    "application/json": components["schemas"]["AuthSessionInfo"][];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "revoke-session": {
+    authRevokeSession: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path: {
                 id: string;
             };
@@ -2383,18 +3100,63 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "finish-sso": {
+    authSSOCallback: {
         parameters: {
             query?: {
                 state?: string;
@@ -2414,33 +3176,76 @@ export interface operations {
             /** @description See Other */
             303: {
                 headers: {
+                    Location?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "link-sso": {
+    authLinkIdentity: {
         parameters: {
             query?: {
                 next?: string;
             };
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path: {
                 provider: string;
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["AuthLinkRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -2448,21 +3253,103 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HttpapiSSOLinkStart"];
+                    "application/json": components["schemas"]["AuthLinkStart"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, reauth_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unsupported_media_type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: rate_limited */
+            429: {
+                headers: {
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "start-sso": {
+    authSSOStart: {
         parameters: {
             query?: {
                 next?: string;
@@ -2479,22 +3366,60 @@ export interface operations {
             /** @description See Other */
             303: {
                 headers: {
+                    Location?: string;
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content?: never;
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "list-tokens": {
+    authListTokens: {
         parameters: {
             query?: never;
             header?: never;
@@ -2509,30 +3434,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebapiTokenInfo"][] | null;
+                    "application/json": components["schemas"]["AuthTokenInfo"][];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "issue-token": {
+    authIssueToken: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["HttpapiIssueTokenInput"];
+                "application/json": components["schemas"]["AuthIssueTokenRequest"];
             };
         };
         responses: {
@@ -2542,24 +3496,80 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebapiIssuedToken"];
+                    "application/json": components["schemas"]["AuthIssuedToken"];
                 };
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, reauth_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed, forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: unsupported_media_type */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: validation_failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };
     };
-    "revoke-token": {
+    authRevokeToken: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
             path: {
                 id: string;
             };
@@ -2574,13 +3584,58 @@ export interface operations {
                 };
                 content?: never;
             };
-            /** @description Error */
-            default: {
+            /** @description Problem code: mfa_required, unauthenticated */
+            401: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/problem+json": components["schemas"]["ProblemError"];
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: csrf_failed */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: canceled */
+            499: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: internal_error */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: deadline_exceeded */
+            504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
         };

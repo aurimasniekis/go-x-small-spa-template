@@ -34,6 +34,8 @@ the container image and drafts the GitHub release; read it and publish it there.
 `make gen` writes `api/openapi.yaml`, `starter.example.yaml`,
 `docs/reference/environment.md`, `web/src/api.gen.ts` and
 `web/src/routeTree.gen.ts`. Commit them; CI checks that they are current.
+The sign-in part of `api/openapi.yaml` comes from go-x `auth/webapi`: it changes
+with that module's version.
 
 ## Tests
 

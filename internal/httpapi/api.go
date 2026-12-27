@@ -74,7 +74,6 @@ func (r Rule) Guard(next http.Handler) http.Handler {
 type Operations struct {
 	rules    map[string]Rule
 	register []func(huma.API)
-	docs     []func(huma.API)
 }
 
 // Add declares an operation. A handler returns apperr errors; any other error
@@ -168,8 +167,7 @@ func joinParagraphs(a, b string) string {
 //nolint:gochecknoglobals // guards a global of huma
 var installErrors = sync.OnceFunc(func() { humakit.Install() })
 
-// Mount registers every operation on mux below Prefix and returns the API,
-// whose OpenAPI method gives the document.
+// Mount registers every operation on mux below Prefix and returns the API.
 func (ops *Operations) Mount(mux *http.ServeMux, version string) huma.API {
 	installErrors()
 	cfg := huma.DefaultConfig(config.Title, version)
@@ -181,14 +179,12 @@ func (ops *Operations) Mount(mux *http.ServeMux, version string) huma.API {
 	}
 	cfg.Servers = []*huma.Server{{URL: Prefix}}
 	cfg.DocsPath = ""
+	cfg.OpenAPIPath = ""  // Document serves it, with the sign-in API
 	cfg.CreateHooks = nil // no $schema property and Link header in every answer
 	api := humago.NewWithPrefix(mux, Prefix, cfg)
 	humakit.RequireRules(api, ops.rules, func(ctx huma.Context, r Rule) error { return r.Check(ctx.Context()) })
 	for _, register := range ops.register {
 		register(api)
-	}
-	for _, doc := range ops.docs {
-		doc(api)
 	}
 	return api
 }
