@@ -89,17 +89,12 @@ Ordered by how much duplicated code they remove.
 
 ## 6. `auth/setup`: the first administrator
 
-- **Now:** passwords in environment variables, or a command.
-- **Needed:** while no user exists, a one-time token in the log opens a setup
-  page. Throttled, constant time, and only one of two parallel requests wins.
-- **Use cases:** here `internal/setup`; other applications bootstrap from the
-  environment only.
-- **API:** `setup.New(users, throttle)`, `NewToken() string`, `Required(ctx)`,
-  `Complete(ctx, token, input)`.
-- **Compatibility:** new package.
-- **Consumer:** two operations, `GET` and `POST /setup`.
-- **Tests:** a wrong token is throttled; an invalid password does not use the
-  token up; the endpoint is gone once a user exists.
+**Done in `auth/setup` v0.1.0**, which this template uses through `internal/setup`.
+The adapter over the user store is about 30 lines. Two things still differ and
+stay in the template: the module answers 409 once a user exists, where the
+template's API answers 404, and it lets clients with an unknown address share
+one throttle limit, so the template refuses them with 503. An option for either
+would remove the mapping.
 
 ## 7. `storage`: what takes up space, and cleaning it up
 

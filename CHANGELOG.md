@@ -16,6 +16,16 @@ First version.
 - A storage cleanup is recorded in the audit log also when the caller hangs up,
   and when a removal fails halfway: the entry says what was removed and has
   `incomplete`.
+- The first administrator is created with go-x `auth/setup` v0.1.0. Its setup
+  token is 43 characters instead of 26. Starting the server stops with an error
+  if the token cannot be made.
+- A setup request from a client whose address is unknown is refused with 503,
+  as before, and the answer is 404 once an account exists.
+- A wrong setup token is refused with 403 and the words the server had before.
+  Two small differences from before stay: when the throttle cannot record the
+  wrong token, the answer is 403, not 500; and a right token clears the failures
+  of its address even when the password is too weak.
+
 - A cleanup of the audit log confirms its caller before each batch. When their
   access ends, or the permission goes, it removes no more and answers 401 or
   403. What it removed stays removed: the answer says how many entries that
