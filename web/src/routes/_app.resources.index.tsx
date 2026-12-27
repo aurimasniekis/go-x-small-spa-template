@@ -56,7 +56,9 @@ function Resources() {
         rows={q.data?.items ?? undefined}
         rowId={(r) => r.id}
         rowLabel={(r) => r.name}
-        busy={q.isFetching}
+        // Only for rows of another question: the old ones are dimmed, which a
+        // refresh after a change must not do.
+        busy={q.isPlaceholderData}
         error={q.error}
         onRetry={() => void q.refetch()}
         search={search.q ?? ''}

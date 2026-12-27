@@ -66,7 +66,25 @@ test('a resource is created, found, changed in one window and seen in another, a
     await expect(dialog).toBeHidden()
   }
   await expect(page.getByRole('row', { name: /Alpha|Beta/ })).toHaveCount(2)
+
+  // A change made elsewhere makes the list ask again. The rows shown stay
+  // readable for as long as the answer takes.
+  const list = /\/api\/v1\/resources\?/
+  let answer!: () => void
+  const held = new Promise<void>((resolve) => (answer = resolve))
+  await page.route(list, async (route) => {
+    await held
+    await route.continue()
+  })
+  const asked = page.waitForRequest(list)
+  const api = page.context().request
+  const { items } = (await (await api.get('/api/v1/resources')).json()) as { items: { id: string; name: string }[] }
+  const beta = `/api/v1/resources/${items.find((r) => r.name === 'Beta')!.id}`
+  const changed = await api.put(beta, { data: { name: 'Beta', description: 'About Beta', tags: ['home'], enabled: true }, headers: { ...(await csrf(page)), 'If-Match': (await api.get(beta)).headers().etag! } })
+  expect(changed.status(), await changed.text()).toBe(200)
+  await asked
   await goodPage(page)
+  answer()
   await picture(page, 'resources')
 
   await page.getByPlaceholder('Search resources').fill('bet')

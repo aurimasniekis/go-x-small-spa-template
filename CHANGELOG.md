@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- The list of resources is dimmed only while the rows of another search,
+  filter, order or page are on their way, not each time a change makes it load
+  again.
 - A write has to say whose it is. `store.Tx` refuses a context that names
   neither the caller of a request nor, with `store.System` or
   `store.Unconfirmed`, the server's own work. The context of a job or a
