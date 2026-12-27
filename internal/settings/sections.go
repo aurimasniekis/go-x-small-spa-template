@@ -3,6 +3,7 @@ package settings
 import (
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -88,7 +89,8 @@ var Pulse = Define("pulse", "Pulse", func() PulseValues { return PulseValues{Pre
 		s.URL = strings.TrimSpace(s.URL)
 		if s.URL != "" || s.Enabled {
 			v.Check(validAddresses(s.URL), "url",
-				"must be a URL such as tls://pulse.example.com:4222, or several separated by commas, without a password")
+				"must be a URL such as tls://pulse.example.com:4222, or several separated by commas, "+
+					"each with its scheme, without a password")
 		}
 		v.Check(ValidPrefix(s.Prefix), "prefix",
 			"must start with \"evt.\" and have only a to z, 0 to 9, _ and - between the dots, such as evt.%s", config.Name)
@@ -131,9 +133,24 @@ func validAddresses(list string) bool {
 	return found
 }
 
-// shownAddress is the address without user information: what is before the
-// last "@" goes, apart from the scheme.
-func shownAddress(address string) string {
+// addressStart is where a list begins its next address: a comma and a scheme.
+var addressStart = regexp.MustCompile(`(?i),\s*(?:nats|tls|wss?)://`) //nolint:gochecknoglobals // constant
+
+// shownAddress is the list of addresses without user information. A comma not
+// followed by a scheme may be inside that information, so it does not start an
+// address: better to show less than a part of it.
+func shownAddress(list string) string {
+	var shown []string
+	from := 0
+	for _, at := range addressStart.FindAllStringIndex(list, -1) {
+		shown = append(shown, shownOne(list[from:at[0]]))
+		from = at[0] + 1
+	}
+	return strings.Join(append(shown, shownOne(list[from:])), ",")
+}
+
+// shownOne drops what is before the last "@", apart from the scheme.
+func shownOne(address string) string {
 	at := strings.LastIndex(address, "@")
 	if at < 0 {
 		return address

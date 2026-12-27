@@ -96,6 +96,7 @@ type Pulse struct {
 
 	mu       sync.Mutex
 	enabled  bool
+	prefix   string            // of the settings applied last
 	applied  [sha256.Size]byte // key of the connection in use
 	applyErr string            // why the stored settings are not in use
 	sendErr  string            // of the latest publish, if it failed
@@ -224,6 +225,10 @@ func (p *Pulse) apply(ctx context.Context, again bool) error {
 	}
 	p.mu.Lock()
 	p.enabled = t.enabled
+	if p.prefix != t.prefix {
+		// The latest error may be about the earlier subjects.
+		p.prefix, p.sendErr = t.prefix, ""
+	}
 	same := p.applied == t.key()
 	p.mu.Unlock()
 	up := p.sw.Status().State == natsoutbox.StateConnected

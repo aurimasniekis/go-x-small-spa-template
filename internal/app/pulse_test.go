@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -404,6 +405,15 @@ func TestPulseSubjectPrefix(t *testing.T) {
 	if st := p.status(); st.State != publish.PulseError || !strings.Contains(st.Error, `subject prefix "other"`) {
 		t.Errorf("status: %+v", st)
 	}
+
+	// Once the prefix is corrected, the error of the events made with the wrong
+	// one is gone, also without a new event.
+	p.s.Work()
+	p.admin.Want(http.StatusOK, "POST", "/api/v1/pulse/test", nil, nil)
+	p.event("carol")
+	p.until("the event to be given up", func(st publish.PulseStatus) bool { return st.Dead == 1 })
+	p.admin.Put(http.StatusOK, path, body("evt."+config.Name), nil)
+	p.until("the error to go", func(st publish.PulseStatus) bool { return st.State == publish.PulseConnected && st.Error == "" })
 }
 
 func TestPulseAddresses(t *testing.T) {
@@ -419,6 +429,11 @@ func TestPulseAddresses(t *testing.T) {
 		"nats://a:4222,nats://b:4222/path", "wss://a/user:secret@b", "nats://a:4222,b:4222", "nats://a:4222,http://b", ",",
 	} {
 		p.admin.Put(http.StatusUnprocessableEntity, path, body(url), nil)
+	}
+	var problem map[string]any
+	p.admin.Put(http.StatusUnprocessableEntity, path, body("nats://a:4222,b:4222"), &problem)
+	if s := fmt.Sprint(problem); !strings.Contains(s, "each with its scheme") {
+		t.Errorf("problem: %s", s)
 	}
 	for _, url := range []string{"tls://a:4222", "nats://a:4222/", "nats://a:4222, tls://b:4222,", "wss://a/nats"} {
 		p.admin.Put(http.StatusOK, path, body(url), nil)
@@ -443,6 +458,30 @@ func TestPulseAddresses(t *testing.T) {
 	}
 	if log := p.log.String(); strings.Contains(log, "hidden-word") {
 		t.Errorf("logged: %s", log)
+	}
+
+	// Saving a list as it is shown keeps every address, and the audit log says
+	// that it changed.
+	list := stored + "," + stored
+	if _, err := p.s.Store.Write().ExecContext(t.Context(), `UPDATE settings SET value = json_set(value, '$.url', ?) WHERE section = 'pulse'`, list); err != nil {
+		t.Fatal(err)
+	}
+	p.admin.Want(http.StatusOK, "GET", path, nil, &got)
+	if want := p.link.url() + "," + p.link.url(); got.URL != want {
+		t.Fatalf("settings show %q, want %q", got.URL, want)
+	}
+	p.admin.Put(http.StatusOK, path, map[string]any{"enabled": true, "url": got.URL, "prefix": got.Prefix}, nil)
+	saved, err := settings.Pulse.AsStored(t.Context(), p.s.Store.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.URL != got.URL {
+		t.Errorf("stored %q, want %q", saved.URL, got.URL)
+	}
+	var events json.RawMessage
+	p.admin.Want(http.StatusOK, "GET", "/api/v1/audit-events?action=settings.update&limit=1", nil, &events)
+	if s := string(events); !strings.Contains(s, `"changed":["url"]`) || strings.Contains(s, "hidden-word") {
+		t.Errorf("audit events: %s", s)
 	}
 }
 
