@@ -21,6 +21,19 @@ func Retain(ctx context.Context, a *App) error { return a.retain(ctx) }
 // OfferSetup runs the start's offer of the setup token.
 func OfferSetup(a *App) error { return a.offerSetup() }
 
+// EventNames are the events the migrations are given.
+func EventNames() []string { return eventNames() }
+
+// ModuleEvents are the events of the modules that are on.
+func ModuleEvents(a *App) (names []string) {
+	for _, m := range a.modules {
+		for _, e := range m.Events {
+			names = append(names, e.Name)
+		}
+	}
+	return names
+}
+
 // Storage is what the storage page's operations call.
 func Storage(a *App) *storage.Service { return a.storage }
 

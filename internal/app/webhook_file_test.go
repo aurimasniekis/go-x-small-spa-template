@@ -50,6 +50,21 @@ const (
 // openOldFile starts a server on a copy of the file, after changing it with SQL.
 func openOldFile(t *testing.T, change ...string) *apptest.Server {
 	t.Helper()
+	return serveFile(t, oldFile(t, change...))
+}
+
+// serveFile starts a server on a database with the key of the old file.
+func serveFile(t *testing.T, file string) *apptest.Server {
+	t.Helper()
+	return apptest.New(t, func(c *config.Config) {
+		c.Data.Database = file
+		c.Secrets.MasterKey = gxconfig.NewSecret(base64.StdEncoding.EncodeToString([]byte(oldFileKey)))
+	})
+}
+
+// oldFile returns a copy of the file, changed with SQL.
+func oldFile(t *testing.T, change ...string) string {
+	t.Helper()
 	b, err := os.ReadFile("testdata/webhooks-before-switch.sqlite")
 	if err != nil {
 		t.Fatal(err)
@@ -58,24 +73,25 @@ func openOldFile(t *testing.T, change ...string) *apptest.Server {
 	if err := os.WriteFile(file, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if len(change) > 0 {
-		db, err := sql.Open("sqlite", file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, q := range change {
-			if _, err := db.ExecContext(t.Context(), q); err != nil {
-				t.Fatal(err)
-			}
-		}
-		if err := db.Close(); err != nil {
+	changeFile(t, file, change...)
+	return file
+}
+
+// changeFile changes a database that no server has open.
+func changeFile(t *testing.T, file string, change ...string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range change {
+		if _, err := db.ExecContext(t.Context(), q); err != nil {
 			t.Fatal(err)
 		}
 	}
-	return apptest.New(t, func(c *config.Config) {
-		c.Data.Database = file
-		c.Secrets.MasterKey = gxconfig.NewSecret(base64.StdEncoding.EncodeToString([]byte(oldFileKey)))
-	})
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func march(day, hour int) time.Time { return time.Date(2026, 3, day, hour, 0, 0, 0, time.UTC) }
@@ -218,14 +234,16 @@ func TestWebhooksFromBeforeTheSwitch(t *testing.T) {
 }
 
 // What the file's deliveries send, and that its secrets sign it.
-func TestSendingFromBeforeTheSwitch(t *testing.T) {
+func TestSendingFromBeforeTheSwitch(t *testing.T) { checkSending(t, openOldFile(t)) }
+
+func checkSending(t *testing.T, s *apptest.Server) {
+	t.Helper()
 	got := make(chan received, 10)
 	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		got <- received{r.Header, b}
 	}))
 	defer target.Close()
-	s := openOldFile(t)
 	admin := s.Admin()
 	allowLoopback(admin, true)
 	point := func(h publish.Webhook, enabled bool) {
