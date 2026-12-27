@@ -248,8 +248,10 @@ base('the first administrator is made with the token from the log, and settings 
   const name = `setup-${info.workerIndex}`
   let s: Server = await startServer(name, { admin: false })
   try {
-    const token = /setup_token\W+([A-Za-z0-9_-]{20,})/.exec(s.log())?.[1]
-    expect(token, s.log()).toBeTruthy()
+    // A token can start with a hyphen (base64url). \W+ would read that hyphen as
+    // the separator and cut the token's first character, so the separator excludes it.
+    const token = /setup_token[^\w-]+([A-Za-z0-9_-]{43})(?![A-Za-z0-9_-])/.exec(s.log())?.[1]
+    expect(token, s.log()).toHaveLength(43)
     await page.goto(`${s.url}/setup`)
     await page.getByLabel(/token/i).fill(token!)
     await page.getByLabel('Username').fill('owner')
