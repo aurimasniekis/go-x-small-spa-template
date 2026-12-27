@@ -14,6 +14,9 @@ import (
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/storage"
 )
 
+// OfferSetup runs the start's offer of the setup token.
+func OfferSetup(a *App) error { return a.offerSetup() }
+
 // Storage is what the storage page's operations call.
 func Storage(a *App) *storage.Service { return a.storage }
 

@@ -18,6 +18,10 @@ First version.
   if the token cannot be made.
 - A setup request from a client whose address is unknown is refused with 503,
   as before, and the answer is 404 once an account exists.
+- A wrong setup token is refused with 403 and the words the server had before.
+  Two small differences from before stay: when the throttle cannot record the
+  wrong token, the answer is 403, not 500; and a right token clears the failures
+  of its address even when the password is too weak.
 
 - A cleanup of the audit log confirms its caller before each batch. When their
   access ends, or the permission goes, it removes no more and answers 401 or

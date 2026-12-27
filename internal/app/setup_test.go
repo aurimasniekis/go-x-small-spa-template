@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"context"
+	"maps"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -12,9 +13,11 @@ import (
 	"github.com/aurimasniekis/go-x/apperr"
 	gxconfig "github.com/aurimasniekis/go-x/config"
 
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/app"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
 func noBootstrap(c *config.Config) { c.Bootstrap.Password = gxconfig.Secret{} }
@@ -42,7 +45,11 @@ func TestSetupWithLoggedToken(t *testing.T) {
 		return m != nil
 	})
 	c := s.Anonymous()
-	c.Want(http.StatusForbidden, "POST", "/api/v1/setup", setupBody("wrong", "root"), nil)
+	var wrong problem
+	c.Want(http.StatusForbidden, "POST", "/api/v1/setup", setupBody("wrong", "root"), &wrong)
+	if !strings.Contains(wrong.Detail, "it is in the server's log") {
+		t.Errorf("a wrong token: %q", wrong.Detail)
+	}
 	// A mistake in the form does not use the token up.
 	weak := setupBody(m[1], "root")
 	weak["password"] = "x"
@@ -56,7 +63,44 @@ func TestSetupWithLoggedToken(t *testing.T) {
 		t.Error("setup is still open")
 	}
 	c.Want(http.StatusNotFound, "POST", "/api/v1/setup", setupBody(m[1], "second"), nil)
-	s.SignIn("root", apptest.AdminPassword).Want(http.StatusOK, "GET", "/api/v1/users", nil, nil)
+	root := s.SignIn("root", apptest.AdminPassword)
+	root.Want(http.StatusOK, "GET", "/api/v1/users", nil, nil)
+	// The first account is made by the setup, the server's own work.
+	var events list[auditEvent]
+	root.Want(http.StatusOK, "GET", "/api/v1/audit-events?action=user.create", nil, &events)
+	if len(events.Items) != 1 || events.Items[0].Actor.Name != "setup" {
+		t.Errorf("the audit entry of the first account: %+v", events.Items)
+	}
+}
+
+// The throttle counts a wrong token under the client's address, once, with the
+// module's prefix. One address has one limit, and no other check shares it.
+func TestSetupWrongTokenIsCountedPerAddress(t *testing.T) {
+	s := apptest.New(t, noBootstrap)
+	if _, err := s.Setup.NewToken(); err != nil {
+		t.Fatal(err)
+	}
+	s.Anonymous().Want(http.StatusForbidden, "POST", "/api/v1/setup", setupBody("wrong", "root"), nil)
+	rows, err := s.Store.Read().QueryContext(t.Context(), `SELECT key, failures FROM auth_login_throttle`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	got := map[string]int{}
+	for rows.Next() {
+		var key string
+		var failures int
+		if err := rows.Scan(&key, &failures); err != nil {
+			t.Fatal(err)
+		}
+		got[key] = failures
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	if want := map[string]int{"setup:127.0.0.1": 1}; !maps.Equal(got, want) {
+		t.Errorf("throttle rows %v, want %v", got, want)
+	}
 }
 
 func TestSetupTokenRace(t *testing.T) {
@@ -79,6 +123,14 @@ func TestSetupTokenRace(t *testing.T) {
 	count := map[int]int{}
 	for c := range codes {
 		count[c]++
+	}
+	// A loser sees the token used up (403) or the account made (404), never a
+	// conflict. Its wrong token counts against the address, so later losers may
+	// be throttled (429) instead; that too means no second account.
+	for c := range count {
+		if c != http.StatusCreated && c != http.StatusForbidden && c != http.StatusNotFound && c != http.StatusTooManyRequests {
+			t.Errorf("a loser got %d, want 403, 404 or 429; answers %v", c, count)
+		}
 	}
 	var n int
 	if err := s.Store.Read().QueryRowContext(t.Context(), `SELECT count(*) FROM users`).Scan(&n); err != nil {
@@ -142,6 +194,33 @@ func TestSetupNeedsClientAddress(t *testing.T) {
 	s.Anonymous().Want(http.StatusCreated, "POST", "/api/v1/setup", setupBody(token, "root"), nil)
 	if _, err := s.Setup.Complete(context.Background(), token, admin); apperr.CodeOf(err) != apperr.CodeNotFound {
 		t.Fatalf("after setup, without an address: %v", err)
+	}
+}
+
+// The start offers the token only while no account exists. An account made
+// first, as create-admin makes one, is not an error: the start goes on.
+func TestStartDoesNotOfferSetupAfterAccount(t *testing.T) {
+	s := apptest.New(t, noBootstrap)
+	admin := identity.UserInput{Username: "root", DisplayName: "First", Password: apptest.AdminPassword}
+	if _, err := s.Users.CreateFirst(store.System(t.Context(), "test"), admin); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.OfferSetup(s.App); err != nil {
+		t.Fatalf("the start stopped: %v", err)
+	}
+	if strings.Contains(s.Logs(), "setup_token") {
+		t.Error("a token was offered after an account exists")
+	}
+}
+
+// Any other error stops the start: here the store cannot answer.
+func TestStartStopsOnSetupStoreError(t *testing.T) {
+	s := apptest.New(t, noBootstrap)
+	if err := s.Store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.OfferSetup(s.App); err == nil {
+		t.Error("the start went on without a token")
 	}
 }
 

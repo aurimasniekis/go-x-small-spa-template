@@ -69,11 +69,15 @@ func (s *Service) Required(ctx context.Context) (bool, error) {
 }
 
 // NewToken makes the token that Complete accepts, replacing an earlier one.
-// Only its digest is kept, in memory: a restart needs a new one. It fails when
-// an account exists or the store or the random source fails; the start stops
-// with that error.
+// Only its digest is kept, in memory: a restart needs a new one. It returns
+// identity.ErrSetUp when an account exists, which is not a failure at start,
+// and another error when the store or the random source fails.
 func (s *Service) NewToken() (string, error) {
-	return s.setup.NewToken(context.Background())
+	token, err := s.setup.NewToken(context.Background())
+	if errors.Is(err, authsetup.ErrDone) {
+		return "", identity.ErrSetUp
+	}
+	return token, err
 }
 
 // Complete creates the first administrator for the holder of the token. The
@@ -97,6 +101,9 @@ func (s *Service) Complete(ctx context.Context, token string, in identity.UserIn
 	switch {
 	case errors.Is(err, authsetup.ErrDone):
 		return identity.User{}, identity.ErrSetUp
+	case errors.Is(err, authsetup.ErrToken):
+		// The words of the server before the module: the token is in the log.
+		return identity.User{}, apperr.New(apperr.CodeForbidden, "that is not the setup token; it is in the server's log")
 	case err != nil:
 		return identity.User{}, err
 	}

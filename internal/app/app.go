@@ -502,7 +502,7 @@ func (a *App) Run(ctx context.Context) error {
 	if a.cfg.HTTP.ManagementListen != "" {
 		group.Add("management", httpserver.New(a.mgmt, httpserver.Config{Addr: a.cfg.HTTP.ManagementListen, Logger: a.log}))
 	}
-	if err := a.offerSetup(ctx); err != nil {
+	if err := a.offerSetup(); err != nil {
 		return err
 	}
 	if err := group.Listen(ctx); err != nil {
@@ -538,13 +538,13 @@ func (a *App) StartJobs(ctx context.Context) (stop func()) {
 
 // offerSetup logs the token for the setup page while no user exists. Whoever
 // reads the log can already do everything to the server, so it is the right
-// place to prove that.
-func (a *App) offerSetup(ctx context.Context) error {
-	required, err := a.Setup.Required(ctx)
-	if err != nil || !required {
-		return err
-	}
+// place to prove that. NewToken checks for users itself, so an account that
+// appears at any moment before the token is made closes setup without an error.
+func (a *App) offerSetup() error {
 	token, err := a.Setup.NewToken()
+	if errors.Is(err, identity.ErrSetUp) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
