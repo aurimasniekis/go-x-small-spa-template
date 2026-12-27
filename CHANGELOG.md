@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Tests no longer fail on a busy machine because a write transaction waited for
+  the disk: test databases do not sync. Slow work inside a transaction still
+  fails them.
 - The list of resources is dimmed only while the rows of another search,
   filter, order or page are on their way, not each time a change makes it load
   again.

@@ -43,6 +43,11 @@ the container image and drafts the GitHub release; read it and publish it there.
 | `make web-check` | types, lint and unit tests of the interface |
 | `make web build e2e` | a browser against the binary: every page on a desktop and a phone with accessibility checks, and whole journeys |
 
+A test that opens a store fails when a write transaction holds the write lock
+for more than 100ms (500ms with `-race`): move slow work, such as hashing a
+password, out of it. On a slow machine, set `SQLITETEST_TX_MAX`, for example to
+`300ms`; `-race` multiplies it by five.
+
 `make build` embeds the interface that `make web` built last, so run both
 before `e2e`. Once before: `cd web && pnpm exec playwright install chromium`.
 Pictures of every page are in `web/test-results/pictures`; look at them after a
