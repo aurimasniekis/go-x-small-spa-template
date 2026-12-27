@@ -32,8 +32,11 @@ Ordered by how much duplicated code they remove.
 
 ## 2. `webhook`: outgoing webhooks
 
-- **Now:** nothing. `outbox` queues, but signing, retries per receiver, secret
-  rotation and delivery history are copied.
+- **Now:** `webhook` v0.2.0 is released. It looks up the network rules at each
+  send (`WithNetworkPolicy`) and can purge in the caller's transaction
+  (`PurgeTx`). The template does not use it yet: it still has its own signing,
+  retries and delivery history. New and changed webhooks are already held to the
+  module's limits on filters and URLs.
 - **Needed:** enqueue in the caller's transaction, event patterns, HMAC
   signature with a timestamp, growing pauses with a limit, `netpolicy` on every
   connection including redirects, manual retry, retention.

@@ -6,6 +6,23 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- A webhook's event filter is an event name (`user.created`), the start of
+  names followed by `.*` (`user.*`), `*`, or empty for every event. Other
+  patterns, such as `*.created`, are refused with 422, and in Terraform with an
+  error on `event_types`. Webhooks saved with one keep getting their events,
+  and a change may keep or remove their old patterns, but not add one.
+- A webhook takes at most 100 filters, with names of at most 255 bytes. A new or
+  changed URL has at most 2048 bytes and no `#fragment`. More is refused with
+  422, and in Terraform with an error. A stored URL or long name stays usable,
+  also through other changes of the webhook. A webhook saved with more than 100
+  filters keeps getting its events, and its next change has to bring the number
+  down.
+- A change of a webhook checks its name, URL and filters only after the ID and
+  `If-Match`: with an unknown ID, or a missing or old `If-Match`, it answers
+  404, 428 or 412 where it answered 422 before.
+- The Terraform contract is 1.0.1, because a description changed. A client that
+  pins the schema of 1.0.0 gets 409 `incompatible_contract` until its pinned
+  schema is updated.
 - A save is no longer refused behind a proxy that compresses answers and
   changes their ETag. The proxy may make the ETag weak (`W/"…"`) or add the
   coding (`"…-gzip"`, `"…-br"`); the server accepts those for the same version.

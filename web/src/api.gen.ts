@@ -1418,7 +1418,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             enabled: boolean;
-            /** @description Event names or patterns such as user.*; empty: all */
+            /** @description Event names or patterns; empty: all */
             event_types: string[] | null;
             id: string;
             /** Format: date-time */
@@ -1573,7 +1573,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             enabled: boolean;
-            /** @description Event names or patterns such as user.*; empty: all */
+            /** @description Event names or patterns; empty: all */
             event_types: string[] | null;
             id: string;
             /** Format: date-time */
@@ -1598,7 +1598,7 @@ export interface components {
         };
         PublishWebhookInput: {
             enabled: boolean;
-            /** @description Event names or patterns such as user.*; empty: all */
+            /** @description Event names such as user.created, prefixes such as user.*, or * for all; empty: all. A change may keep other patterns the webhook already has */
             event_types: string[] | null;
             /**
              * Format: int64

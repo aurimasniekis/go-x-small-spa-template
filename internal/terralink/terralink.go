@@ -35,7 +35,7 @@ const Discovery = protocol.WellKnownPath
 
 // Version is the contract's version. Any change to the definitions,
 // including their documentation, is a new contract: raise it then.
-const Version = "1.0.0"
+const Version = "1.0.1"
 
 // New defines and freezes the Link. Each of add defines the resources of one
 // module.
