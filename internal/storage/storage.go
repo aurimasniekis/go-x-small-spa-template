@@ -151,9 +151,19 @@ func (s *Service) Cleanup(ctx context.Context, id string, olderThan int, dryRun 
 		details["incomplete"] = true
 	}
 	recorded := s.st.Tx(store.Unconfirmed(context.WithoutCancel(ctx)), "storage.cleanup", func(tx *sqlitedb.Tx) error {
-		return s.st.Record(context.WithoutCancel(ctx), tx, store.Change{Kind: "storage", Action: "cleanup", ID: c.ID, Name: c.Label, Details: details})
+		return s.st.Record(context.WithoutCancel(ctx), tx, store.Change{Kind: "storage", Action: "cleanup", ID: c.ID, Name: c.Label, Details: details, Refused: failed})
 	})
-	return res, errors.Join(failed, err, recorded)
+	return res, errors.Join(stoppedAt(failed, res.Count), err, recorded)
+}
+
+// stoppedAt adds to a refusal that stopped a cleanup how much it had removed by
+// then: that stays removed, and the answer has to say so.
+func stoppedAt(err error, removed int64) error {
+	var refused *apperr.Error
+	if removed == 0 || !errors.Is(err, store.ErrAccessEnded) && !errors.Is(err, store.ErrNotAllowed) || !errors.As(err, &refused) {
+		return err
+	}
+	return apperr.Wrap(refused.Code, err, "%s. %d entries were removed before that and stay removed", refused.Message, removed)
 }
 
 // Table describes rows of a table with a time in Unix milliseconds.
