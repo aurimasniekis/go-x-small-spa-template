@@ -655,7 +655,7 @@ components:
         enabled:
           type: boolean
         event_types:
-          description: "Event names or patterns; empty: all"
+          description: "Event names, prefixes such as user.*, or *; empty: all"
           items:
             type: string
           type:
@@ -695,6 +695,10 @@ components:
         version:
           format: int64
           type: integer
+        waiting:
+          description: Events waiting to be sent, or to be tried again. Those of a disabled webhook wait until it is enabled
+          format: int64
+          type: integer
       required:
         - secret
         - id
@@ -705,6 +709,7 @@ components:
         - secret_hint
         - timeout_seconds
         - max_attempts
+        - waiting
         - last_status
         - created_at
         - updated_at
@@ -952,7 +957,7 @@ components:
           format: int64
           type: integer
         status:
-          description: "failed: will be tried again; dead: given up"
+          description: "pending: not tried yet; failed: will be tried again; dead: given up"
           enum:
             - pending
             - succeeded
@@ -1034,7 +1039,7 @@ components:
         enabled:
           type: boolean
         event_types:
-          description: "Event names or patterns; empty: all"
+          description: "Event names, prefixes such as user.*, or *; empty: all"
           items:
             type: string
           type:
@@ -1071,6 +1076,10 @@ components:
         version:
           format: int64
           type: integer
+        waiting:
+          description: Events waiting to be sent, or to be tried again. Those of a disabled webhook wait until it is enabled
+          format: int64
+          type: integer
       required:
         - id
         - name
@@ -1080,6 +1089,7 @@ components:
         - secret_hint
         - timeout_seconds
         - max_attempts
+        - waiting
         - last_status
         - created_at
         - updated_at
@@ -1091,7 +1101,7 @@ components:
         enabled:
           type: boolean
         event_types:
-          description: "Event names such as user.created, prefixes such as user.*, or * for all; empty: all. A change may keep other patterns the webhook already has"
+          description: "Event names such as user.created, prefixes such as user.*, or * for all; empty: all. A change may keep names the webhook already has that no event has now"
           items:
             type: string
           maxItems: 100
@@ -1115,7 +1125,8 @@ components:
           minimum: 1
           type: integer
         url:
-          maxLength: 2000
+          description: "At most 2048 bytes, without a #fragment"
+          maxLength: 2048
           type: string
       required:
         - name
@@ -3642,7 +3653,10 @@ paths:
       x-mcp-permission: webhooks:read
   /webhook-deliveries/{id}/retry:
     post:
-      description: Requires `webhooks:manage`.
+      description: |-
+        It gets all its attempts again. Answers as test-webhook does; the delivery of a disabled webhook waits until that is enabled. 409 for one that is delivered or was not tried yet.
+
+        Requires `webhooks:manage`.
       operationId: retry-webhook-delivery
       parameters:
         - in: path
@@ -3881,7 +3895,7 @@ paths:
   /webhooks/{id}/test:
     post:
       description: |-
-        Answers when the endpoint did, with the delivery.
+        Answers when the endpoint did, with the delivery. When that takes a few seconds longer than the webhook's timeout, because others are sent first, the answer is the delivery as it waits: pending.
 
         Requires `webhooks:manage`.
       operationId: test-webhook

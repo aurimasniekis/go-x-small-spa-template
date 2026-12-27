@@ -50,7 +50,7 @@ type Webhook struct {
 	Name           string    `json:"name"`
 	URL            string    `json:"url"`
 	Enabled        bool      `json:"enabled"`
-	EventTypes     []string  `json:"event_types" doc:"Event names or patterns; empty: all"`
+	EventTypes     []string  `json:"event_types" doc:"Event names, prefixes such as user.*, or *; empty: all"`
 	SecretHint     string    `json:"secret_hint" doc:"Last characters of the signing secret"`
 	TimeoutSeconds int       `json:"timeout_seconds"`
 	MaxAttempts    int       `json:"max_attempts"`
