@@ -42,7 +42,19 @@ default because they talk to other systems. `GET /features` tells the interface.
 2. Put its tables into `migrations`. Released migrations are never edited. If
    it has events, add them to `eventNames` in `internal/app/modules.go`: the
    migration of stored webhooks needs the names before the modules exist.
-3. Declare the operations with `httpapi.Add`, each with a rule.
+3. Declare the operations with `httpapi.Add`, never with `huma.Register`. Each has
+   a rule: `httpapi.Public()`, `httpapi.SignedIn()` or
+   `httpapi.Can(permission)`. The object of a permission has no colon. The
+   server does not start when a rule is missing.
+
+   Each operation is also an MCP tool, named after its ID in snake_case:
+   `list-things` is `list_things`. A `Public` one is left out. To leave out
+   another, set `Extensions: map[string]any{mcpserver.ExtClass:
+   mcpserver.ClassExcluded}`. The same key takes another class (`GET` is
+   `read`, `DELETE` is `destructive`, the rest is `write`), and
+   `mcpserver.ExtTool` another name. The tool of a `Can` operation needs the
+   rule's permission. A `SignedIn` or `Public` one may ask for one of its own
+   with `mcpserver.ExtPermission`.
 4. Return a `modules.Module` and add it in `internal/app/modules.go`, with a
    switch in `internal/config` if it should have one.
 5. Give the new permissions to roles in `internal/identity`.
