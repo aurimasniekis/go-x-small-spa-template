@@ -3,7 +3,6 @@ package app_test
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -73,88 +72,6 @@ func TestWebhookFilters(t *testing.T) {
 	}
 }
 
-// A filter saved before only some forms were allowed is matched as before. A
-// change may keep or remove it, but not add one.
-func TestStoredWebhookFilter(t *testing.T) {
-	got := make(chan received, 10)
-	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		b, _ := io.ReadAll(r.Body)
-		got <- received{r.Header, b}
-	}))
-	defer target.Close()
-	s := apptest.New(t)
-	admin := s.Admin()
-	allowLoopback(admin, true)
-	hook := map[string]any{"name": "Old", "url": target.URL, "enabled": true, "event_types": []string{"user.*"}}
-	var w publish.Webhook
-	admin.Want(http.StatusCreated, "POST", "/api/v1/webhooks", hook, &w)
-	if err := s.Store.DB.Tx(t.Context(), "seed", func(tx *sqlitedb.Tx) error {
-		_, err := tx.ExecContext(t.Context(), `UPDATE webhooks SET event_types = '["*.created","*.deleted"]' WHERE id = ?`, w.ID)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-
-	var u struct {
-		ID string `json:"id"`
-	}
-	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("nora", "viewer"), &u)
-	admin.Put(http.StatusOK, "/api/v1/users/"+u.ID, map[string]any{"username": "nora", "display_name": "Nora", "roles": []string{"viewer"}}, nil)
-	if err := s.Webhooks.Round(t.Context()); err != nil {
-		t.Fatal(err)
-	}
-	var e publish.Envelope
-	if len(got) != 1 {
-		t.Fatalf("%d requests arrived, want the one for user.created", len(got))
-	}
-	if err := json.Unmarshal((<-got).body, &e); err != nil || e.Type != publish.TypeOf("user.created") {
-		t.Errorf("sent %+v (%v)", e, err)
-	}
-
-	path := "/api/v1/webhooks/" + w.ID
-	// The stored filters, in any order, do not stand in the way of a change.
-	hook["name"], hook["enabled"], hook["event_types"] = "Renamed", false, []string{"*.deleted", "*.created"}
-	admin.Put(http.StatusOK, path, hook, &w)
-	if w.Name != "Renamed" || w.Enabled || !slices.Equal(w.EventTypes, []string{"*.deleted", "*.created"}) {
-		t.Errorf("turned off and renamed: %+v", w)
-	}
-	// Terraform keeps them too.
-	token := s.WithToken(admin.Token("terralink:manage", "webhooks:read", "webhooks:manage"))
-	terraform := func(filters ...string) (int, string) {
-		t.Helper()
-		state := func(name string, filters []string) map[string]any {
-			return map[string]any{"id": w.ID, "name": name, "url": target.URL, "enabled": false, "event_types": filters}
-		}
-		res := token.Do(t.Context(), "POST", "/terralink/v1/links/"+s.Link().ID()+"/resources/webhook/update",
-			map[string]any{"protocol": "1", "contract": s.Link().Contract(), "prior": state(w.Name, w.EventTypes),
-				"config": state("Terraform", filters), "planned": state("Terraform", filters)}, nil)
-		defer func() { _ = res.Body.Close() }()
-		b, err := io.ReadAll(res.Body)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res.StatusCode, string(b)
-	}
-	if status, body := terraform("*.created", "*.deleted"); status != http.StatusOK {
-		t.Errorf("Terraform keeping the filters: %d %s", status, body)
-	}
-
-	// One old filter goes, the other stays.
-	hook["event_types"] = []string{"*.created"}
-	admin.Put(http.StatusOK, path, hook, &w)
-	// The removed one, or any other, cannot be added again.
-	for _, added := range []string{"*.deleted", "*.updated"} {
-		hook["event_types"] = []string{"*.created", added}
-		admin.Put(http.StatusUnprocessableEntity, path, hook, nil)
-		if status, body := terraform("*.created", added); status != http.StatusBadRequest || !strings.Contains(body, "is not allowed") {
-			t.Errorf("Terraform adding %s: %d %s", added, status, body)
-		}
-	}
-	// Nor copied to a new webhook.
-	admin.Want(http.StatusUnprocessableEntity, "POST", "/api/v1/webhooks", map[string]any{"name": "Copy", "url": target.URL,
-		"enabled": true, "event_types": []string{"*.created"}}, nil)
-}
-
 func TestWebhookTimeoutAndAttempts(t *testing.T) {
 	release := make(chan struct{})
 	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -168,6 +85,8 @@ func TestWebhookTimeoutAndAttempts(t *testing.T) {
 	s := apptest.New(t)
 	admin := s.Admin()
 	allowLoopback(admin, true)
+
+	s.Work()
 
 	var w publish.Webhook
 	admin.Want(http.StatusCreated, "POST", "/api/v1/webhooks", map[string]any{"name": "Defaults", "url": target.URL, "enabled": true, "event_types": []string{}}, &w)
@@ -183,15 +102,8 @@ func TestWebhookTimeoutAndAttempts(t *testing.T) {
 	if d.Status != "failed" || d.Attempts != 1 || d.ResponseStatus != 0 || d.DurationMS < 900 || d.DurationMS >= 9000 || d.LastError == "" {
 		t.Fatalf("first attempt: %+v", d)
 	}
-	if err := s.Store.DB.Tx(t.Context(), "make_due", func(tx *sqlitedb.Tx) error {
-		_, err := tx.ExecContext(t.Context(), `UPDATE webhook_deliveries SET next_attempt_at = 0 WHERE id = ?`, d.ID)
-		return err
-	}); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Webhooks.Round(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	makeDue(t, s)
+	sendDue(t, s)
 	if got := deliveries(admin, "webhook_id="+w.ID); len(got) != 1 || got[0].Status != "dead" || got[0].Attempts != 2 {
 		t.Errorf("after the last of its attempts: %+v", got)
 	}
@@ -212,9 +124,7 @@ func TestForbiddenAddressOfWaitingDelivery(t *testing.T) {
 	allowLoopback(admin, false)
 
 	start := time.Now()
-	if err := s.Webhooks.Round(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	sendDue(t, s)
 	d := deliveries(admin, "webhook_id="+w.ID)
 	if len(d) != 1 || d[0].Status != "failed" || d[0].Attempts != 1 || d[0].ResponseStatus != 0 || d[0].LastError == "" || d[0].NextAttemptAt.Before(start) {
 		t.Errorf("delivery: %+v", d)
@@ -266,23 +176,27 @@ func TestWebhookLimits(t *testing.T) {
 		t.Errorf("Terraform: %d %s (%v)", res.StatusCode, body, err)
 	}
 
+	// The longest address, through the API as through Terraform.
+	longest := base + strings.Repeat("a", 2048-len(base))
+	admin.Put(http.StatusOK, path, hook(longest, many), nil)
+	admin.Put(http.StatusUnprocessableEntity, path, hook(longest+"a", many), nil)
+
 	// Saved before these rules: kept as long as it is not changed.
-	old := strings.Repeat("a", 256)
-	for _, url := range []string{base + "a#part", long} {
-		if err := s.Store.DB.Tx(t.Context(), "seed", func(tx *sqlitedb.Tx) error {
-			_, err := tx.ExecContext(t.Context(), `UPDATE webhooks SET url = ?, event_types = ? WHERE id = ?`, url, `["`+old+`"]`, w.ID)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		admin.Put(http.StatusOK, path, hook(url, []string{old}), nil)
-		admin.Put(http.StatusUnprocessableEntity, path, hook(url+"x", []string{old}), nil)
+	if err := s.Store.DB.Tx(t.Context(), "seed", func(tx *sqlitedb.Tx) error {
+		_, err := tx.ExecContext(t.Context(), `UPDATE webhook_endpoints SET url = ? WHERE id = ?`, long, w.ID)
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
+	admin.Put(http.StatusOK, path, hook(long, []string{"user.*"}), nil)
+	admin.Put(http.StatusUnprocessableEntity, path, hook(long+"x", []string{"user.*"}), nil)
 }
 
 // The pause before the next attempt doubles.
 func TestWebhookPauseGrows(t *testing.T) {
+	var calls atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
 		w.WriteHeader(http.StatusInternalServerError)
 	}))
 	defer target.Close()
@@ -295,11 +209,9 @@ func TestWebhookPauseGrows(t *testing.T) {
 	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("nora", "viewer"), nil)
 
 	for i, pause := range []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute} {
+		makeDue(t, s)
 		start := time.Now()
-		// An hour on, each of these pauses is over.
-		if err := s.Webhooks.RoundAt(t.Context(), start.Add(time.Hour)); err != nil {
-			t.Fatal(err)
-		}
+		sendDue(t, s)
 		d := deliveries(admin, "webhook_id="+w.ID)
 		if len(d) != 1 || d[0].Attempts != i+1 {
 			t.Fatalf("attempt %d: %+v", i+1, d)
@@ -307,6 +219,11 @@ func TestWebhookPauseGrows(t *testing.T) {
 		// The store keeps milliseconds.
 		if got := d[0].NextAttemptAt.Sub(start); got < pause-time.Second || got > pause+20*time.Second {
 			t.Errorf("after attempt %d the next is in %v, want %v", i+1, got, pause)
+		}
+		// It is not sent before that.
+		sendDue(t, s)
+		if n := calls.Load(); n != int32(i+1) {
+			t.Errorf("%d requests after attempt %d", n, i+1)
 		}
 	}
 }
@@ -326,6 +243,7 @@ func TestWebhookAfterDelivery(t *testing.T) {
 	s := apptest.New(t)
 	admin := s.Admin()
 	allowLoopback(admin, true)
+	s.Work()
 	hook := func(name, url string) (w publish.Webhook) {
 		t.Helper()
 		admin.Want(http.StatusCreated, "POST", "/api/v1/webhooks", map[string]any{"name": name, "url": url, "enabled": true,
@@ -351,7 +269,6 @@ func TestWebhookAfterDelivery(t *testing.T) {
 
 	// The delivery of a queued event tells open streams about the webhook.
 	fail.Store(false)
-	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("nora", "viewer"), nil)
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
 	defer cancel()
 	res := admin.Do(ctx, "GET", "/api/v1/changes?live=1", nil, nil)
@@ -367,9 +284,7 @@ func TestWebhookAfterDelivery(t *testing.T) {
 		t.Fatalf("the stream did not say %q: %v", parts, lines.Err())
 	}
 	wait("event: position")
-	if err := s.Webhooks.Round(t.Context()); err != nil {
-		t.Fatal(err)
-	}
+	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("nora", "viewer"), nil)
 	wait("data: ", `"webhook"`, w.ID)
 
 	unreachable := hook("Unreachable", closed.URL+"/private-path?key=hidden")
@@ -400,10 +315,8 @@ func TestSlowReceiverDelaysNobody(t *testing.T) {
 		admin.Want(http.StatusCreated, "POST", "/api/v1/webhooks", map[string]any{"name": name, "url": url, "enabled": true,
 			"event_types": []string{"user.*"}, "timeout_seconds": 60}, nil)
 	}
+	s.Work()
 	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("nora", "viewer"), nil)
-
-	done := make(chan error, 1)
-	go func() { done <- s.Webhooks.Round(t.Context()) }()
 	for i := range 2 {
 		select {
 		case <-arrived:
@@ -413,7 +326,5 @@ func TestSlowReceiverDelaysNobody(t *testing.T) {
 		}
 	}
 	close(release)
-	if err := <-done; err != nil {
-		t.Fatal(err)
-	}
+	apptest.Eventually(t, "both deliveries", func() bool { return len(deliveries(admin, "status=succeeded")) == 2 })
 }

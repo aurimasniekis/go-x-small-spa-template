@@ -34,6 +34,7 @@ import (
 	"github.com/aurimasniekis/go-x/metrics"
 	"github.com/aurimasniekis/go-x/outbox"
 	"github.com/aurimasniekis/go-x/ratelimit"
+	"github.com/aurimasniekis/go-x/sqlitedb"
 
 	"github.com/aurimasniekis/terraform-provider-terralink/sdk/link"
 
@@ -69,6 +70,8 @@ type App struct {
 	// Webhooks and Pulse are nil while their module is off.
 	Webhooks *publish.Webhooks
 	Pulse    *publish.Pulse
+	// purgeDeliveries removes old webhook deliveries, also while the module is off.
+	purgeDeliveries func(context.Context, time.Time, func(context.Context, *sqlitedb.Tx) error) (int64, int64, error)
 	// API gives the OpenAPI document.
 	API huma.API
 
@@ -123,7 +126,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	st, err := store.Open(ctx, cfg.DatabasePath(), kek, o.Log, moduleMigrations()...)
+	st, err := store.Open(ctx, cfg.DatabasePath(), kek, o.Log, eventNames(), moduleMigrations()...)
 	if err != nil {
 		return nil, err
 	}
@@ -166,7 +169,7 @@ func (a *App) wire(ctx context.Context, o Options) error {
 	if err := a.wireAuth(ctx, o); err != nil {
 		return err
 	}
-	if err := a.wirePublishing(); err != nil {
+	if err := a.wirePublishing(ctx); err != nil {
 		return err
 	}
 	if a.features["mcp"] {
@@ -293,7 +296,7 @@ func (a *App) bootstrap(ctx context.Context) error {
 	return nil
 }
 
-func (a *App) wirePublishing() error {
+func (a *App) wirePublishing(ctx context.Context) error {
 	types := collect(a.modules, func(m modules.Module) []publish.EventType { return m.Events })
 	pub := publish.NewPublisher(a.Store, types)
 	if a.features["pulse"] {
@@ -305,9 +308,13 @@ func (a *App) wirePublishing() error {
 		a.Pulse.SetRelay(a.relay)
 		pub.Relay = a.relay
 	}
+	hooks, err := publish.NewWebhooks(ctx, a.Store, types, a.log)
+	if err != nil {
+		return err
+	}
+	a.purgeDeliveries = hooks.Purge
 	if a.features["webhooks"] {
-		a.Webhooks = publish.NewWebhooks(a.Store, types, a.log)
-		pub.Webhooks = a.Webhooks
+		a.Webhooks, pub.Webhooks = hooks, hooks
 	}
 	return nil
 }
@@ -415,11 +422,8 @@ func (a *App) routes(info buildinfo.Info) error {
 func (a *App) terralinkHandler() (http.Handler, error) {
 	add := []func(*link.Link) error{terralink.Settings(a.Store, collect(a.modules, func(m modules.Module) []settings.Raw { return m.Settings }), a.log,
 		func(section string) {
-			switch {
-			case section == settings.Pulse.Name() && a.Pulse != nil:
+			if section == settings.Pulse.Name() && a.Pulse != nil {
 				a.Pulse.Reconfigured()
-			case section == settings.Webhooks.Name() && a.Webhooks != nil:
-				a.Webhooks.Wake()
 			}
 		})}
 	for _, m := range a.modules {
@@ -575,14 +579,14 @@ func (a *App) retain(ctx context.Context) error {
 	}
 	now := time.Now()
 	var errs []error
-	remove := func(days int, query string) {
-		if days > 0 {
-			_, err := a.Store.Write().ExecContext(ctx, query, now.AddDate(0, 0, -days).UnixMilli())
-			errs = append(errs, err)
-		}
+	if keep.MCPDays > 0 {
+		_, err := a.Store.Write().ExecContext(ctx, `DELETE FROM mcp_calls WHERE at < ?`, now.AddDate(0, 0, -keep.MCPDays).UnixMilli())
+		errs = append(errs, err)
 	}
-	remove(keep.MCPDays, `DELETE FROM mcp_calls WHERE at < ?`)
-	remove(keep.DeliveriesDays, `DELETE FROM webhook_deliveries WHERE status IN ('succeeded', 'dead') AND created_at < ?`)
+	if keep.DeliveriesDays > 0 {
+		_, _, err := a.purgeDeliveries(ctx, now.AddDate(0, 0, -keep.DeliveriesDays), nil)
+		errs = append(errs, err)
+	}
 	if keep.DeliveriesDays > 0 && a.relay != nil {
 		_, err := a.relay.Purge(ctx, time.Duration(keep.DeliveriesDays)*24*time.Hour)
 		errs = append(errs, err)

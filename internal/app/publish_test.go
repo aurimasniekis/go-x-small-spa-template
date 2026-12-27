@@ -85,10 +85,10 @@ func TestWebhooks(t *testing.T) {
 		t.Fatalf("delivered %s (%v)", r.body, err)
 	}
 	sig := r.header.Get(publish.HeaderSignature)
-	if !publish.Verify(w.Secret, sig, r.body, time.Now(), time.Minute) {
+	if !verifies(w.Secret, sig, r.body, time.Now(), time.Minute) {
 		t.Error("the signature does not verify")
 	}
-	if publish.Verify(w.Secret, sig, append(r.body, ' '), time.Now(), time.Minute) || publish.Verify(w.Secret, sig, r.body, time.Now().Add(time.Hour), time.Minute) {
+	if verifies(w.Secret, sig, append(r.body, ' '), time.Now(), time.Minute) || verifies(w.Secret, sig, r.body, time.Now().Add(time.Hour), time.Minute) {
 		t.Error("a changed body or an old signature verifies")
 	}
 
@@ -115,7 +115,7 @@ func TestWebhooks(t *testing.T) {
 	admin.Want(http.StatusOK, "POST", "/api/v1/webhooks/"+w.ID+"/test", nil, nil)
 	r = next()
 	sig = r.header.Get(publish.HeaderSignature)
-	if w.Secret == old || !publish.Verify(w.Secret, sig, r.body, time.Now(), time.Minute) || publish.Verify(old, sig, r.body, time.Now(), time.Minute) {
+	if w.Secret == old || !verifies(w.Secret, sig, r.body, time.Now(), time.Minute) || verifies(old, sig, r.body, time.Now(), time.Minute) {
 		t.Error("the rotated secret is not the one that signs")
 	}
 

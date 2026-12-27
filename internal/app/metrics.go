@@ -2,7 +2,6 @@ package app
 
 import (
 	"context"
-	"database/sql"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -11,7 +10,6 @@ import (
 	"github.com/aurimasniekis/go-x/metrics"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
-	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
 func (a *App) wireMetrics(info buildinfo.Info) error {
@@ -53,20 +51,12 @@ func (c *collector) Collect(ch chan<- prometheus.Metric) {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	if c.a.Webhooks != nil {
-		type count struct {
-			status string
-			n      int64
-		}
-		rows, err := c.a.Store.Read().QueryContext(ctx, `SELECT status, count(*) FROM webhook_deliveries GROUP BY status`)
-		counts, err := store.Collect(rows, err, func(r *sql.Rows) (v count, err error) {
-			err = r.Scan(&v.status, &v.n)
-			return v, err
-		})
+		counts, err := c.a.Webhooks.CountByStatus(ctx)
 		if err != nil {
 			c.a.log.Warn("metrics: count webhook deliveries", "error", err)
 		}
-		for _, v := range counts {
-			ch <- prometheus.MustNewConstMetric(c.deliveries, prometheus.GaugeValue, float64(v.n), v.status)
+		for status, n := range counts {
+			ch <- prometheus.MustNewConstMetric(c.deliveries, prometheus.GaugeValue, float64(n), status)
 		}
 	}
 	if c.a.relay != nil {

@@ -42,6 +42,15 @@ var (
 	Write = rbac.Permission{Object: "resources", Action: "write"}
 )
 
+// Events are the changes that are published.
+func Events() []publish.EventType {
+	return []publish.EventType{
+		{Name: "resource.created", Description: "A resource was created."},
+		{Name: "resource.updated", Description: "A resource was changed."},
+		{Name: "resource.deleted", Description: "A resource was deleted."},
+	}
+}
+
 // Module returns the feature. Its tables must exist: pass Migrations to
 // store.Open.
 func Module(st *store.Store, log *slog.Logger) modules.Module {
@@ -54,11 +63,7 @@ func Module(st *store.Store, log *slog.Logger) modules.Module {
 		},
 		Operations: svc.operations,
 		Kinds:      map[string]rbac.Permission{kind: Read},
-		Events: []publish.EventType{
-			{Name: "resource.created", Description: "A resource was created."},
-			{Name: "resource.updated", Description: "A resource was changed."},
-			{Name: "resource.deleted", Description: "A resource was deleted."},
-		},
-		TerraLink: svc.terralink(log),
+		Events:     Events(),
+		TerraLink:  svc.terralink(log),
 	}
 }
