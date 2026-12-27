@@ -304,6 +304,24 @@ func (c copies) says(err error, want string) {
 	}
 }
 
+// The storage page cannot be measured then, and says why.
+func TestReportSaysWhyBackupsCannotBeRead(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every folder")
+	}
+	c := newCopies(t)
+	c.make(10)
+	svc := storage.New(c.st, c.dir, []storage.Category{storage.Backups(c.st, c.dir, "backups", "Backups", "")})
+	for _, mode := range []os.FileMode{0, 0o600} { // not listed, and listed but not entered
+		if err := os.Chmod(c.dir, mode); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(c.dir, 0o700) })
+		_, err := svc.Report(t.Context())
+		c.says(err, "The folder of the backups could not be read (permission denied)")
+	}
+}
+
 // A removal that fails says so as well.
 func TestBackupCleanupSaysWhyItCannotRemove(t *testing.T) {
 	if os.Geteuid() == 0 {

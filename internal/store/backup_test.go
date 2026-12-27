@@ -1,6 +1,7 @@
 package store_test
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -8,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -263,6 +265,20 @@ func TestDamagedBackupLeavesNothing(t *testing.T) {
 	}
 	if got := names(t, dir); !slices.Equal(got, before) {
 		t.Errorf("left %v, want %v", got, before)
+	}
+}
+
+// The manifest says that a copy is finished and checked, so a run that is
+// killed during the check must not leave one. go-x logs when it wrote it.
+func TestDamagedBackupNeverGetsAManifest(t *testing.T) {
+	var logged bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&logged, nil))
+	_, err := store.BackupFrom(t.Context(), damaged{}, t.TempDir(), 1, time.Now(), log)
+	if !errors.Is(err, sqlbackup.ErrIntegrity) {
+		t.Fatal(err)
+	}
+	if strings.Contains(logged.String(), "backup written") {
+		t.Errorf("the manifest was written before the check:\n%s", logged.String())
 	}
 }
 

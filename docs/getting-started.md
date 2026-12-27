@@ -58,33 +58,76 @@ be read.
    made before manifests are one `.db` file, named like
    `starter-20260102T030405Z.db`, with nothing to compare.
 2. Stop the server.
-3. Run this as the user of the server, in the folder that holds `data`, with the
-   name of your backup in the second line. If your data directory or database is
-   elsewhere, change those paths too.
+3. Run this as the user of the server, in the folder that holds `data`, with
+   your backup in `backup=`. If your data directory or database is elsewhere,
+   change `db=` too. Both are named only there.
 
    ```sh
    (
      set -e
-     backup=data/backups/starter-20260102T030405.000Z.db
-     test -f "$backup" || { echo "There is no file $backup. Nothing was changed."; exit 1; }
-     mkdir -p data
-     old=$(mktemp -d "data/before-restore-$(date +%Y%m%dT%H%M%S)-XXXXXX")
-     cp "$backup" "$old/restore.db"
-     chmod 600 "$old/restore.db"
-     for f in data/starter.db data/starter.db-wal data/starter.db-shm data/starter.db-journal; do
-       if [ -e "$f" ]; then mv "$f" "$old/"; fi
+     backup="data/backups/starter-20260102T030405.000Z.db"
+     db="data/starter.db"
+     [ "$(head -c 15 "$backup")" = "SQLite format 3" ] ||
+       { echo "$backup is missing, empty or not a database. Nothing was changed."; exit 1; }
+     [ ! -d "$db" ] ||
+       { echo "$db is a folder. db= has to name the database file in it. Nothing was changed."; exit 1; }
+     dir=$(dirname "$db")
+     mkdir -p "$dir"
+     old=$(mktemp -d "$dir/before-restore-$(date +%Y%m%dT%H%M%S)-XXXXXX")
+     new="$old/new"
+     mkdir "$new"
+     for s in "" -wal -shm -journal; do
+       if [ -e "$backup$s" ]; then
+         cp "$backup$s" "$new/db$s" ||
+           { rm -rf "$old"; echo "The copy failed. Nothing was changed."; exit 1; }
+         chmod 600 "$new/db$s"
+       fi
      done
-     mv "$old/restore.db" data/starter.db
-     echo "Restored $backup. What was there before is in $old."
+     for s in "" -wal -shm -journal; do
+       if [ -e "$db$s" ]; then
+         mv "$db$s" "$old/" || {
+           echo "Not all was set aside. Move the files in $old back to $dir, then run this again."
+           rm -rf "$new"; exit 1
+         }
+       fi
+     done
+     for s in "" -wal -shm -journal; do
+       if [ -e "$db$s" ]; then
+         echo "$db$s is still there. Nothing was restored. The old files are in $old."; exit 1
+       fi
+     done
+     for s in -wal -shm -journal ""; do
+       if [ -e "$new/db$s" ]; then
+         mv "$new/db$s" "$db$s" ||
+           { echo "The restore is not complete. The old files are in $old. Run this again."; exit 1; }
+       fi
+     done
+     rmdir "$new"
+     echo "Restored $backup to $db. The old files are in $old."
    )
    ```
 
    It stops at the first step that fails. Then do not start the server: fix what
-   the message says and run it again. You can run it as often as you like, to try
-   another backup for example. Every run sets the database it replaces aside in a
-   new folder. With an empty data directory that folder stays empty.
+   the message says and run it again. But if it says `Not all was set aside`,
+   first move the files in the folder it names back next to the database.
+   Otherwise the old database ends up split over two folders. You can run the
+   block as often as you like, to try another backup for example. Every run sets
+   the database it replaces aside in a new folder. With an empty data directory
+   that folder stays empty.
+
+   If it ends without a message, for example because the terminal closed, do not
+   start the server either: run it again. If the newest `before-restore-*` folder
+   then has a `starter.db-wal` but no `starter.db`, move its files into the folder
+   before it. They belong together.
 
 4. Start the server, with the same master key.
+
+To undo a restore, stop the server and run the same block with the database in
+the folder that the restore named, such as
+`backup="data/before-restore-20260102T030405-Ab12Cd/starter.db"`. The block
+copies every `starter.db*` file of that folder, so it also brings back the
+changes that were only in `starter.db-wal`. Do not copy `starter.db` alone. The
+folder stays as it is, and what you replace goes into a new one.
 
 A restore brings back what was there then, also accounts, sessions and API
 tokens that were removed or revoked since. Delete the `data/before-restore-*`
@@ -98,7 +141,7 @@ These commands are for `compose.yaml`.
 Back up while the server runs, then copy the backups out of the volume:
 
 ```sh
-docker compose exec starter starter backup
+docker compose exec -T starter starter backup </dev/null
 docker compose cp starter:/data/backups ./saved-backups
 docker compose cp starter:/data/master.key ./saved-master.key
 ```
@@ -107,28 +150,49 @@ docker compose cp starter:/data/master.key ./saved-master.key
 for the master key that the server made; skip it if you configured another. Keep
 the key apart from the backups.
 
-To restore, stop the server and open a shell that sees its volume, as the
-server's user:
+To restore, stop the server, give everything in its volume to the server's user,
+and open a shell that sees the volume, as that user:
 
 ```sh
 docker compose stop
+docker run --rm --volumes-from "$(docker compose ps -aq starter)" alpine chown -R 65532:65532 /data
 docker run --rm -it --user 65532:65532 --volumes-from "$(docker compose ps -aq starter)" alpine sh
 ```
 
-In that shell, paste the block of step 3 above: the volume is at `/data`, so
-its paths fit. Type `exit`, then start the server:
+In that shell, compare the backup with its manifest, as in step 1:
+
+```sh
+sha256sum /data/backups/starter-20260102T030405.000Z.db
+cat /data/backups/starter-20260102T030405.000Z.db.manifest.json
+```
+
+If they differ, delete nothing yet. First check the copy you have outside the
+volume, in another terminal:
+
+```sh
+sha256sum saved-backups/starter-20260102T030405.000Z.db
+cat saved-backups/starter-20260102T030405.000Z.db.manifest.json
+```
+
+Only if these two match, delete the two files in the volume and copy the backup
+into it again, as below. If they do not, or you have no copy, keep everything and
+restore an older backup instead.
+
+With a backup that matches, paste the block of step 3 above: the volume is at
+`/data`, so its paths fit. Type `exit`, then start the server:
 
 ```sh
 docker compose start
 ```
 
 A backup that is no longer in the volume has to get back there before you open
-that shell. This copies what is in `saved-backups`, replaces nothing, and gives
-the files to the server's user:
+that shell. This copies what is in `saved-backups` and gives the volume to the
+server's user. It replaces nothing: a file that is already there stays, also a
+half-copied one, so compare the checksum as above.
 
 ```sh
 docker run --rm --volumes-from "$(docker compose ps -aq starter)" -v "$PWD/saved-backups:/restore:ro" alpine \
-  sh -c 'mkdir -p -m 700 /data/backups && cp -n /restore/starter-* /data/backups/ && chown -R 65532:65532 /data/backups'
+  sh -c 'mkdir -p -m 700 /data/backups && cp -n /restore/starter-* /data/backups/ && chown -R 65532:65532 /data'
 ```
 
 On a new installation, run `docker compose create` instead of
