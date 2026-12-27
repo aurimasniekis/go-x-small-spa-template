@@ -41,7 +41,7 @@ func webhookSchema() schema.Resource {
 			"url":     {Type: schema.TypeString, Required: true, Validators: &schema.Validators{MaxLength: Ptr(int64(2000))}, Description: "The http(s) address deliveries are posted to."},
 			"enabled": {Type: schema.TypeBool, Optional: true, Computed: true, Default: true, Description: "A disabled webhook receives nothing."},
 			"event_types": {Type: schema.TypeSet, Element: &schema.TypeSpec{Type: schema.TypeString}, Optional: true,
-				Description: "Event names or patterns, such as user.*; unset: all."},
+				Description: "Event names such as user.created, prefixes such as user.*, or * for all; unset: all."},
 			"timeout_seconds": {Type: schema.TypeInt64, Optional: true, Computed: true, Default: int64(10), Validators: &schema.Validators{Min: Ptr(int64(1)), Max: Ptr(int64(60))}, Description: "Seconds to wait for the endpoint."},
 			"max_attempts":    {Type: schema.TypeInt64, Optional: true, Computed: true, Default: int64(8), Validators: &schema.Validators{Min: Ptr(int64(1)), Max: Ptr(int64(20))}, Description: "Attempts before a delivery is given up."},
 			"secret":          {Type: schema.TypeString, Computed: true, Sensitive: true, KeepPrior: rotated, Description: "The signing secret. Null after an import."},

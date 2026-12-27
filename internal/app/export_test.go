@@ -14,6 +14,9 @@ import (
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/storage"
 )
 
+// Retain runs the retention job once.
+func Retain(ctx context.Context, a *App) error { return a.retain(ctx) }
+
 // OfferSetup runs the start's offer of the setup token.
 func OfferSetup(a *App) error { return a.offerSetup() }
 

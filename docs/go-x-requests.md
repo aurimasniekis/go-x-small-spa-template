@@ -32,8 +32,9 @@ Ordered by how much duplicated code they remove.
 
 ## 2. `webhook`: outgoing webhooks
 
-- **Now:** nothing. `outbox` queues, but signing, retries per receiver, secret
-  rotation and delivery history are copied.
+- **Now:** `webhook` v0.1.0 is released. The template does not use it yet: it
+  still has its own signing, retries and delivery history. Its filters are
+  already limited to the forms the module knows.
 - **Needed:** enqueue in the caller's transaction, event patterns, HMAC
   signature with a timestamp, growing pauses with a limit, `netpolicy` on every
   connection including redirects, manual retry, retention.

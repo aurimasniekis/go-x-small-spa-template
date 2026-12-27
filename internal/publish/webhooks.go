@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -47,7 +48,7 @@ type Webhook struct {
 	Name           string    `json:"name"`
 	URL            string    `json:"url"`
 	Enabled        bool      `json:"enabled"`
-	EventTypes     []string  `json:"event_types" doc:"Event names or patterns such as user.*; empty: all"`
+	EventTypes     []string  `json:"event_types" doc:"Event names or patterns; empty: all"`
 	SecretHint     string    `json:"secret_hint" doc:"Last characters of the signing secret"`
 	TimeoutSeconds int       `json:"timeout_seconds"`
 	MaxAttempts    int       `json:"max_attempts"`
@@ -67,7 +68,7 @@ type WebhookInput struct {
 	Name           string   `json:"name" minLength:"1" maxLength:"100"`
 	URL            string   `json:"url" maxLength:"2000"`
 	Enabled        bool     `json:"enabled"`
-	EventTypes     []string `json:"event_types" doc:"Event names or patterns such as user.*; empty: all"`
+	EventTypes     []string `json:"event_types" doc:"Event names such as user.created, prefixes such as user.*, or * for all; empty: all"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" minimum:"1" maximum:"60" doc:"Default 10"`
 	MaxAttempts    int      `json:"max_attempts,omitempty" minimum:"1" maximum:"20" doc:"Default 8"`
 }
@@ -87,6 +88,11 @@ type Delivery struct {
 	CreatedAt      time.Time `json:"created_at"`
 	DeliveredAt    time.Time `json:"delivered_at,omitzero"`
 }
+
+// filterForm is what a filter of a new or changed webhook may look like: "*",
+// an event name, or the start of names followed by ".*". Stored filters of
+// other forms are still matched, as they were saved.
+var filterForm = regexp.MustCompile(`^(\*|[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*(\.\*)?)$`)
 
 // Webhooks manages webhooks and delivers to them.
 type Webhooks struct {
@@ -188,6 +194,10 @@ func (w *Webhooks) validate(ctx context.Context, in *WebhookInput) error {
 		in.EventTypes = []string{}
 	}
 	for _, t := range in.EventTypes {
+		if !filterForm.MatchString(t) {
+			v.Add("event_types", "%q is not allowed: use an event name such as user.created, the start of names followed by .* such as user.*, or * for every event", t)
+			continue
+		}
 		v.Check(slices.ContainsFunc(w.types, func(k EventType) bool { return matches([]string{t}, k.Name) }), "event_types", "%q matches no event", t)
 	}
 	if in.TimeoutSeconds == 0 {

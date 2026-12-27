@@ -655,7 +655,7 @@ components:
         enabled:
           type: boolean
         event_types:
-          description: "Event names or patterns such as user.*; empty: all"
+          description: "Event names or patterns; empty: all"
           items:
             type: string
           type:
@@ -1034,7 +1034,7 @@ components:
         enabled:
           type: boolean
         event_types:
-          description: "Event names or patterns such as user.*; empty: all"
+          description: "Event names or patterns; empty: all"
           items:
             type: string
           type:
@@ -1091,7 +1091,7 @@ components:
         enabled:
           type: boolean
         event_types:
-          description: "Event names or patterns such as user.*; empty: all"
+          description: "Event names such as user.created, prefixes such as user.*, or * for all; empty: all"
           items:
             type: string
           type:
