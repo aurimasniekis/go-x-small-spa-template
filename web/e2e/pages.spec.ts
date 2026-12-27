@@ -1,5 +1,5 @@
 import { settings as registry } from '../src/settings'
-import { expect, goodPage, picture, signIn, test } from './fixtures'
+import { csrf, expect, goodPage, picture, signIn, test } from './fixtures'
 
 test.use({ serverName: 'pages' })
 
@@ -117,4 +117,29 @@ test('focus rings in the settings menu are not cut off', async ({ page }, info) 
   })
   expect(room).toBeGreaterThanOrEqual(0)
   await picture(page, 'settings-focus')
+})
+
+test('the webhooks page shows how many events wait', async ({ page }, info) => {
+  await signIn(page)
+  const { request } = page.context()
+  const headers = await csrf(page)
+  const put = async (path: string, data: object) => {
+    const etag = (await request.get(path)).headers()['etag']!
+    expect((await request.put(path, { data, headers: { ...headers, 'If-Match': etag } })).status()).toBe(200)
+  }
+  await put('/api/v1/settings/webhooks', { allow_http: true, allowed_networks: ['127.0.0.0/8'] })
+  // Nothing answers there, so the event waits for its next attempt, and then for the webhook.
+  const hook = { name: 'Reports', url: 'http://127.0.0.1:9', enabled: true, event_types: ['user.created'] }
+  const made = await request.post('/api/v1/webhooks', { data: hook, headers })
+  expect(made.status()).toBe(201)
+  expect((await request.post('/api/v1/users', { data: { username: 'nora', roles: ['viewer'], password: 'a-viewer-password' }, headers })).status()).toBe(201)
+  const { id } = (await made.json()) as { id: string }
+  await put(`/api/v1/webhooks/${id}`, { ...hook, enabled: false })
+
+  await page.goto('/settings/webhooks')
+  const row = page.getByRole('row', { name: /Reports/ })
+  await expect(row.getByText('Disabled')).toBeVisible()
+  await expect(row.getByRole('cell', { name: '1', exact: true })).toBeVisible()
+  await goodPage(page)
+  await picture(page, `${info.project.name}-webhook-waiting`)
 })

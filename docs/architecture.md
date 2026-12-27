@@ -79,7 +79,8 @@ repository.
     cleanup that is refused between two batches stops: what it removed stays
     removed, and the answer and the audit entry state how much that was. The
     chain measures each batch as it deletes it, so cleanups that run at the
-    same time each state what they removed.
+    same time each state what they removed. A cleanup of webhook deliveries
+    works the same way, 500 at a time.
 - **Account changes confirm the session.** The sign-in API puts a check in
   the context of each account change a signed-in user asks for, and when they
   create or revoke an API token of their own. The account store and the token

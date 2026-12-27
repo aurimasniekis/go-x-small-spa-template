@@ -6,8 +6,59 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
-- Single sign-on of a disabled account, with provisioning on, returns to the
-  sign-in page. It answered 500.
+- Webhooks are sent with go-x `webhook` 0.2.0. If you run an application with
+  webhooks already, read this first:
+  - **The first start moves the stored data.** Every webhook, signing secret and
+    delivery is kept, and what waits is sent once. 40,000 deliveries take a few
+    seconds. If the move fails, the database is as it was and the server does not
+    start; the message says why. Have free disk space of about four times the
+    database before the first start. The database file stays larger afterwards.
+  - **Going back means restoring the snapshot** that the server makes before it
+    changes the database, below `snapshots` next to it. The version before cannot
+    read the new tables. What was stored or sent since the update is not in the
+    snapshot.
+  - **What waited for a disabled webhook is given up once**, at the move. Such a
+    delivery is `dead` with the error `the webhook is disabled`. Enable the
+    webhook and send it again if you still want it.
+  - **Event filters in other forms are replaced** by the events they match now:
+    `*.created` becomes `user.created` and the like, and does not include events
+    added later. So are the filters of a webhook with more than 100, or with
+    names over 255 bytes. A webhook whose filters match no event is disabled.
+    `#fragment` is removed from addresses. The log names each webhook that
+    changed.
+  - A delivery with a next attempt more than 6 hours ahead, which only a wrong
+    clock sets, is sent at once.
+  - **Applications with modules of their own:** add the events of each module to
+    `eventNames` in `internal/app/modules.go` before the first start. Otherwise
+    old filters that match only those events match no event, and the webhook is
+    disabled. Columns you added to `webhook_deliveries` are not kept, and a core
+    migration of your own with version 3 collides with the move. After the start,
+    the log lines that begin with `webhooks:` name each webhook that was changed
+    or disabled.
+- From now on events that wait for a webhook when it is disabled stay, and are
+  sent when it is enabled again. The webhooks page and `waiting` in the API say
+  how many wait.
+- Other changes of webhooks:
+  - "Send test" and "Send again" answer after about the webhook's timeout and 5
+    seconds, also when the delivery still waits; it is sent later then. "Send
+    again" for a delivery of a disabled webhook waits until that is enabled.
+  - The answer 410 ends a delivery at once. A longer `Retry-After` is kept to,
+    up to 6 hours.
+  - Requests have the header `Starter-Attempt` too, and the `User-Agent`
+    `go-x-webhook`. Receivers that check the `User-Agent` have to accept it. The
+    signature and the other headers are as before.
+  - Errors are short, such as `status 500`, `timeout` or `connection failed`.
+  - A receiver whose last answer took 2.5 seconds or more gets one request at a
+    time; the others no longer wait for it.
+  - The address of a webhook is checked when it changes or the webhook is
+    enabled. One that the settings forbid by now can still be renamed and
+    disabled. The API takes addresses of up to 2048 bytes.
+  - An event of more than 1 MiB is refused with the change it is about.
+  - New webhooks have IDs that start with `whe_`.
+  - The retention time and a cleanup on the storage page count from the end of a
+    delivery, not from its start. A cleanup confirms its caller before each 500
+    deliveries. One that is refused in between stops, and the answer and the
+    audit log say how much went.
 - The audit log names a change `access_ended` or `permission_removed` only when
   its caller was refused. A 401 or 403 that a change answers for a reason of its
   own no longer gets such an entry.
@@ -65,17 +116,13 @@ First version.
     A panic is logged as an error with its stack, and `last_error` begins with
     `jobs: panic:`.
   - `last_run_at` and `next_run_at` are in UTC.
-- A webhook's event filter is an event name (`user.created`), the start of
-  names followed by `.*` (`user.*`), `*`, or empty for every event. Other
-  patterns, such as `*.created`, are refused with 422, and in Terraform with an
-  error on `event_types`. Webhooks saved with one keep getting their events,
-  and a change may keep or remove their old patterns, but not add one.
-- A webhook takes at most 100 filters, with names of at most 255 bytes. A new or
-  changed URL has at most 2048 bytes and no `#fragment`. More is refused with
-  422, and in Terraform with an error. A stored URL or long name stays usable,
-  also through other changes of the webhook. A webhook saved with more than 100
-  filters keeps getting its events, and its next change has to bring the number
-  down.
+- An event filter of a new or changed webhook is an event name (`user.created`),
+  the start of names followed by `.*` (`user.*`), `*`, or empty for every event.
+  Other patterns, such as `*.created`, are refused with 422, and in Terraform
+  with an error on `event_types`.
+- A new or changed webhook takes at most 100 filters, with names of at most 255
+  bytes. Its URL has at most 2048 bytes and no `#fragment`. More is refused with
+  422, and in Terraform with an error.
 - A change of a webhook checks its name, URL and filters only after the ID and
   `If-Match`: with an unknown ID, or a missing or old `If-Match`, it answers
   404, 428 or 412 where it answered 422 before.
@@ -144,6 +191,8 @@ First version.
   refused change stores nothing, answers 401 (linking an identity redirects
   with `sso_error=failed`) and is audited with the reason `account_changed`. Linking an identity to an account
   with two-factor sign-in needs a session that passed the second factor.
+- Single sign-on of a disabled account, with provisioning on, returns to the
+  sign-in page. It answered 500.
 
 - Resetting a user's two-factor sign-in ends their sessions and their change
   streams, as resetting their password or disabling the account does. If the
