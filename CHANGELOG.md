@@ -128,8 +128,8 @@ First version.
 - Disabling an account, and an administrator's reset of its password or
   two-factor sign-in, revoke the account's API tokens for good, also when there
   is no second factor to turn off. Enabling the account again brings none back:
-  automation needs a new token. Accounts disabled before this update keep their
-  tokens until they are disabled again. If a token cannot be revoked, nothing is
+  automation needs a new token. Enabling an account that was disabled
+  before this update revokes the tokens it still holds. If a token cannot be revoked, nothing is
   changed and the request fails. The audit entry has `access_ended` and
   `tokens_revoked`. Changes of roles or names revoke nothing, and neither does a
   password that people change themselves. Takes go-x `auth/token` 0.11.0.
