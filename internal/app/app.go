@@ -108,6 +108,8 @@ type Options struct {
 	// StreamRecheck replaces how often an open stream checks its session or
 	// token again, for tests; 0 keeps go-x's 30 s.
 	StreamRecheck time.Duration
+	// wrapUsers stands between the sign-in API and the user store, for tests.
+	wrapUsers func(*identity.Store) webapi.UserStore
 }
 
 // New opens the database and wires every service. Close releases it.
@@ -246,8 +248,12 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
+	var signInUsers webapi.UserStore = users
+	if o.wrapUsers != nil {
+		signInUsers = o.wrapUsers(users)
+	}
 	conf := webapi.Config{
-		PublicURL: a.cfg.PublicURL(), Users: users, Sessions: a.sessions, RBAC: engine, Domain: identity.Domain,
+		PublicURL: a.cfg.PublicURL(), Users: signInUsers, Sessions: a.sessions, RBAC: engine, Domain: identity.Domain,
 		RecoveryKey: recovery, Hasher: hasher,
 	}
 	if a.features["api_tokens"] {

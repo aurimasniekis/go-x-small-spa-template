@@ -300,6 +300,17 @@ func (s *Server) SignIn(username, pw string) *Client {
 // Admin returns the signed-in administrator.
 func (s *Server) Admin() *Client { s.tb.Helper(); return s.SignIn(AdminName, AdminPassword) }
 
+// Renewed takes the CSRF token of the session c has now. The server replaces
+// the session, and with it the token, when a second factor or a password is set.
+func (c *Client) Renewed() {
+	c.srv.tb.Helper()
+	var me struct {
+		CSRF string `json:"csrf_token"`
+	}
+	c.Want(http.StatusOK, "GET", "/api/v1/auth/me", nil, &me)
+	c.csrf = me.CSRF
+}
+
 // NoRedirects returns the same browser, with the same cookies, that answers
 // redirects instead of following them, as single sign-on needs.
 func (c *Client) NoRedirects() *Client {
