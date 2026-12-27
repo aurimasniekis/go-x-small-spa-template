@@ -69,6 +69,8 @@ be read.
      db="data/starter.db"
      [ "$(head -c 15 "$backup")" = "SQLite format 3" ] ||
        { echo "$backup is missing, empty or not a database. Nothing was changed."; exit 1; }
+     [ ! -d "$db" ] ||
+       { echo "$db is a folder. db= has to name the database file in it. Nothing was changed."; exit 1; }
      dir=$(dirname "$db")
      mkdir -p "$dir"
      old=$(mktemp -d "$dir/before-restore-$(date +%Y%m%dT%H%M%S)-XXXXXX")
@@ -112,6 +114,11 @@ be read.
    block as often as you like, to try another backup for example. Every run sets
    the database it replaces aside in a new folder. With an empty data directory
    that folder stays empty.
+
+   If it ends without a message, for example because the terminal closed, do not
+   start the server either: run it again. If the newest `before-restore-*` folder
+   then has a `starter.db-wal` but no `starter.db`, move its files into the folder
+   before it. They belong together.
 
 4. Start the server, with the same master key.
 
@@ -169,7 +176,7 @@ cat saved-backups/starter-20260102T030405.000Z.db.manifest.json
 
 Only if these two match, delete the two files in the volume and copy the backup
 into it again, as below. If they do not, or you have no copy, keep everything and
-take another backup.
+restore an older backup instead.
 
 With a backup that matches, paste the block of step 3 above: the volume is at
 `/data`, so its paths fit. Type `exit`, then start the server:
