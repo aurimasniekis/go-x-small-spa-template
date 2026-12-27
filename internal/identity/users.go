@@ -53,20 +53,12 @@ type Users struct {
 	hasher   *password.Hasher
 	sessions *session.Manager
 	tokens   *token.Manager[webapi.TokenScope]
-	access   Access
-}
-
-// Access answers permission questions from the stored roles.
-type Access interface {
-	// Changing is called before a change to the stored roles is committed. The
-	// function it returns loads them and is called once the transaction ended,
-	// whether it committed or not.
-	Changing() func(context.Context) error
+	engine   *rbac.Engine
 }
 
 // NewUsers returns the account service.
-func NewUsers(st *Store, h *password.Hasher, s *session.Manager, t *token.Manager[webapi.TokenScope], a Access) *Users {
-	return &Users{store: st, hasher: h, sessions: s, tokens: t, access: a}
+func NewUsers(st *Store, h *password.Hasher, s *session.Manager, t *token.Manager[webapi.TokenScope], e *rbac.Engine) *Users {
+	return &Users{store: st, hasher: h, sessions: s, tokens: t, engine: e}
 }
 
 const userColumns = `u.id, u.username, u.display_name, u.disabled, u.password_hash <> '', u.totp_enabled, u.created_at, u.updated_at,
@@ -95,6 +87,19 @@ func (s *Users) List(ctx context.Context) ([]User, error) {
 // Get returns one user.
 func (s *Users) Get(ctx context.Context, id string) (User, error) {
 	return getUser(ctx, s.store.db.Read(), id)
+}
+
+// RolesNow returns the roles an account holds as they are stored: none while it
+// is disabled, or when it does not exist. An open change stream follows them by
+// the "user" entries of the change feed, so whatever changes the roles or the
+// state of an existing account records one in the same transaction.
+func (s *Users) RolesNow(ctx context.Context, id string) ([]rbac.Role, error) {
+	rows, err := s.store.db.Read().QueryContext(ctx, `SELECT r.role FROM user_roles r JOIN users u ON u.id = r.user_id
+		WHERE u.id = ? AND u.disabled = 0`, id)
+	return store.Collect(rows, err, func(r *sql.Rows) (role rbac.Role, err error) {
+		err = r.Scan(&role)
+		return role, err
+	})
 }
 
 type querier interface {
@@ -200,20 +205,14 @@ func (s *Users) record(ctx context.Context, tx *sqlitedb.Tx, action string, u Us
 		Event: map[string]any{"id": u.ID, "username": u.Username, "roles": u.Roles, "disabled": u.Disabled}})
 }
 
+// reload puts the stored roles in force for requests, once a change to them is
+// committed: a caller that has hung up by then must not leave the old ones.
+func (s *Users) reload(ctx context.Context) error {
+	return s.engine.Reload(context.WithoutCancel(ctx))
+}
+
 // ErrSetUp is returned by CreateFirst when an account exists.
 var ErrSetUp = apperr.New(apperr.CodeNotFound, "the server is already set up")
-
-// changeRoles is a transaction that changes who holds what. No open change
-// stream is answered between its commit and the new roles.
-func (s *Users) changeRoles(ctx context.Context, name string, fn func(*sqlitedb.Tx) error) (err error) {
-	load := s.access.Changing()
-	defer func() {
-		if lerr := load(ctx); err == nil {
-			err = lerr
-		}
-	}()
-	return s.store.db.Tx(ctx, name, fn)
-}
 
 // Create adds an account.
 func (s *Users) Create(ctx context.Context, in UserInput) (User, error) {
@@ -245,7 +244,7 @@ func (s *Users) create(ctx context.Context, in UserInput, allowed func(*sqlitedb
 		return User{}, err
 	}
 	var u User
-	err = s.changeRoles(ctx, "user.create", func(tx *sqlitedb.Tx) error {
+	err = s.store.db.Tx(ctx, "user.create", func(tx *sqlitedb.Tx) error {
 		if allowed != nil {
 			if err := allowed(tx); err != nil {
 				return err
@@ -263,7 +262,7 @@ func (s *Users) create(ctx context.Context, in UserInput, allowed func(*sqlitedb
 	if err != nil {
 		return User{}, err
 	}
-	return u, nil
+	return u, s.reload(ctx)
 }
 
 // Update replaces what an administrator controls on an account. A new
@@ -274,7 +273,7 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 		return User{}, err
 	}
 	var u User
-	err = s.changeRoles(ctx, "user.update", func(tx *sqlitedb.Tx) error {
+	err = s.store.db.Tx(ctx, "user.update", func(tx *sqlitedb.Tx) error {
 		cur, err := getUser(ctx, tx, id)
 		if err != nil {
 			return err
@@ -311,7 +310,7 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 	if err != nil {
 		return User{}, err
 	}
-	return u, nil
+	return u, s.reload(ctx)
 }
 
 // ResetTwoFactor turns a user's second factor off, for a lost device, and ends
@@ -343,7 +342,7 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return s.changeRoles(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
+	err = s.store.db.Tx(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
 		u, err := getUser(ctx, tx, id)
 		if err != nil {
 			return err
@@ -364,4 +363,8 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 		}
 		return s.record(ctx, tx, "delete", u, nil)
 	})
+	if err != nil {
+		return err
+	}
+	return s.reload(ctx)
 }

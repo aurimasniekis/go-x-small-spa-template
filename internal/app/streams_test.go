@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aurimasniekis/go-x/auth/rbac"
+
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/app"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
@@ -79,9 +81,9 @@ func quiet(t *testing.T, events <-chan string) {
 // they opened it: with a session and with a token.
 func TestChangeStreamFollowsPermissions(t *testing.T) {
 	type env struct {
-		s     *apptest.Server
-		admin *apptest.Client
-		path  string // of bob
+		admin  *apptest.Client
+		path   string // of bob
+		define func(rbac.Role, []rbac.Permission)
 	}
 	// setRoles changes what bob is, and returns how many changes a stream
 	// that may see users hears of it.
@@ -103,12 +105,9 @@ func TestChangeStreamFollowsPermissions(t *testing.T) {
 			setRoles(e, "viewer")
 			return func() int { return setRoles(e, "admin") }
 		},
-		"permission of the role removed": func(t *testing.T, e env) func() int {
-			restore, err := app.RemovePermission(t.Context(), e.s.App, identity.RoleAdmin, identity.UsersManage)
-			if err != nil {
-				t.Fatal(err)
-			}
-			return func() int { restore(); return 0 }
+		"permission of the role removed": func(_ *testing.T, e env) func() int {
+			e.define(identity.RoleAdmin, []rbac.Permission{identity.SettingsRead})
+			return func() int { e.define(identity.RoleAdmin, nil); return 0 }
 		},
 	} {
 		for _, openedWithout := range []bool{false, true} {
@@ -117,13 +116,13 @@ func TestChangeStreamFollowsPermissions(t *testing.T) {
 				title += ", stream opened without it" // so it is added while open
 			}
 			t.Run(title, func(t *testing.T) {
-				e := env{s: apptest.New(t)}
-				e.admin = e.s.Admin()
+				s := apptest.New(t)
+				e := env{admin: s.Admin(), define: app.RedefineRoles(s.App)}
 				var bob user
 				e.admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "admin"), &bob)
 				e.path = "/api/v1/users/" + bob.ID
-				browser := e.s.SignIn("bob", apptest.AdminPassword)
-				token := e.s.WithToken(browser.Token("users:manage"))
+				browser := s.SignIn("bob", apptest.AdminPassword)
+				token := s.WithToken(browser.Token("users:manage"))
 				n := 0
 				create := func() {
 					n++

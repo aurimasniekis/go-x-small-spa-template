@@ -78,7 +78,8 @@ type App struct {
 	features map[string]bool
 	sessions *session.Manager
 	auth     *webapi.API
-	rights   *rights // what users hold, for open streams
+	// rolePermissions returns what a role may do.
+	rolePermissions func(rbac.Role) []rbac.Permission
 	// tokenScope returns what an API token is limited to.
 	tokenScope func(ctx context.Context, id string) ([]rbac.Permission, error)
 	health     *health.Checker
@@ -230,10 +231,9 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	a.rights = newRights(ctx, engine, a.log)
-	a.Users = identity.NewUsers(users, hasher, a.sessions, tokens, a.rights)
+	a.rolePermissions = engine.RolePermissions
+	a.Users = identity.NewUsers(users, hasher, a.sessions, tokens, engine)
 	if err := a.bootstrap(ctx); err != nil {
-		a.rights.close()
 		return err
 	}
 	throttle := ratelimit.NewBackoff(sqlstore.Backoff(a.Store.DB))
@@ -329,12 +329,10 @@ func (a *App) routes(info buildinfo.Info) error {
 	}
 	api := http.NewServeMux()
 	a.API = ops.Mount(api, info.Version)
-	changes := changefeed.Handler(a.Store.Read(), a.Store.Changes,
-		changefeed.WithFilter(a.mayHear(kinds)))
 	// The stream ends with the session or token that opened it, and when the
 	// server begins to shut down.
 	whileValid := a.auth.EndWithSession(webapi.WithRecheck(a.recheck))
-	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(whileValid(a.withListener(untilDraining(changes)))))
+	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(whileValid(untilDraining(a.changes(kinds)))))
 	api.HandleFunc("/", notFound)
 	authed := a.authenticate(api)
 
@@ -577,6 +575,5 @@ func (a *App) Close() error {
 	if a.Pulse != nil {
 		a.Pulse.Close()
 	}
-	a.rights.close()
 	return a.Store.Close()
 }
