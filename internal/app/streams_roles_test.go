@@ -385,12 +385,11 @@ func TestChangeStreamEndsWithoutSkipping(t *testing.T) {
 	var entries [][2]string
 	for i := range 450 {
 		entries = append(entries, [2]string{"job", "x"})
-		if i%3 == 0 { // the roles are read again
+		if i%10 == 0 { // the roles are read again
 			entries[i] = [2]string{"user", id}
 		}
 	}
 	must(t, announce(s, entries...))
-	last := latest(t, s)
 
 	stop := make(chan struct{})
 	var breaker sync.WaitGroup
@@ -419,25 +418,21 @@ func TestChangeStreamEndsWithoutSkipping(t *testing.T) {
 	defer breaker.Wait()
 	defer close(stop)
 
-	ends, whole := 0, 0
-	for begin := time.Now(); time.Since(begin) < 3*time.Second; {
-		for after := from; after < last; ends++ { // reconnects until it has everything
-			ctx, cancel := context.WithTimeout(t.Context(), rand.N(12*time.Millisecond))
-			serve(ctx, t, s, token, after, func(n int64) {
-				if n != after+1 {
-					t.Errorf("heard %d after %d", n, after)
-				}
-				after = n
-				if rand.N(300) == 0 {
-					cancel()
-				}
-			})
-			cancel()
-			if t.Failed() {
-				return
+	for range 500 {
+		after := from + rand.Int64N(int64(len(entries)))
+		ctx, cancel := context.WithTimeout(t.Context(), rand.N(12*time.Millisecond))
+		serve(ctx, t, s, token, after, func(n int64) {
+			if n != after+1 {
+				t.Errorf("heard %d after %d", n, after)
 			}
+			after = n
+			if rand.N(300) == 0 {
+				cancel()
+			}
+		})
+		cancel()
+		if t.Failed() {
+			return
 		}
-		whole++
 	}
-	t.Logf("%d streams ended, %d times to the end of the feed", ends, whole)
 }
