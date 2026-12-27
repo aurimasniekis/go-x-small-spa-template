@@ -43,9 +43,19 @@ var setupTx = []string{"sqlstore.install", "sqlkeystore.install"}
 
 // Open returns an empty, migrated store that is closed with the test; extra
 // are the migrations of modules.
+//
+// A write transaction that holds the write lock too long fails the test, as
+// sqlitetest describes: 100ms, more with the race detector or with
+// SQLITETEST_TX_MAX on a slow machine.
 func Open(tb testing.TB, extra ...migrations.Set) *store.Store {
 	tb.Helper()
-	s, err := store.New(tb.Context(), template.Open(tb, sqlitetest.Exempt(setupTx...)), wrapper(), slog.New(slog.DiscardHandler), extra...)
+	// The guard is there to find slow work inside a transaction. The first
+	// commit of a database waits for the disk, which on a busy machine alone
+	// takes longer than the limit, and a test has nothing to keep after a
+	// power failure.
+	db := template.Open(tb, sqlitetest.Exempt(setupTx...),
+		sqlitetest.With(sqlitedb.WithSynchronous(sqlitedb.SynchronousOff)))
+	s, err := store.New(tb.Context(), db, wrapper(), slog.New(slog.DiscardHandler), extra...)
 	if err != nil {
 		tb.Fatal(err)
 	}
