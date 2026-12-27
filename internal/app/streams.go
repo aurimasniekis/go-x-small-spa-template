@@ -36,9 +36,10 @@ type listener struct {
 
 // mayHear reports whether the caller may be told of c. When the roles cannot be
 // read it ends the stream and says no to everything after: a later change that
-// was sent would make the client resume behind the one left undecided.
+// was sent would make the client resume behind the one left undecided. The
+// stream reads changes in batches: once it has ended, the rest is not sent.
 func (l *listener) mayHear(ctx context.Context, c changefeed.Change) bool {
-	if l.ended {
+	if l.ended || ctx.Err() != nil {
 		return false
 	}
 	// Numbers follow each other without a gap, also across a rollback. Only the

@@ -220,7 +220,9 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	tokens, err := token.NewManager[webapi.TokenScope](token.MustFormat(config.Ident(), "at"), sqlstore.Tokens[webapi.TokenScope](a.Store.DB),
+	users := identity.NewStore(a.Store)
+	users.JITRole = rbac.Role(a.cfg.Auth.OIDC.Role())
+	tokens, err := token.NewManager[webapi.TokenScope](token.MustFormat(config.Ident(), "at"), identity.NewTokens(users),
 		token.WithHasher(a.Store.Keys.Hasher(store.KeyAPIToken)))
 	if err != nil {
 		return err
@@ -229,8 +231,6 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 		t, err := tokens.Get(ctx, id)
 		return t.Scope.Permissions, err
 	}
-	users := identity.NewStore(a.Store)
-	users.JITRole = rbac.Role(a.cfg.Auth.OIDC.Role())
 	engine, err := rbac.New(ctx, identity.Policy(a.permissions()), users, rbac.WithLogger(a.log))
 	if err != nil {
 		return err

@@ -13,10 +13,17 @@ import (
 	"github.com/aurimasniekis/go-x/sqlitedb"
 )
 
+// What the refusals below wrap, to tell them from other errors with their code:
+// errors.Is finds any 401 equal to ErrAccessEnded and any 403 to ErrNotAllowed.
+var (
+	errAccessEnded = errors.New("the caller's access ended")
+	errNotAllowed  = errors.New("the caller lost the permission")
+)
+
 // The refusals of a change whose caller may not make it any more.
 var (
-	ErrAccessEnded = apperr.New(apperr.CodeUnauthenticated, "your session or API token is no longer valid; sign in again")
-	ErrNotAllowed  = apperr.New(apperr.CodeForbidden, "you no longer have the permission for this")
+	ErrAccessEnded = apperr.Wrap(apperr.CodeUnauthenticated, errAccessEnded, "your session or API token is no longer valid; sign in again")
+	ErrNotAllowed  = apperr.Wrap(apperr.CodeForbidden, errNotAllowed, "you no longer have the permission for this")
 )
 
 // Confirm checks, inside the transaction of a write, that the caller of a
@@ -119,12 +126,12 @@ func (s *Store) Confirmation(ctx context.Context, name string) (func(context.Con
 }
 
 // refusal is the reason a refused change is audited with, or "" when err is
-// not a refusal.
+// not a refusal of its caller, such as a 403 that the change itself gave.
 func refusal(err error) string {
 	switch {
-	case errors.Is(err, ErrAccessEnded):
+	case errors.Is(err, errAccessEnded):
 		return "access_ended"
-	case errors.Is(err, ErrNotAllowed):
+	case errors.Is(err, errNotAllowed):
 		return "permission_removed"
 	}
 	return ""

@@ -6,6 +6,18 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- The audit log names a change `access_ended` or `permission_removed` only when
+  its caller was refused. A 401 or 403 that a change answers for a reason of its
+  own no longer gets such an entry.
+- Creating or revoking an API token of one's own confirms the session and the
+  account in the transaction that writes. A refused request stores nothing,
+  answers 401 and is audited with the reason `account_changed`; the entry of a
+  token that was not created names no token. Takes go-x `auth/webapi` 0.7.0.
+  With it, unlinking an identity ends its sessions, and the first single
+  sign-on of a new account puts its role in force, also when the client hangs
+  up.
+- A change stream that has ended sends no more of the changes it had already
+  read. The client gets them when it resumes.
 - Backups are made with go-x `sqlbackup` 0.1.1. If you run an application with
   data already, read the three changes first:
   - **New names.** A backup is now `starter-20260102T030405.000Z.db`, with
