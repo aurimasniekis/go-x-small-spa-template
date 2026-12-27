@@ -41,7 +41,7 @@ func TestMigrationSets(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sub", "app.db")
 	open := func(extra ...migrations.Set) *store.Store {
 		t.Helper()
-		s, err := store.Open(t.Context(), path, wrapper(t, 1), slog.New(slog.DiscardHandler), extra...)
+		s, err := store.Open(t.Context(), path, wrapper(t, 1), slog.New(slog.DiscardHandler), nil, extra...)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -78,12 +78,12 @@ func TestMigrationSets(t *testing.T) {
 
 	// A changed migration and another master key are refused.
 	one["0001_things.sql"] += "\n-- edited"
-	if s, err := store.Open(t.Context(), path, wrapper(t, 1), slog.New(slog.DiscardHandler), set("things_migrations", one)); err == nil {
+	if s, err := store.Open(t.Context(), path, wrapper(t, 1), slog.New(slog.DiscardHandler), nil, set("things_migrations", one)); err == nil {
 		_ = s.Close()
 		t.Error("an edited migration was accepted")
 	}
 	delete(one, "0002_name.sql")
-	if s, err := store.Open(t.Context(), path, wrapper(t, 2), slog.New(slog.DiscardHandler)); err == nil {
+	if s, err := store.Open(t.Context(), path, wrapper(t, 2), slog.New(slog.DiscardHandler), nil); err == nil {
 		_ = s.Close()
 		t.Error("another master key was accepted")
 	}

@@ -1026,7 +1026,9 @@ export interface paths {
         put?: never;
         /**
          * Send a failed delivery again now
-         * @description Requires `webhooks:manage`.
+         * @description It gets all its attempts again. Answers as test-webhook does; the delivery of a disabled webhook waits until that is enabled. 409 for one that is delivered or was not tried yet.
+         *
+         *     Requires `webhooks:manage`.
          */
         post: operations["retry-webhook-delivery"];
         delete?: never;
@@ -1122,7 +1124,7 @@ export interface paths {
         put?: never;
         /**
          * Send a test event now
-         * @description Answers when the endpoint did, with the delivery.
+         * @description Answers when the endpoint did, with the delivery. When that takes a few seconds longer than the webhook's timeout, because others are sent first, the answer is the delivery as it waits: pending.
          *
          *     Requires `webhooks:manage`.
          */
@@ -1418,7 +1420,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             enabled: boolean;
-            /** @description Event names or patterns; empty: all */
+            /** @description Event names, prefixes such as user.*, or *; empty: all */
             event_types: string[] | null;
             id: string;
             /** Format: date-time */
@@ -1442,6 +1444,11 @@ export interface components {
             url: string;
             /** Format: int64 */
             version: number;
+            /**
+             * Format: int64
+             * @description Events waiting to be sent, or to be tried again. Those of a disabled webhook wait until it is enabled
+             */
+            waiting: number;
         };
         IdentityRoleInfo: {
             description: string;
@@ -1534,7 +1541,7 @@ export interface components {
              */
             response_status: number;
             /**
-             * @description failed: will be tried again; dead: given up
+             * @description pending: not tried yet; failed: will be tried again; dead: given up
              * @enum {string}
              */
             status: "pending" | "succeeded" | "failed" | "dead";
@@ -1573,7 +1580,7 @@ export interface components {
             /** Format: date-time */
             created_at: string;
             enabled: boolean;
-            /** @description Event names or patterns; empty: all */
+            /** @description Event names, prefixes such as user.*, or *; empty: all */
             event_types: string[] | null;
             id: string;
             /** Format: date-time */
@@ -1595,10 +1602,15 @@ export interface components {
             url: string;
             /** Format: int64 */
             version: number;
+            /**
+             * Format: int64
+             * @description Events waiting to be sent, or to be tried again. Those of a disabled webhook wait until it is enabled
+             */
+            waiting: number;
         };
         PublishWebhookInput: {
             enabled: boolean;
-            /** @description Event names such as user.created, prefixes such as user.*, or * for all; empty: all. A change may keep other patterns the webhook already has */
+            /** @description Event names such as user.created, prefixes such as user.*, or * for all; empty: all. A change may keep names the webhook already has that no event has now */
             event_types: string[] | null;
             /**
              * Format: int64
@@ -1611,6 +1623,7 @@ export interface components {
              * @description Default 10
              */
             timeout_seconds?: number;
+            /** @description At most 2048 bytes, without a #fragment */
             url: string;
         };
         RbacPermission: {

@@ -56,8 +56,9 @@ type Store struct {
 // Open opens the database at path, creating it and its directory, and brings
 // the schema up to date: the template's and the application's migrations, then
 // those in extra. It refuses a database another process has open and a key
-// that did not create the stored keys.
-func Open(ctx context.Context, path string, kek keyring.KeyWrapper, log *slog.Logger, extra ...migrations.Set) (*Store, error) {
+// that did not create the stored keys. events are the names of all events, see
+// migrations.Sets.
+func Open(ctx context.Context, path string, kek keyring.KeyWrapper, log *slog.Logger, events []string, extra ...migrations.Set) (*Store, error) {
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return nil, fmt.Errorf("create data directory: %w", err)
 	}
@@ -65,16 +66,16 @@ func Open(ctx context.Context, path string, kek keyring.KeyWrapper, log *slog.Lo
 	if err != nil {
 		return nil, fmt.Errorf("open database %s: %w", path, err)
 	}
-	s, err := New(ctx, db, kek, log, extra...)
+	s, err := New(ctx, db, kek, log, events, extra...)
 	if err != nil {
 		return nil, errors.Join(err, db.Close())
 	}
 	return s, nil
 }
 
-// New prepares an open database.
-func New(ctx context.Context, db *sqlitedb.DB, kek keyring.KeyWrapper, log *slog.Logger, extra ...migrations.Set) (*Store, error) {
-	if err := migrate(ctx, db, log, append(migrations.Sets(), extra...)); err != nil {
+// New prepares an open database, as Open does.
+func New(ctx context.Context, db *sqlitedb.DB, kek keyring.KeyWrapper, log *slog.Logger, events []string, extra ...migrations.Set) (*Store, error) {
+	if err := migrate(ctx, db, log, append(migrations.Sets(events, log), extra...)); err != nil {
 		return nil, err
 	}
 	keys, err := keyring.Load(ctx, sqlkeystore.New(db), kek,
@@ -112,6 +113,7 @@ func migrate(ctx context.Context, db *sqlitedb.DB, log *slog.Logger, sets []migr
 		if err != nil {
 			return fmt.Errorf("load migrations of %s: %w", set.Table, err)
 		}
+		migs = append(migs, set.Go...)
 		if len(migs) == 0 {
 			continue
 		}

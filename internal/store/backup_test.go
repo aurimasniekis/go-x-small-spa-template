@@ -29,7 +29,7 @@ func running(t *testing.T) (*store.Store, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(t.Context(), dbPath, kw, quiet)
+	st, err := store.Open(t.Context(), dbPath, kw, quiet, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestBackupRelativePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	st, err := store.Open(t.Context(), "data/starter.db", kw, quiet)
+	st, err := store.Open(t.Context(), "data/starter.db", kw, quiet, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

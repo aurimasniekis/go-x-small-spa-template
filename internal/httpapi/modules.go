@@ -147,7 +147,7 @@ func AddWebhooks(ops *Operations, hooks *publish.Webhooks) {
 	Add(ops, huma.Operation{OperationID: "delete-webhook", Method: http.MethodDelete, Path: "/webhooks/{id}", Summary: "Remove a webhook and its deliveries", Tags: tags}, manage,
 		func(ctx context.Context, in *ByID) (*struct{}, error) { return nil, hooks.Delete(ctx, in.ID) })
 	Add(ops, huma.Operation{OperationID: "test-webhook", Method: http.MethodPost, Path: "/webhooks/{id}/test", Summary: "Send a test event now",
-		Description: "Answers when the endpoint did, with the delivery.", Tags: tags}, manage,
+		Description: "Answers when the endpoint did, with the delivery. When that takes a few seconds longer than the webhook's timeout, because others are sent first, the answer is the delivery as it waits: pending.", Tags: tags}, manage,
 		func(ctx context.Context, in *ByID) (*Body[publish.Delivery], error) {
 			return BodyOf(hooks.Test(ctx, in.ID))
 		})
@@ -158,16 +158,17 @@ func AddWebhooks(ops *Operations, hooks *publish.Webhooks) {
 		})
 	Add(ops, huma.Operation{OperationID: "list-webhook-deliveries", Method: http.MethodGet, Path: "/webhook-deliveries", Summary: "List deliveries, newest first", Tags: tags}, read,
 		func(ctx context.Context, in *deliveryQuery) (*Body[humakit.Page[publish.Delivery]], error) {
-			at, id, err := timeCursor(in.PageParams)
+			_, id, err := timeCursor(in.PageParams)
 			if err != nil {
 				return nil, err
 			}
-			items, err := hooks.Deliveries(ctx, publish.DeliveryQuery{WebhookID: in.WebhookID, Status: in.Status, BeforeAt: at, BeforeID: id, Limit: in.Size() + 1})
+			items, err := hooks.Deliveries(ctx, publish.DeliveryQuery{WebhookID: in.WebhookID, Status: in.Status, BeforeID: id, Limit: in.Size() + 1})
 			return BodyOf(humakit.Paginate(items, in.Size(), func(d publish.Delivery) (string, string) {
 				return strconv.FormatInt(d.CreatedAt.UnixMilli(), 10), d.ID
 			}), err)
 		})
-	Add(ops, huma.Operation{OperationID: "retry-webhook-delivery", Method: http.MethodPost, Path: "/webhook-deliveries/{id}/retry", Summary: "Send a failed delivery again now", Tags: tags}, manage,
+	Add(ops, huma.Operation{OperationID: "retry-webhook-delivery", Method: http.MethodPost, Path: "/webhook-deliveries/{id}/retry", Summary: "Send a failed delivery again now",
+		Description: "It gets all its attempts again. Answers as test-webhook does; the delivery of a disabled webhook waits until that is enabled. 409 for one that is delivered or was not tried yet.", Tags: tags}, manage,
 		func(ctx context.Context, in *ByID) (*Body[publish.Delivery], error) {
 			return BodyOf(hooks.Retry(ctx, in.ID))
 		})

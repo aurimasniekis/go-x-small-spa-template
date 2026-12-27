@@ -27,7 +27,7 @@ func wrapper() keyring.KeyWrapper {
 
 //nolint:gochecknoglobals // migrations run once per test binary
 var template = sqlitetest.NewTemplate(func(ctx context.Context, db *sqlitedb.DB) error {
-	_, err := store.New(ctx, db, wrapper(), slog.New(slog.DiscardHandler))
+	_, err := store.New(ctx, db, wrapper(), slog.New(slog.DiscardHandler), nil)
 	return err
 })
 
@@ -55,7 +55,7 @@ func Open(tb testing.TB, extra ...migrations.Set) *store.Store {
 	// power failure.
 	db := template.Open(tb, sqlitetest.Exempt(setupTx...),
 		sqlitetest.With(sqlitedb.WithSynchronous(sqlitedb.SynchronousOff)))
-	s, err := store.New(tb.Context(), db, wrapper(), slog.New(slog.DiscardHandler), extra...)
+	s, err := store.New(tb.Context(), db, wrapper(), slog.New(slog.DiscardHandler), nil, extra...)
 	if err != nil {
 		tb.Fatal(err)
 	}

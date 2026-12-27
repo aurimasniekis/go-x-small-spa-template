@@ -37,6 +37,33 @@ func moduleMigrations() []migrations.Set {
 	}
 }
 
+// coreEvents are the events of core.
+func coreEvents() []publish.EventType {
+	return []publish.EventType{
+		{Name: "user.created", Description: "An account was created."},
+		{Name: "user.updated", Description: "An account, its roles or its state changed."},
+		{Name: "user.deleted", Description: "An account was deleted."},
+	}
+}
+
+// eventNames are the names of the events of every module, on or off. The
+// migrations need them before there is a database for the modules, so a module
+// with events has to be here too; a test checks that.
+func eventNames() []string {
+	var out []string
+	for _, events := range [][]publish.EventType{
+		coreEvents(),
+		// example:begin
+		example.Events(),
+		// example:end
+	} {
+		for _, e := range events {
+			out = append(out, e.Name)
+		}
+	}
+	return out
+}
+
 // switchable is a module and whether the configuration turned it on.
 type switchable struct {
 	id    string
@@ -81,12 +108,8 @@ func (a *App) core() modules.Module {
 			httpapi.AddSettings(ops, a.Store, settings.Retention, nil)
 		},
 		Settings: []settings.Raw{settings.General, settings.Retention},
-		Events: []publish.EventType{
-			{Name: "user.created", Description: "An account was created."},
-			{Name: "user.updated", Description: "An account, its roles or its state changed."},
-			{Name: "user.deleted", Description: "An account was deleted."},
-		},
-		Kinds: map[string]rbac.Permission{"settings": identity.SettingsRead},
+		Events:   coreEvents(),
+		Kinds:    map[string]rbac.Permission{"settings": identity.SettingsRead},
 		Jobs: []scheduler.Job{
 			{Name: "housekeeping", Description: "Removes expired sessions, tokens and sign-in state, and old entries of the change feed.", Every: time.Hour, Run: a.housekeeping},
 			{Name: "retention", Description: "Deletes history older than the retention settings allow.", Every: 10 * time.Minute, Run: a.retain},
@@ -230,15 +253,42 @@ func (a *App) webhooksModule() modules.Module {
 		},
 		Operations: func(ops *httpapi.Operations) {
 			httpapi.AddWebhooks(ops, a.Webhooks)
-			httpapi.AddSettings(ops, a.Store, settings.Webhooks, a.Webhooks.Wake)
+			httpapi.AddSettings(ops, a.Store, settings.Webhooks, nil)
 		},
-		Settings: []settings.Raw{settings.Webhooks},
-		Kinds:    map[string]rbac.Permission{"webhook": identity.WebhooksRead},
-		Workers:  []func(context.Context){func(ctx context.Context) { a.Webhooks.Run(ctx) }},
-		Storage: []storage.Category{storage.Table{Name: "webhook_deliveries", Time: "created_at", Bytes: "length(payload) + length(last_error) + 100",
-			Keep: "status IN ('pending', 'failed')"}.
-			Category(a.Store, "webhook_deliveries", "Webhook deliveries", "Events sent to webhooks. A cleanup leaves those still to be sent.")},
+		Settings:  []settings.Raw{settings.Webhooks},
+		Kinds:     map[string]rbac.Permission{"webhook": identity.WebhooksRead},
+		Workers:   []func(context.Context){func(ctx context.Context) { a.Webhooks.Run(ctx) }},
+		Storage:   []storage.Category{a.deliveryStorage()},
 		TerraLink: func(l *link.Link) error { return terralink.Webhooks(a.Webhooks, a.log)(l) },
+	}
+}
+
+// deliveryStorage measures the deliveries. What is old goes by when a delivery
+// ended.
+func (a *App) deliveryStorage() storage.Category {
+	return storage.Category{
+		ID: "webhook_deliveries", Label: "Webhook deliveries",
+		Description: "Events sent to webhooks. A cleanup goes by the end of a delivery and leaves those still to be sent.",
+		Usage: func(ctx context.Context) (u storage.Usage, err error) {
+			u.Count, u.Bytes, u.OldestAt, err = a.Webhooks.Size(ctx)
+			return u, err
+		},
+		Due: func(ctx context.Context, before time.Time) (am storage.Amount, err error) {
+			am.Count, am.Bytes, err = a.Webhooks.PurgePreview(ctx, before)
+			return am, err
+		},
+		Clean: func(ctx context.Context, before time.Time) (am storage.Amount, err error) {
+			check, err := a.Store.Confirmation(ctx, "storage.cleanup")
+			if err != nil {
+				return am, err
+			}
+			am.Count, am.Bytes, err = a.Webhooks.Purge(ctx, before, check)
+			if am.Count == 0 {
+				// Nothing went, so there is no cleanup to record, only a refusal.
+				a.Store.Refused(context.WithoutCancel(ctx), "storage.cleanup", err)
+			}
+			return am, err
+		},
 	}
 }
 

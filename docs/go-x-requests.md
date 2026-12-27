@@ -32,22 +32,16 @@ Ordered by how much duplicated code they remove.
 
 ## 2. `webhook`: outgoing webhooks
 
-- **Now:** `webhook` v0.2.0 is released. It looks up the network rules at each
-  send (`WithNetworkPolicy`) and can purge in the caller's transaction
-  (`PurgeTx`). The template does not use it yet: it still has its own signing,
-  retries and delivery history. New and changed webhooks are already held to the
-  module's limits on filters and URLs.
-- **Needed:** enqueue in the caller's transaction, event patterns, HMAC
-  signature with a timestamp, growing pauses with a limit, `netpolicy` on every
-  connection including redirects, manual retry, retention.
-- **Use cases:** several applications; here `internal/publish`.
-- **API:** `webhook.New(db, keyring, policy, opts...)`, `Enqueue(ctx, tx, Event)`,
-  `Run(ctx)`, `Sign`, `Verify(secret, header, body, now, tolerance)`.
-- **Compatibility:** new package; the header name must be configurable, since
-  existing receivers check the one they know.
-- **Consumer:** `hooks.Enqueue(ctx, tx, webhook.Event{Type: "user.created", Data: …})`.
-- **Tests:** a rolled-back transaction sends nothing; a private address is
-  refused after a DNS change; an old signature fails; a restart continues.
+**Done in `webhook` v0.2.0**, which this template uses through
+`internal/publish`. Two things still differ and stay in the template:
+
+- `Retry` starts the count of attempts again only for a finished delivery. For
+  one that waits for its next attempt the template sets the count to 0 itself,
+  in the same transaction. An option of `Retry` would replace that write to the
+  module's table.
+- The size of what `PurgeTx` removes is measured here, with a copy of the
+  module's selection, so that a cleanup can say how much went. If `PurgeTx`
+  returned the bytes, as `auditchain.PruneMeasured` does, the copy could go.
 
 ## 3. `settings`: typed sections with secrets
 

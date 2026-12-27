@@ -16,6 +16,9 @@ package migrations
 import (
 	"embed"
 	"io/fs"
+	"log/slog"
+
+	"github.com/aurimasniekis/go-x/sqlmigrate"
 )
 
 //go:embed core/*.sql
@@ -31,11 +34,19 @@ type Set struct {
 	// Table records what was applied.
 	Table string
 	Files fs.FS
+	// Go are migrations of the same series that SQL alone cannot make. No file
+	// may have the version of one.
+	Go []sqlmigrate.Migration
 }
 
-// Sets returns the core and the application set, in the order they run.
-func Sets() []Set {
-	return []Set{{"schema_migrations", sub(core, "core")}, {"app_migrations", sub(app, "app")}}
+// Sets returns the core and the application set, in the order they run. events
+// are the names of the events that every module publishes, also those that are
+// off: version 3 of the core set, in webhooks.go, needs them.
+func Sets(events []string, log *slog.Logger) []Set {
+	return []Set{
+		{Table: "schema_migrations", Files: sub(core, "core"), Go: []sqlmigrate.Migration{moveWebhooks(events, log)}},
+		{Table: "app_migrations", Files: sub(app, "app")},
+	}
 }
 
 func sub(f fs.FS, dir string) fs.FS {

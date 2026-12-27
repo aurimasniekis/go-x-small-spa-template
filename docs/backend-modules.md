@@ -39,7 +39,9 @@ default because they talk to other systems. `GET /features` tells the interface.
    work of the server's own marks its context with `store.System` or
    `store.Unconfirmed`. Never write for a request with `st.DB.Tx` or
    `st.Write()`: they do not confirm the caller.
-2. Put its tables into `migrations`. Released migrations are never edited.
+2. Put its tables into `migrations`. Released migrations are never edited. If
+   it has events, add them to `eventNames` in `internal/app/modules.go`: the
+   migration of stored webhooks needs the names before the modules exist.
 3. Declare the operations with `httpapi.Add`, each with a rule.
 4. Return a `modules.Module` and add it in `internal/app/modules.go`, with a
    switch in `internal/config` if it should have one.
