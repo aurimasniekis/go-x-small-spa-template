@@ -9,11 +9,11 @@ import (
 	"log/slog"
 	"maps"
 	"math"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/aurimasniekis/go-pulse/pkg/pulse"
+	"github.com/aurimasniekis/go-pulse/pkg/pulse/envelope"
 	"github.com/aurimasniekis/go-pulse/pkg/pulse/pulseoutbox"
 	"github.com/nats-io/nats.go"
 
@@ -97,7 +97,6 @@ type Pulse struct {
 
 	mu       sync.Mutex
 	enabled  bool
-	prefix   string            // of the settings applied last
 	applied  [sha256.Size]byte // key of the connection in use
 	applyErr string            // why the stored settings are not in use
 	sendErr  string            // of the latest publish, if it failed
@@ -182,7 +181,10 @@ func (s sender) send(ctx context.Context, m outbox.Message) error {
 	err := s.p.sw.Publish(ctx, m)
 	s.p.mu.Lock()
 	defer s.p.mu.Unlock()
-	if s.p.sendErr = ""; err != nil {
+	// An event whose subject is not valid says nothing about the connection or
+	// the settings as they are now. A stored prefix that is wrong is named by
+	// Status.
+	if s.p.sendErr = ""; err != nil && envelope.ValidateSubject(m.Subject) == nil {
 		s.p.sendErr = err.Error()
 	}
 	if err == nil || errors.Is(err, natsoutbox.ErrNotConnected) || natsoutbox.IsPermanent(err) {
@@ -226,10 +228,6 @@ func (p *Pulse) apply(ctx context.Context, again bool) error {
 	}
 	p.mu.Lock()
 	p.enabled = t.enabled
-	if p.prefix != t.prefix {
-		// The latest error may be about the earlier subjects.
-		p.prefix, p.sendErr = t.prefix, ""
-	}
 	same := p.applied == t.key()
 	p.mu.Unlock()
 	up := p.sw.Status().State == natsoutbox.StateConnected
@@ -449,9 +447,7 @@ func (p *Pulse) Status(ctx context.Context) (PulseStatus, error) {
 	}
 	s.Pending, s.Published, s.Dead = st.Pending, st.Published, st.Dead
 	for _, f := range st.RecentFailures {
-		// An event given up under an earlier prefix says nothing about the
-		// settings as they are now.
-		if f.DeadAt.IsZero() || strings.HasPrefix(f.Subject, t.prefix+".") {
+		if envelope.ValidateSubject(f.Subject) == nil { // as in send
 			s.LastError = f.LastError
 			break
 		}
