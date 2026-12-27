@@ -37,7 +37,7 @@ var version, commit, date string
 func main() {
 	cli.Main(cli.Dispatch(
 		cli.Command{Name: "serve", Summary: "run the server", Run: serve},
-		cli.Command{Name: "backup", Summary: "write a consistent copy of the database to <data dir>/backups and prune old copies; safe while serve runs", Run: backup},
+		cli.Command{Name: "backup", Summary: "write a verified copy of the database and its manifest to <data dir>/backups and prune old ones; safe while serve runs", Run: backup},
 		cli.Command{Name: "create-admin", Summary: "create an administrator; the password is read from standard input", Run: createAdmin},
 		cli.Command{Name: "config", Summary: "print an example configuration file, or the environment variables with -env", Run: printConfig},
 		cli.Command{Name: "openapi", Summary: "print the OpenAPI document", Run: openapi},
@@ -106,7 +106,7 @@ func backup(ctx context.Context, args []string, stdout, stderr io.Writer) error 
 	if *dir == "" {
 		*dir = cfg.BackupDir()
 	}
-	path, err := store.Backup(ctx, cfg.DatabasePath(), *dir, *keep, time.Now())
+	path, err := store.Backup(ctx, cfg.DatabasePath(), *dir, *keep, time.Now(), log)
 	if path != "" {
 		log.Info("backup written", "file", path, "keep", *keep)
 		fmt.Fprintln(stdout, path)

@@ -145,6 +145,10 @@ func (s *Scheduler) Trigger(ctx context.Context, name string) (Status, error) {
 	if held == nil {
 		return Status{}, apperr.New(apperr.CodeNotFound, "no such job")
 	}
+	// Answered before anything is waited for. go-x checks again at the start.
+	if slices.ContainsFunc(s.core.Status(), func(t jobs.TaskStatus) bool { return t.Name == name && t.Running }) {
+		return Status{}, ErrRunning
+	}
 	// The run waits for this lock, so it does nothing before its entry is stored.
 	held.mu.Lock()
 	defer held.mu.Unlock()

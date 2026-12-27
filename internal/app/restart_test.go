@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"log/slog"
 	"net/http"
 	"path/filepath"
 	"testing"
@@ -21,7 +22,7 @@ func TestRestartAndRestore(t *testing.T) {
 	s.Restart()
 	admin.Want(http.StatusOK, "GET", "/api/v1/users", nil, nil)
 
-	copied, err := store.Backup(t.Context(), cfg.DatabasePath(), cfg.BackupDir(), 3, time.Now())
+	copied, err := store.Backup(t.Context(), cfg.DatabasePath(), cfg.BackupDir(), 3, time.Now(), slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

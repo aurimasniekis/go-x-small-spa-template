@@ -1,32 +1,57 @@
 package store_test
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/aurimasniekis/go-x/keyring"
+	"github.com/aurimasniekis/go-x/sqlbackup"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
-func TestBackupBesideRunningStore(t *testing.T) {
+var quiet = slog.New(slog.DiscardHandler)
+
+// running opens a database as serve does, and returns its path.
+func running(t *testing.T) (*store.Store, string) {
+	t.Helper()
 	dbPath := filepath.Join(t.TempDir(), "starter.db")
 	kw, err := keyring.NewLocalWrapper(keyring.GenerateKEK())
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Open takes the single-writer lock, as serve does.
-	st, err := store.Open(t.Context(), dbPath, kw, slog.New(slog.DiscardHandler))
+	st, err := store.Open(t.Context(), dbPath, kw, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	return st, dbPath
+}
+
+func names(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, e := range entries {
+		out = append(out, e.Name())
+	}
+	return out
+}
+
+func TestBackupBesideRunningStore(t *testing.T) {
+	st, dbPath := running(t)
 	if _, err := st.Write().ExecContext(t.Context(), "CREATE TABLE backup_probe (n INTEGER)"); err != nil {
 		t.Fatal(err)
 	}
@@ -66,25 +91,36 @@ func TestBackupBesideRunningStore(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "backups")
 	start := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	var last string
+	var err error
 	for i := range 5 {
-		last, err = store.Backup(t.Context(), dbPath, dir, 3, start.Add(time.Duration(i)*time.Second))
+		last, err = store.Backup(t.Context(), dbPath, dir, 3, start.Add(time.Duration(i)*time.Second), quiet)
 		if err != nil {
 			t.Fatalf("backup %d: %v", i, err)
 		}
 	}
 
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
+	want := []string{}
+	for _, s := range []string{"07", "08", "09"} {
+		name := "starter-20260102T0304" + s + ".000Z.db"
+		want = append(want, name, name+".manifest.json")
 	}
-	if len(entries) != 3 {
-		t.Fatalf("kept %d files, want 3: %v", len(entries), entries)
+	if got := names(t, dir); !slices.Equal(got, want) {
+		t.Fatalf("kept %v, want %v", got, want)
 	}
-	if want := "starter-20260102T030409Z.db"; entries[2].Name() != want || filepath.Base(last) != want {
-		t.Errorf("newest = %s (returned %s), want %s", entries[2].Name(), last, want)
+	if filepath.Base(last) != want[4] {
+		t.Errorf("returned %s, want %s", last, want[4])
 	}
-	if entries[0].Name() != "starter-20260102T030407Z.db" {
-		t.Errorf("oldest kept = %s", entries[0].Name())
+	for path, mode := range map[string]os.FileMode{dir: 0o700, last: 0o600, sqlbackup.ManifestPath(last): 0o600} {
+		if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != mode {
+			t.Errorf("%s: mode %v, %v; want %v", filepath.Base(path), fi.Mode().Perm(), err, mode)
+		}
+	}
+	man, err := sqlbackup.ReadManifest(last)
+	if err != nil || man.SchemaVersion < 1 {
+		t.Errorf("manifest %+v, %v", man, err)
+	}
+	if sound, err := store.CheckBackup(t.Context(), last); !sound || err != nil {
+		t.Errorf("the newest backup does not check: %v", err)
 	}
 
 	cp, err := sql.Open("sqlite", "file:"+last+"?mode=ro")
@@ -92,10 +128,6 @@ func TestBackupBesideRunningStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer cp.Close()
-	var res string
-	if err := cp.QueryRow("PRAGMA integrity_check").Scan(&res); err != nil || res != "ok" {
-		t.Fatalf("integrity_check = %q, %v", res, err)
-	}
 	var rows int
 	if err := cp.QueryRow("SELECT count(*) FROM backup_probe").Scan(&rows); err != nil {
 		t.Fatal(err)
@@ -105,67 +137,151 @@ func TestBackupBesideRunningStore(t *testing.T) {
 	}
 }
 
-func TestBackupPartialFiles(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "starter.db")
-	kw, _ := keyring.NewLocalWrapper(keyring.GenerateKEK())
-	st, err := store.Open(t.Context(), dbPath, kw, slog.New(slog.DiscardHandler))
+// The data directory of the default configuration is a relative path.
+func TestBackupRelativePaths(t *testing.T) {
+	t.Chdir(t.TempDir())
+	kw, err := keyring.NewLocalWrapper(keyring.GenerateKEK())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(t.Context(), "data/starter.db", kw, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
+	path, err := store.Backup(t.Context(), "data/starter.db", "data/backups", 1, time.Now(), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare := filepath.Join("data", "backups", "old.db")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(bare, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{path, bare} {
+		if sound, err := store.CheckBackup(t.Context(), p); !sound || err != nil {
+			t.Errorf("%s: %v", p, err)
+		}
+	}
+}
+
+// What a run that died left behind goes after a day.
+func TestBackupPartialFiles(t *testing.T) {
+	_, dbPath := running(t)
 	dir := t.TempDir()
-	stale := filepath.Join(dir, "starter-old.partial")
-	fresh := filepath.Join(dir, "starter-new.partial")
+	now := time.Now()
+	stale, fresh := filepath.Join(dir, ".partial-1"), filepath.Join(dir, ".partial-2")
 	for _, p := range []string{stale, fresh} {
-		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+		if err := os.Mkdir(p, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p, "database"), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	now := time.Now()
-	if err := os.Chtimes(stale, now.Add(-3*time.Hour), now.Add(-3*time.Hour)); err != nil {
+	for _, p := range []string{filepath.Join(stale, "database"), stale} {
+		at := now.Add(-25 * time.Hour)
+		if err := os.Chtimes(p, at, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := store.Backup(t.Context(), dbPath, dir, 3, now, quiet); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Backup(t.Context(), dbPath, dir, 3, now); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(stale); err == nil {
-		t.Error("a stale partial file was kept")
-	}
-	if _, err := os.Stat(fresh); err != nil {
-		t.Error("a recent partial file was removed")
-	}
-	left, _ := filepath.Glob(filepath.Join(dir, "*.partial"))
-	if len(left) != 1 {
-		t.Errorf("partial files left behind: %v", left)
+	if got := names(t, dir); len(got) != 3 || got[0] != ".partial-2" {
+		t.Errorf("left %v", got)
 	}
 }
 
 func TestBackupPruneLeavesOtherFiles(t *testing.T) {
-	dbPath := filepath.Join(t.TempDir(), "starter.db")
-	kw, _ := keyring.NewLocalWrapper(keyring.GenerateKEK())
-	st, err := store.Open(t.Context(), dbPath, kw, slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = st.Close() })
+	_, dbPath := running(t)
 	dir := t.TempDir()
-	other := filepath.Join(dir, "notes.txt")
-	if err := os.WriteFile(other, []byte("x"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
-	for i := range 3 {
-		if _, err := store.Backup(t.Context(), dbPath, dir, 1, now.Add(time.Duration(i)*time.Minute)); err != nil {
+	// A file of another kind, and copies without a manifest: what older
+	// versions wrote, and one somebody copied without it.
+	others := []string{"notes.txt", "starter-20250101T000000Z.db", "starter-20250101T000000.000Z.db"}
+	for _, name := range others {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o600); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if _, err := os.Stat(other); err != nil {
-		t.Error("pruning removed an unrelated file")
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for i := range 3 {
+		if _, err := store.Backup(t.Context(), dbPath, dir, 1, now.Add(time.Duration(i)*time.Minute), quiet); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if m, _ := filepath.Glob(filepath.Join(dir, "starter-*.db")); len(m) != 1 {
-		t.Errorf("kept %v, want one", m)
+	want := append([]string{"starter-20260102T030605.000Z.db", "starter-20260102T030605.000Z.db.manifest.json"}, others...)
+	slices.Sort(want)
+	if got := names(t, dir); !slices.Equal(got, want) {
+		t.Errorf("kept %v, want %v", got, want)
 	}
-	if _, err := store.Backup(t.Context(), dbPath, dir, 0, now); err == nil {
+	if _, err := store.Backup(t.Context(), dbPath, dir, 0, now, quiet); err == nil {
 		t.Error("keep 0 accepted")
+	}
+}
+
+// damaged writes a database and then overwrites its later pages.
+type damaged struct{}
+
+func (damaged) Snapshot(ctx context.Context, dst string) error {
+	db, err := sql.Open("sqlite", dst)
+	if err != nil {
+		return err
+	}
+	_, err = db.ExecContext(ctx, `CREATE TABLE t (x TEXT);
+		WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 500)
+		INSERT INTO t SELECT printf('%0200d', i) FROM n`)
+	if err = errors.Join(err, db.Close()); err != nil {
+		return err
+	}
+	b, err := os.ReadFile(dst)
+	if err != nil {
+		return err
+	}
+	for i := len(b) / 2; i < len(b); i++ {
+		b[i] = 0xa5
+	}
+	return os.WriteFile(dst, b, 0o600)
+}
+
+func TestDamagedBackupLeavesNothing(t *testing.T) {
+	_, dbPath := running(t)
+	dir := t.TempDir()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	for i := range 2 {
+		if _, err := store.Backup(t.Context(), dbPath, dir, 2, now.Add(time.Duration(i)*time.Minute), quiet); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := names(t, dir)
+	path, err := store.BackupFrom(t.Context(), damaged{}, dir, 1, now.Add(time.Hour), quiet)
+	if !errors.Is(err, sqlbackup.ErrIntegrity) || path != "" {
+		t.Errorf("got %q, %v", path, err)
+	}
+	if got := names(t, dir); !slices.Equal(got, before) {
+		t.Errorf("left %v, want %v", got, before)
+	}
+}
+
+// After the clock went back, the copy just made is not the newest by time.
+func TestBackupKeepsNewCopyWhenClockWentBack(t *testing.T) {
+	_, dbPath := running(t)
+	dir := t.TempDir()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
+	later, err := store.Backup(t.Context(), dbPath, dir, 1, now.Add(time.Hour), quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	made, err := store.Backup(t.Context(), dbPath, dir, 1, now, quiet)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{made, later} {
+		if _, err := os.Stat(path); err != nil {
+			t.Error(err)
+		}
 	}
 }

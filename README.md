@@ -46,7 +46,8 @@ token for the setup page. With Docker: `make docker`, then see `compose.yaml`.
 Everything is configured with `starter.yaml` or environment variables:
 [docs/reference/environment.md](docs/reference/environment.md). Back up the data
 directory **with its master key**; without the key stored secrets are lost.
-`make backup` copies the database while the server runs.
+`make backup` copies the database while the server runs; see
+[how to restore one](docs/getting-started.md#restore-a-backup).
 
 ## Develop
 
