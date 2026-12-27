@@ -31,10 +31,10 @@ First version.
   - **Applications with modules of their own:** add the events of each module to
     `eventNames` in `internal/app/modules.go` before the first start. Otherwise
     old filters in other forms, such as `*.created`, lose the events of your
-    modules, and a webhook that has no other events is disabled. Columns you added to `webhook_deliveries` are not kept, and a core
-    migration of your own with version 3 collides with the move. After the start,
-    the log lines that begin with `webhooks:` name each webhook that was changed
-    or disabled.
+    modules, and a webhook that has no other events is disabled. Columns you
+    added to `webhook_deliveries` are not kept, and a core migration of your own
+    with version 3 collides with the move. After the start, the log lines that
+    begin with `webhooks:` name each webhook that was changed or disabled.
 - From now on events that wait for a webhook when it is disabled stay, and are
   sent when it is enabled again. The webhooks page and `waiting` in the API say
   how many wait.
@@ -86,8 +86,8 @@ First version.
     Also delete `starter-*.partial` files left by an interrupted backup: they
     are not removed any more.
 - The backup command checks the integrity of the new copy before it writes the
-  manifest, and then verifies the copy against it. A copy that fails is removed, the command fails and no older backup
-  is deleted. It also deletes no older backup when `--keep` or more of them are
+  manifest, and then verifies the copy against it. A copy that fails is removed,
+  the command fails and no older backup is deleted. It also deletes no older backup when `--keep` or more of them are
   dated later than the new one, which happens after the clock went back. What
   an interrupted backup leaves in a `.partial-*` directory is removed by a later
   run after 24 hours. The command prints the full path of the copy.
