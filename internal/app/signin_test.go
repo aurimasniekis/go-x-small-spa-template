@@ -215,9 +215,10 @@ func TestRevokedTokenEndsListen(t *testing.T) {
 	issued := issue(t, admin, "*", "*")
 	stream := listen(t, s, issued.Token)
 	ended := make(chan struct{})
+	var rest []byte
 	go func() {
 		defer close(ended)
-		_, _ = io.Copy(io.Discard, stream)
+		rest, _ = io.ReadAll(stream)
 	}()
 	select { // a good token stays through its checks
 	case <-ended:
@@ -227,6 +228,9 @@ func TestRevokedTokenEndsListen(t *testing.T) {
 	admin.Want(http.StatusNoContent, "DELETE", "/api/v1/auth/tokens/"+issued.ID, nil, nil)
 	select {
 	case <-ended:
+		if !strings.Contains(string(rest), `"result"`) {
+			t.Errorf("the subscription ended with %q", rest)
+		}
 	case <-time.After(soon):
 		t.Error("the subscription stayed open")
 	}

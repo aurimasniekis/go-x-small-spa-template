@@ -53,12 +53,20 @@ type Users struct {
 	hasher   *password.Hasher
 	sessions *session.Manager
 	tokens   *token.Manager[webapi.TokenScope]
-	engine   *rbac.Engine
+	access   Access
+}
+
+// Access answers permission questions from the stored roles.
+type Access interface {
+	// Changing is called before a change to the stored roles is committed. The
+	// function it returns loads them and is called once the transaction ended,
+	// whether it committed or not.
+	Changing() func(context.Context) error
 }
 
 // NewUsers returns the account service.
-func NewUsers(st *Store, h *password.Hasher, s *session.Manager, t *token.Manager[webapi.TokenScope], e *rbac.Engine) *Users {
-	return &Users{store: st, hasher: h, sessions: s, tokens: t, engine: e}
+func NewUsers(st *Store, h *password.Hasher, s *session.Manager, t *token.Manager[webapi.TokenScope], a Access) *Users {
+	return &Users{store: st, hasher: h, sessions: s, tokens: t, access: a}
 }
 
 const userColumns = `u.id, u.username, u.display_name, u.disabled, u.password_hash <> '', u.totp_enabled, u.created_at, u.updated_at,
@@ -195,13 +203,16 @@ func (s *Users) record(ctx context.Context, tx *sqlitedb.Tx, action string, u Us
 // ErrSetUp is returned by CreateFirst when an account exists.
 var ErrSetUp = apperr.New(apperr.CodeNotFound, "the server is already set up")
 
-// reloadOnCommit has the new roles in force before the change is announced,
-// so that no open change stream is asked about it with the old ones. Call it
-// before record. The function it returns gives the outcome after the commit.
-func (s *Users) reloadOnCommit(ctx context.Context, tx *sqlitedb.Tx) func() error {
-	var err error
-	tx.AfterCommit(func() { err = s.engine.Reload(context.WithoutCancel(ctx)) })
-	return func() error { return err }
+// changeRoles is a transaction that changes who holds what. No open change
+// stream is answered between its commit and the new roles.
+func (s *Users) changeRoles(ctx context.Context, name string, fn func(*sqlitedb.Tx) error) (err error) {
+	load := s.access.Changing()
+	defer func() {
+		if lerr := load(ctx); err == nil {
+			err = lerr
+		}
+	}()
+	return s.store.db.Tx(ctx, name, fn)
 }
 
 // Create adds an account.
@@ -234,8 +245,7 @@ func (s *Users) create(ctx context.Context, in UserInput, allowed func(*sqlitedb
 		return User{}, err
 	}
 	var u User
-	var reloaded func() error
-	err = s.store.db.Tx(ctx, "user.create", func(tx *sqlitedb.Tx) error {
+	err = s.changeRoles(ctx, "user.create", func(tx *sqlitedb.Tx) error {
 		if allowed != nil {
 			if err := allowed(tx); err != nil {
 				return err
@@ -248,13 +258,12 @@ func (s *Users) create(ctx context.Context, in UserInput, allowed func(*sqlitedb
 		if u, err = getUser(ctx, tx, n.ID); err != nil {
 			return err
 		}
-		reloaded = s.reloadOnCommit(ctx, tx)
 		return s.record(ctx, tx, "create", u, map[string]any{"roles": u.Roles})
 	})
 	if err != nil {
 		return User{}, err
 	}
-	return u, reloaded()
+	return u, nil
 }
 
 // Update replaces what an administrator controls on an account. A new
@@ -265,8 +274,7 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 		return User{}, err
 	}
 	var u User
-	var reloaded func() error
-	err = s.store.db.Tx(ctx, "user.update", func(tx *sqlitedb.Tx) error {
+	err = s.changeRoles(ctx, "user.update", func(tx *sqlitedb.Tx) error {
 		cur, err := getUser(ctx, tx, id)
 		if err != nil {
 			return err
@@ -296,7 +304,6 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 		if u, err = getUser(ctx, tx, id); err != nil {
 			return err
 		}
-		reloaded = s.reloadOnCommit(ctx, tx)
 		return s.record(ctx, tx, "update", u, map[string]any{
 			"roles": u.Roles, "disabled": u.Disabled, "password_changed": hash != "",
 		})
@@ -304,7 +311,7 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 	if err != nil {
 		return User{}, err
 	}
-	return u, reloaded()
+	return u, nil
 }
 
 // ResetTwoFactor turns a user's second factor off, for a lost device, and ends
@@ -336,8 +343,7 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	var reloaded func() error
-	err = s.store.db.Tx(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
+	return s.changeRoles(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
 		u, err := getUser(ctx, tx, id)
 		if err != nil {
 			return err
@@ -356,11 +362,6 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 		if err := keepAdmin(ctx, tx); err != nil {
 			return err
 		}
-		reloaded = s.reloadOnCommit(ctx, tx)
 		return s.record(ctx, tx, "delete", u, nil)
 	})
-	if err != nil {
-		return err
-	}
-	return reloaded()
 }

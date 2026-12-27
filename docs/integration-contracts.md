@@ -16,7 +16,7 @@ what is stable and why. Everything is below `/api/v1`.
 | Lists | complete: `{items: []}`; paged: `{items: [], next_cursor?}` with `limit` and `cursor` |
 | Versions | `ETag` on resources that can be edited, `If-Match` on `PUT`; 412 when someone else was faster |
 | Secrets | never returned. `has_<secret>` says one is stored; leaving the field out keeps it; `clear_<secret>: true` removes it |
-| Live changes | SSE `GET /changes` (go-x `changefeed`): `position`, `change {seq,type,id,action}`, `gap`. A change is sent only if the caller may see it at that moment: the roles as they are now and, with a token, its scope. The connection closes, with no last event, when the session or token ends (checked every 30 s, at once after a sign-out) and when the server shuts down: reconnect |
+| Live changes | SSE `GET /changes` (go-x `changefeed`): `position`, `change {seq,type,id,action}`, `gap`. A change is sent only if the caller may see it by the current roles and, with a token, its scope. While a change to the accounts is being applied the stream waits; if the roles cannot be loaded, it waits until a retry succeeds. The connection closes, with no last event, when the session or token ends (checked every 30 s, at once after a sign-out) and when the server shuts down: reconnect |
 
 ## Endpoints
 
@@ -33,7 +33,7 @@ what is stable and why. Everything is below `/api/v1`.
 | `GET /audit-events`, `POST /audit-events/verify` | audit | filters `action, actor_id, target_kind, target_id, outcome, since, until` |
 | `GET /jobs`, `POST /jobs/{name}/run` | jobs | `{name, description, interval_seconds, running, last_run_at, last_duration_ms, last_error, next_run_at, runs, failures}`; run answers 202 at once, 409 while the job is running |
 | `GET /storage`, `POST /storage/{category}/cleanup` | storage | `{database: {size_bytes, wal_bytes}, disk: {total_bytes, free_bytes}, categories: [{id,label,description,count,bytes,oldest_at,cleanable}], checked_at}`; cleanup takes `{older_than_days, dry_run}`, both required, and answers `{count, bytes, dry_run}` |
-| `GET /mcp-tools`, `GET /mcp-activity`, `POST /mcp` (at the root, not below the prefix) | mcp | tools come from the OpenAPI document; `POST /mcp` accepts API tokens only, never the session cookie. A `subscriptions/listen` ends with its token, checked every 30 s |
+| `GET /mcp-tools`, `GET /mcp-activity`, `POST /mcp` (at the root, not below the prefix) | mcp | tools come from the OpenAPI document; `POST /mcp` accepts API tokens only, never the session cookie. A `subscriptions/listen` ends with its token, checked every 30 s; a tool call already running finishes and is answered |
 | `GET /pulse/status`, `POST /pulse/test` | pulse | |
 | `/webhooks`, `/webhooks/{id}`, `/webhooks/{id}/test`, `/webhooks/{id}/rotate-secret`, `/webhook-deliveries`, `/webhook-deliveries/{id}/retry`, `/event-types` | webhooks | versioned; create and rotate-secret answer with `secret`, which is shown only then |
 | `GET /terralink` | terralink | what the Link serves, its resource types and their attributes |

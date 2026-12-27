@@ -12,7 +12,6 @@ import (
 	"os"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -79,20 +78,19 @@ type App struct {
 	features map[string]bool
 	sessions *session.Manager
 	auth     *webapi.API
-	tokens   *token.Manager[webapi.TokenScope]
-	// rights says what a user holds now. A pointer that can be swapped, so
-	// that tests can change what a role means while streams are open.
-	rights   atomic.Pointer[rbac.Engine]
-	health   *health.Checker
-	metrics  *metrics.Metrics // nil: off
-	storage  *storage.Service
-	relay    *outbox.Relay // nil: pulse is off
-	mcp      *mcpapi.Server
-	link     *link.Frozen
-	recheck  time.Duration // of an open stream's session or token
-	handler  http.Handler
-	mgmt     http.Handler
-	listener net.Listener
+	rights   *rights // what users hold, for open streams
+	// tokenScope returns what an API token is limited to.
+	tokenScope func(ctx context.Context, id string) ([]rbac.Permission, error)
+	health     *health.Checker
+	metrics    *metrics.Metrics // nil: off
+	storage    *storage.Service
+	relay      *outbox.Relay // nil: pulse is off
+	mcp        *mcpapi.Server
+	link       *link.Frozen
+	recheck    time.Duration // of an open stream's session or token
+	handler    http.Handler
+	mgmt       http.Handler
+	listener   net.Listener
 }
 
 // Options tune New.
@@ -222,16 +220,20 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	a.tokens = tokens
+	a.tokenScope = func(ctx context.Context, id string) ([]rbac.Permission, error) {
+		t, err := tokens.Get(ctx, id)
+		return t.Scope.Permissions, err
+	}
 	users := identity.NewStore(a.Store)
 	users.JITRole = rbac.Role(a.cfg.Auth.OIDC.Role())
 	engine, err := rbac.New(ctx, identity.Policy(a.permissions()), users, rbac.WithLogger(a.log))
 	if err != nil {
 		return err
 	}
-	a.rights.Store(engine)
-	a.Users = identity.NewUsers(users, hasher, a.sessions, tokens, engine)
+	a.rights = newRights(ctx, engine, a.log)
+	a.Users = identity.NewUsers(users, hasher, a.sessions, tokens, a.rights)
 	if err := a.bootstrap(ctx); err != nil {
+		a.rights.close()
 		return err
 	}
 	throttle := ratelimit.NewBackoff(sqlstore.Backoff(a.Store.DB))
@@ -332,7 +334,7 @@ func (a *App) routes(info buildinfo.Info) error {
 	// The stream ends with the session or token that opened it, and when the
 	// server begins to shut down.
 	whileValid := a.auth.EndWithSession(webapi.WithRecheck(a.recheck))
-	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(whileValid(a.withScope(untilDraining(changes)))))
+	api.Handle("GET "+httpapi.Prefix+"/changes", httpapi.SignedIn().Guard(whileValid(a.withListener(untilDraining(changes)))))
 	api.HandleFunc("/", notFound)
 	authed := a.authenticate(api)
 
@@ -343,14 +345,12 @@ func (a *App) routes(info buildinfo.Info) error {
 		mux.HandleFunc(p, notFound)
 	}
 	if a.features["mcp"] {
-		h, err := a.mcp.Build(a.API.OpenAPI(), authed, info.Version)
+		h, err := a.mcp.Build(a.API.OpenAPI(), authed, info.Version, whileValid)
 		if err != nil {
 			return err
 		}
 		// Only API tokens: a browser session cannot call tools.
-		// A subscription stays open, so it ends with its token too. That
-		// covers every request: the SDK, not a header, says which one stays.
-		mux.Handle(mcpapi.Path, a.auth.Bearer()(whileValid(h)))
+		mux.Handle(mcpapi.Path, a.auth.Bearer()(h))
 	} else {
 		mux.HandleFunc(mcpapi.Path, notFound)
 	}
@@ -577,5 +577,6 @@ func (a *App) Close() error {
 	if a.Pulse != nil {
 		a.Pulse.Close()
 	}
+	a.rights.close()
 	return a.Store.Close()
 }
