@@ -5,6 +5,10 @@ import (
 	"sync"
 
 	"github.com/aurimasniekis/go-x/auth/rbac"
+	"github.com/aurimasniekis/go-x/auth/session"
+	"github.com/aurimasniekis/go-x/auth/webapi"
+
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 )
 
 // AuditBytes gives the size expression of an audit event to the tests, so they
@@ -31,6 +35,12 @@ func RedefineRoles(a *App) (define func(rbac.Role, []rbac.Permission)) {
 		changed[r] = p
 	}
 }
+
+// WrapUsers puts wrap between the sign-in API and the user store.
+func WrapUsers(o *Options, wrap func(*identity.Store) webapi.UserStore) { o.wrapUsers = wrap }
+
+// Sessions is the server's session manager.
+func Sessions(a *App) *session.Manager { return a.sessions }
 
 // FailTokenScope makes the look up of what a token is limited to fail.
 func FailTokenScope(a *App, err error) {
