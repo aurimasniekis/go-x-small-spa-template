@@ -6,6 +6,11 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- A change is stored only while its caller may make it. The transaction that
+  writes confirms the session or API token, the account and the permission.
+  Otherwise nothing is stored, the answer is 401 when the session or token has
+  ended (also for a disabled account) and 403 when only the permission is gone,
+  and the audit log has the change as `denied`.
 - An open change stream follows the caller's roles, with a session and with an
   API token, which still hears no more than its scope. After a role is removed
   or the account is disabled, the stream names no change made later that the
@@ -16,11 +21,12 @@ First version.
 - An MCP `subscriptions/listen` ends within 30 seconds of its token being
   revoked or expiring, or its owner being disabled. A tool call already running
   then finishes and is answered.
-- Take go-x `auth/webapi` 0.5.1 and `auth/session` 0.7.0. The account store
+- Take go-x `auth/webapi` 0.5.2 and `auth/session` 0.7.0. The account store
   confirms the session and the account in the transaction that stores a change
   of the password, two-factor sign-in, recovery codes or linked identities. A
   refused change stores nothing, answers 401 (linking an identity redirects
-  with `sso_error=failed`) and is audited with the reason `account_changed`.
+  with `sso_error=failed`) and is audited with the reason `account_changed`. Linking an identity to an account
+  with two-factor sign-in needs a session that passed the second factor.
 
 - Resetting a user's two-factor sign-in ends their sessions and their change
   streams, as resetting their password or disabling the account does. API

@@ -30,7 +30,10 @@ default because they talk to other systems. `GET /features` tells the interface.
 <!-- example:end -->
 
 1. Make `internal/<name>` with the types and a service. Change data inside
-   `store` transactions and call `Record` with the kind, id and action.
+   `store` transactions and call `Record` with the kind, id and action. Name
+   the transaction after the action, such as `resource.create`: a refused
+   caller is audited under it. In TerraLink handlers, go on with the context
+   `terralink.Allow` returns.
 2. Put its tables into `migrations`. Released migrations are never edited.
 3. Declare the operations with `httpapi.Add`, each with a rule.
 4. Return a `modules.Module` and add it in `internal/app/modules.go`, with a

@@ -115,7 +115,8 @@ func (s *Server) offered(ctx context.Context, t mcpserver.Tool) bool {
 
 func (s *Server) observe(ctx context.Context, c mcpserver.CallInfo) {
 	p, _ := webapi.PrincipalFrom(ctx)
-	ctx = context.WithoutCancel(ctx) // a client that hangs up is logged too
+	// A client that hangs up, or whose access ended, is logged too.
+	ctx = store.Unconfirmed(context.WithoutCancel(ctx))
 	id, err := ulid.NewPrefixed("mcp")
 	if err == nil {
 		err = s.st.Tx(ctx, "mcp.call", func(tx *sqlitedb.Tx) error {

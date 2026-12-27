@@ -313,7 +313,7 @@ func (w *Webhooks) RotateSecret(ctx context.Context, id string) (h Webhook, secr
 	if err != nil {
 		return h, "", err
 	}
-	err = w.st.Tx(ctx, "webhook.rotate", func(tx *sqlitedb.Tx) error {
+	err = w.st.Tx(ctx, "webhook.rotate_secret", func(tx *sqlitedb.Tx) error {
 		if _, err := tx.ExecContext(ctx, `UPDATE webhooks SET secret = ?, secret_hint = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
 			sealed, hint(secret), tx.NowMillis(), id); err != nil {
 			return err
@@ -540,6 +540,9 @@ func (w *Webhooks) deliver(ctx context.Context, id string) error {
 		return nil
 	}
 	defer w.busy.Delete(id)
+	// What an attempt did is stored whether or not whoever asked for it may
+	// still make changes: the event may have arrived.
+	ctx = store.Unconfirmed(ctx)
 	var hookID, eventID, eventType, hookURL, state string
 	var payload, sealed []byte
 	var attempts, timeout, maxAttempts int

@@ -106,7 +106,8 @@ func (h *handler) fail(ctx context.Context, what string, err error) error {
 }
 
 func (h *handler) Create(ctx context.Context, req *link.CreateRequest) (*link.CreateResponse, error) {
-	if err := terralink.Allow(ctx, Write); err != nil {
+	ctx, err := terralink.Allow(ctx, Write)
+	if err != nil {
 		return nil, err
 	}
 	var cfg state
@@ -121,7 +122,8 @@ func (h *handler) Create(ctx context.Context, req *link.CreateRequest) (*link.Cr
 }
 
 func (h *handler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadResponse, error) {
-	if err := terralink.Allow(ctx, Read); err != nil {
+	ctx, err := terralink.Allow(ctx, Read)
+	if err != nil {
 		return nil, err
 	}
 	var prior state
@@ -136,7 +138,8 @@ func (h *handler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadRe
 }
 
 func (h *handler) Update(ctx context.Context, req *link.UpdateRequest) (*link.UpdateResponse, error) {
-	if err := terralink.Allow(ctx, Write); err != nil {
+	ctx, err := terralink.Allow(ctx, Write)
+	if err != nil {
 		return nil, err
 	}
 	var cfg, prior state
@@ -154,7 +157,8 @@ func (h *handler) Update(ctx context.Context, req *link.UpdateRequest) (*link.Up
 }
 
 func (h *handler) Delete(ctx context.Context, req *link.DeleteRequest) error {
-	if err := terralink.Allow(ctx, Write); err != nil {
+	ctx, err := terralink.Allow(ctx, Write)
+	if err != nil {
 		return err
 	}
 	id, _ := req.Prior.String("id")
@@ -162,7 +166,8 @@ func (h *handler) Delete(ctx context.Context, req *link.DeleteRequest) error {
 }
 
 func (h *handler) Import(ctx context.Context, req *link.ImportRequest) (*link.ImportResponse, error) {
-	if err := terralink.Allow(ctx, Read); err != nil {
+	ctx, err := terralink.Allow(ctx, Read)
+	if err != nil {
 		return nil, err
 	}
 	r, err := h.s.Get(ctx, req.ID)

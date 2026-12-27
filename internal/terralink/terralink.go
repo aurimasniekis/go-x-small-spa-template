@@ -24,6 +24,7 @@ import (
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/httpapi"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
 // Prefix is where the gateway is served.
@@ -119,20 +120,21 @@ func Handler(frozen *link.Frozen, log *slog.Logger) (http.Handler, error) {
 
 // Allow checks the permission of the signed-in principal, who must also hold
 // terralink:manage: a token made for scripts does not manage configuration
-// through Terraform unless it was given that.
-func Allow(ctx context.Context, perm rbac.Permission) error {
+// through Terraform unless it was given that. Changes are made with the context
+// it returns, which has both permissions checked again where they are stored.
+func Allow(ctx context.Context, perm rbac.Permission) (context.Context, error) {
 	p, ok := webapi.PrincipalFrom(ctx)
 	switch {
 	case !ok:
-		return link.Errorf(protocol.CodeUnauthenticated, "send an API token as Authorization: Bearer <token>")
+		return ctx, link.Errorf(protocol.CodeUnauthenticated, "send an API token as Authorization: Bearer <token>")
 	case p.Limited:
-		return link.Errorf(protocol.CodeUnauthenticated, "the session's second factor is missing")
+		return ctx, link.Errorf(protocol.CodeUnauthenticated, "the session's second factor is missing")
 	case !p.Can(identity.TerraLinkManage):
-		return link.Errorf(protocol.CodePermissionDenied, "the API token lacks the permission %s", identity.TerraLinkManage)
+		return ctx, link.Errorf(protocol.CodePermissionDenied, "the API token lacks the permission %s", identity.TerraLinkManage)
 	case !p.Can(perm):
-		return link.Errorf(protocol.CodePermissionDenied, "the API token lacks the permission %s", perm)
+		return ctx, link.Errorf(protocol.CodePermissionDenied, "the API token lacks the permission %s", perm)
 	}
-	return nil
+	return store.Require(ctx, identity.TerraLinkManage, perm), nil
 }
 
 // Fail turns a service error into the protocol's: field errors point at the

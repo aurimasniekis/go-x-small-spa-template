@@ -102,6 +102,21 @@ func (s *Users) RolesNow(ctx context.Context, id string) ([]rbac.Role, error) {
 	})
 }
 
+// RolesTx returns the roles an account holds as tx reads them, and whether it
+// exists and is enabled.
+func RolesTx(ctx context.Context, tx *sqlitedb.Tx, id string) (roles []rbac.Role, enabled bool, err error) {
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ? AND disabled = 0`, id).Scan(&n); err != nil || n == 0 {
+		return nil, false, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT role FROM user_roles WHERE user_id = ?`, id)
+	roles, err = store.Collect(rows, err, func(r *sql.Rows) (role rbac.Role, err error) {
+		err = r.Scan(&role)
+		return role, err
+	})
+	return roles, true, err
+}
+
 type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
@@ -229,7 +244,8 @@ func (s *Users) CreateFirst(ctx context.Context, in UserInput) (User, error) {
 		return User{}, v.Err()
 	}
 	in.Roles, in.Disabled = []rbac.Role{RoleAdmin}, false
-	return s.create(ctx, in, func(tx *sqlitedb.Tx) error {
+	// The check below is its own: whoever asks, no account may exist.
+	return s.create(store.Unconfirmed(ctx), in, func(tx *sqlitedb.Tx) error {
 		any, err := anyUser(ctx, tx)
 		if err == nil && any {
 			return ErrSetUp
