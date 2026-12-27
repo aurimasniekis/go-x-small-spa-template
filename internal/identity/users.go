@@ -282,7 +282,8 @@ func (s *Users) create(ctx context.Context, in UserInput, allowed func(*sqlitedb
 }
 
 // Update replaces what an administrator controls on an account. A new
-// password or disabling the account ends its sessions.
+// password or disabling the account ends its sessions and revokes its API
+// tokens.
 func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(User) error) (User, error) {
 	hash, err := s.check(ctx, &in)
 	if err != nil {
@@ -319,9 +320,15 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 		if u, err = getUser(ctx, tx, id); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, "update", u, map[string]any{
-			"roles": u.Roles, "disabled": u.Disabled, "password_changed": hash != "",
-		})
+		details := map[string]any{"roles": u.Roles, "disabled": u.Disabled, "password_changed": hash != ""}
+		// Only when the account becomes disabled: a later change of a disabled
+		// account is not another end of its access.
+		if hash != "" || in.Disabled && !cur.Disabled {
+			if err := s.endTokens(ctx, tx, id, details); err != nil {
+				return err
+			}
+		}
+		return s.record(ctx, tx, "update", u, details)
 	})
 	if err != nil {
 		return User{}, err
@@ -329,12 +336,22 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 	return u, s.reload(ctx)
 }
 
+// endTokens revokes the account's API tokens, which nothing undoes, in the
+// transaction of the change that ends its access, and says so in the details of
+// the audit entry.
+func (s *Users) endTokens(ctx context.Context, tx *sqlitedb.Tx, id string, details map[string]any) error {
+	n, err := s.tokens.RevokeOwnerTx(ctx, tx, id)
+	details["access_ended"], details["tokens_revoked"] = true, n
+	return err
+}
+
 // ResetTwoFactor turns a user's second factor off, for a lost device, and ends
-// their sessions, so that whoever else is signed in as them does not stay.
+// their sessions and API tokens, so that whoever else acts as them does not
+// stay.
 func (s *Users) ResetTwoFactor(ctx context.Context, id string) error {
 	// One transaction, as a password reset is: no reset is kept when the
-	// sessions cannot be ended. webapi.UserStore allows that because the
-	// sessions are in the same database and SQLite's writers take turns.
+	// sessions or tokens cannot be ended. webapi.UserStore allows that because
+	// they are in the same database and SQLite's writers take turns.
 	return s.store.db.Tx(ctx, "user.reset_two_factor", func(tx *sqlitedb.Tx) error {
 		u, err := getUser(ctx, tx, id)
 		if err != nil {
@@ -346,19 +363,17 @@ func (s *Users) ResetTwoFactor(ctx context.Context, id string) error {
 		if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "changed by an administrator"); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, "reset_two_factor", u, nil)
+		details := map[string]any{}
+		if err := s.endTokens(ctx, tx, id, details); err != nil {
+			return err
+		}
+		return s.record(ctx, tx, "reset_two_factor", u, details)
 	})
 }
 
 // Delete removes an account, its sessions and its API tokens.
 func (s *Users) Delete(ctx context.Context, id string) error {
-	// Listed before the transaction: the writer must not wait for a read. A
-	// token issued in between dies with its owner, whom sign-in no longer finds.
-	tokens, err := s.tokens.List(ctx, token.Filter{OwnerID: id})
-	if err != nil {
-		return err
-	}
-	err = s.store.db.Tx(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
+	err := s.store.db.Tx(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
 		u, err := getUser(ctx, tx, id)
 		if err != nil {
 			return err
@@ -366,10 +381,9 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 		if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "account deleted"); err != nil {
 			return err
 		}
-		for _, t := range tokens {
-			if err := s.tokens.RevokeTx(ctx, tx, t.ID); err != nil {
-				return err
-			}
+		details := map[string]any{}
+		if err := s.endTokens(ctx, tx, id, details); err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id); err != nil {
 			return err
@@ -377,7 +391,7 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 		if err := keepAdmin(ctx, tx); err != nil {
 			return err
 		}
-		return s.record(ctx, tx, "delete", u, nil)
+		return s.record(ctx, tx, "delete", u, details)
 	})
 	if err != nil {
 		return err

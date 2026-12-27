@@ -41,7 +41,7 @@ func AddUsers(ops *Operations, users *identity.Users) {
 			return VersionedOf(users.Create(ctx, in.Body.input()))
 		})
 	Add(ops, huma.Operation{OperationID: "update-user", Method: http.MethodPut, Path: "/users/{id}", Summary: "Update a user",
-		Description: "A new password or disabling the account ends its sessions.", Tags: tags}, manage,
+		Description: "A new password or disabling the account ends its sessions and revokes its API tokens for good: enabling the account again brings none back. A change of roles or names revokes nothing.", Tags: tags}, manage,
 		func(ctx context.Context, in *struct {
 			ByID
 			humakit.IfMatchInput
@@ -49,9 +49,10 @@ func AddUsers(ops *Operations, users *identity.Users) {
 		}) (*Versioned[identity.User], error) {
 			return VersionedOf(users.Update(ctx, in.ID, in.Body.input(), Matches[identity.User](in.IfMatchInput)))
 		})
-	Add(ops, huma.Operation{OperationID: "delete-user", Method: http.MethodDelete, Path: "/users/{id}", Summary: "Delete a user", Tags: tags}, manage,
+	Add(ops, huma.Operation{OperationID: "delete-user", Method: http.MethodDelete, Path: "/users/{id}", Summary: "Delete a user",
+		Description: "Also ends the user's sessions and revokes their API tokens.", Tags: tags}, manage,
 		func(ctx context.Context, in *ByID) (*struct{}, error) { return nil, users.Delete(ctx, in.ID) })
 	Add(ops, huma.Operation{OperationID: "reset-user-two-factor", Method: http.MethodPost, Path: "/users/{id}/reset-two-factor",
-		Summary: "Turn a user's second factor off", Description: "Also ends the user's sessions. API tokens keep working.", Tags: tags}, manage,
+		Summary: "Turn a user's second factor off", Description: "Also ends the user's sessions and revokes their API tokens for good, with or without a second factor to turn off.", Tags: tags}, manage,
 		func(ctx context.Context, in *ByID) (*struct{}, error) { return nil, users.ResetTwoFactor(ctx, in.ID) })
 }

@@ -15,8 +15,10 @@ Ordered by how much duplicated code they remove.
   roles, recovery codes and SSO identities are written by every application.
 - **Needed:** the store, and a service with the rules that are easy to get
   wrong: usernames without case, the last administrator cannot be deleted,
-  disabled or demoted, nobody changes their own role, disabling ends sessions
-  and tokens in the same transaction, two-factor reset, optimistic versions.
+  disabled or demoted, nobody changes their own role, two-factor reset,
+  optimistic versions. Disabling, and a reset of a password or second factor
+  (also when there is none), end sessions and revoke API tokens in the same
+  transaction and say how many.
 - **Use cases:** several applications; here `internal/identity`.
 - **API:** `sqlusers.New(db *sqlitedb.DB, opts...) *Store` implementing what
   `webapi` asks of a user store, `sqlusers.Migrations() fs.FS`,
