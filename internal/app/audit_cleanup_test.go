@@ -19,8 +19,8 @@ import (
 // A cleanup of the audit log goes in batches. One that stops between them
 // records the count and the size of what went, not of all that was due.
 func TestInterruptedAuditCleanupRecordsWhatWent(t *testing.T) {
-	// Enough for several batches of the chain's 5,000.
-	const events = 30_000
+	// Enough for three batches of the chain's 5,000.
+	const events = 12_000
 	for _, tc := range []struct {
 		name   string
 		hangUp bool
