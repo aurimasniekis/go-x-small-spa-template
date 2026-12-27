@@ -5,17 +5,22 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/aurimasniekis/go-x/apperr"
 	"github.com/aurimasniekis/go-x/audit"
 	"github.com/aurimasniekis/go-x/auditchain"
+	"github.com/aurimasniekis/go-x/auth/rbac"
 	"github.com/aurimasniekis/go-x/sqlitedb"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/app"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/storage"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
@@ -182,6 +187,148 @@ func TestAuditCleanupNeedsCallerInEveryBatch(t *testing.T) {
 		t.Errorf("removed %+v: %v", res, err)
 	}
 	verifyAudit(t, s)
+}
+
+// A cleanup states what it removed itself, also when another one removes the
+// rest of what was due while it runs.
+func TestOverlappingAuditCleanupsRecordTheirOwn(t *testing.T) {
+	// One batch of the chain's 5,000 for the first, the rest for the second.
+	const events, batch = 6_000, 5_000
+	s := apptest.New(t)
+	raw := issue(t, s.Admin(), "*", "*").Token
+	seedAudit(t, s, events)
+	sizes := auditSizes(t, s)
+
+	var second storage.CleanupResult
+	w := cleanupAsOwner(t, s, raw, func(asked int) {
+		if asked != 2 { // the first batch is gone
+			return
+		}
+		var err error
+		second, err = app.Storage(s.App).Cleanup(store.System(t.Context(), "test"), "audit", 7, false)
+		if err != nil {
+			t.Error(err)
+		}
+	})
+	var first storage.CleanupResult
+	if err := json.Unmarshal(w.Body.Bytes(), &first); w.Code != http.StatusOK || err != nil {
+		t.Fatalf("answered %d %q", w.Code, w.Body)
+	}
+
+	kept := auditSizes(t, s)
+	var gone []int64
+	for seq := range sizes {
+		if _, ok := kept[seq]; !ok {
+			gone = append(gone, seq)
+		}
+	}
+	slices.Sort(gone)
+	if len(gone) <= batch {
+		t.Fatalf("%d events went", len(gone))
+	}
+	want := []storage.Amount{{Count: batch}, {Count: int64(len(gone) - batch)}}
+	for i, seq := range gone {
+		want[min(i/batch, 1)].Bytes += sizes[seq]
+	}
+	page, err := s.Store.Chain.List(t.Context(), auditchain.ListOptions{Action: "storage.cleanup", Oldest: true})
+	if err != nil || len(page.Records) != 2 {
+		t.Fatalf("%d records: %v", len(page.Records), err)
+	}
+	// The second one finished, and was recorded, first.
+	for i, c := range []struct {
+		name   string
+		answer storage.Amount
+		record int
+	}{{"first", first.Amount, 1}, {"second", second.Amount, 0}} {
+		got := cleanupDetails(t, page.Records[c.record].Event)
+		if c.answer != want[i] || got.Count != want[i].Count || got.Bytes != want[i].Bytes || got.Incomplete {
+			t.Errorf("the %s cleanup answered %+v and recorded %+v, want %+v", c.name, c.answer, got, want[i])
+		}
+	}
+	verifyAudit(t, s)
+}
+
+// Access can end after the cleanup was let through and before its first batch.
+// Nothing goes then, and the refusal is recorded once.
+func TestAuditCleanupRefusedBeforeFirstBatch(t *testing.T) {
+	all := endings()
+	for _, name := range []string{"token revoked", "owner's role removed"} {
+		t.Run(name, func(t *testing.T) {
+			e := all[slices.IndexFunc(all, func(e ending) bool { return e.name == name })]
+			c := newCaller(t, false)
+			raw := issue(t, c.client, "*", "*").Token
+			seedAudit(t, c.s, 1_000)
+			sizes := auditSizes(t, c.s)
+
+			w := cleanupAsOwner(t, c.s, raw, func(asked int) {
+				if asked != 1 {
+					t.Errorf("confirmed %d times", asked)
+					return
+				}
+				err := c.s.Store.DB.Tx(t.Context(), "test.end_access", func(tx *sqlitedb.Tx) error {
+					return e.end(t.Context(), c, tx)
+				})
+				if err != nil {
+					t.Error(err)
+				}
+			})
+			if w.Code != e.status {
+				t.Errorf("answered %d %q, want %d", w.Code, w.Body, e.status)
+			}
+
+			kept := auditSizes(t, c.s)
+			for seq := range sizes {
+				if _, ok := kept[seq]; !ok {
+					t.Fatalf("event %d is gone", seq)
+				}
+			}
+			page, err := c.s.Store.Chain.List(t.Context(), auditchain.ListOptions{Outcome: audit.OutcomeDenied})
+			if err != nil || len(page.Records) != 1 {
+				t.Fatalf("%d denied entries: %v", len(page.Records), err)
+			}
+			if ev := page.Records[0].Event; ev.Action != "storage.cleanup" || ev.Reason != e.reason || ev.Actor.ID != c.id {
+				t.Errorf("recorded %q %q by %q", ev.Action, ev.Reason, ev.Actor.ID)
+			}
+			verifyAudit(t, c.s)
+		})
+	}
+}
+
+// cleanupAsOwner cleans up the audit log as a request with the token raw would,
+// and answers as the server does. after runs once each transaction that
+// confirmed the caller has committed, counted from 1: the first confirmation,
+// then each batch. So a test can act between two of them.
+func cleanupAsOwner(t *testing.T, s *apptest.Server, raw string, after func(asked int)) *httptest.ResponseRecorder {
+	t.Helper()
+	h := app.Authenticate(s.App)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx := store.Require(r.Context(), identity.StorageManage)
+		check, err := s.Store.Confirmation(ctx, "storage.cleanup")
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		asked := 0
+		ctx = store.WithConfirm(ctx, func(ctx context.Context, tx *sqlitedb.Tx, _ []rbac.Permission) error {
+			if err := check(ctx, tx); err != nil {
+				return err
+			}
+			asked++
+			n := asked
+			tx.AfterCommit(func() { after(n) })
+			return nil
+		})
+		res, err := app.Storage(s.App).Cleanup(ctx, "audit", 7, false)
+		if err != nil {
+			_ = apperr.WriteProblem(w, r, err)
+			return
+		}
+		_ = json.NewEncoder(w).Encode(res)
+	}))
+	r := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/", nil)
+	r.Header.Set("Authorization", "Bearer "+raw)
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	return w
 }
 
 // seedAudit adds events that are 30 days old.

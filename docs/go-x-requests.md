@@ -105,7 +105,7 @@ would remove the mapping.
   and oldest entry; a cleanup by age with an exact preview. For the audit log
   this needs `auditchain.PrunePreview(ctx, before)`, since only the chain knows
   what it may remove. The template uses it, with `Size` for the total and
-  `PruneChecked` to confirm the caller in each batch.
+  `PruneMeasured` to confirm the caller in each batch and to say what went.
 - **Use cases:** here `internal/storage`; disk usage pages of other applications.
 - **API:** `storage.Table{…}`, `storage.Files(dir, suffix)`,
   `Cleanup(ctx, id, olderThan, dryRun) (Result, error)`.
