@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"maps"
 	"math"
+	"strings"
 	"sync"
 	"time"
 
@@ -447,8 +448,13 @@ func (p *Pulse) Status(ctx context.Context) (PulseStatus, error) {
 		return s, err
 	}
 	s.Pending, s.Published, s.Dead = st.Pending, st.Published, st.Dead
-	if len(st.RecentFailures) > 0 {
-		s.LastError = st.RecentFailures[0].LastError
+	for _, f := range st.RecentFailures {
+		// An event given up under an earlier prefix says nothing about the
+		// settings as they are now.
+		if f.DeadAt.IsZero() || strings.HasPrefix(f.Subject, t.prefix+".") {
+			s.LastError = f.LastError
+			break
+		}
 	}
 	return s, nil
 }

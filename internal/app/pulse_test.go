@@ -416,7 +416,9 @@ func TestPulseSubjectPrefix(t *testing.T) {
 	corrected := body("evt." + config.Name)
 	delete(corrected, "credentials")
 	p.admin.Put(http.StatusOK, path, corrected, nil)
-	p.until("the error to go", func(st publish.PulseStatus) bool { return st.State == publish.PulseConnected && st.Error == "" })
+	p.until("the error to go", func(st publish.PulseStatus) bool {
+		return st.State == publish.PulseConnected && st.Error == "" && st.LastError == ""
+	})
 }
 
 func TestPulseAddresses(t *testing.T) {
