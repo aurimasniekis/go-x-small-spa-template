@@ -42,8 +42,10 @@ First version.
     Who started it is in the `job.run` entry.
   - The change stream no longer names jobs (kind `job`). The jobs page asks
     again while a job runs.
-  - A job does not run when its `job.run` entry cannot be stored.
+  - A job does not run when its `job.run` entry cannot be stored. When only the
+    commit fails, this counts in `runs` and `failures`, but not in the metrics.
   - A failed run is logged as a warning, `jobs: task failed`, not as an error.
+    The log attribute with the job's name is `task`; it was `job`.
     A panic is logged as an error with its stack, and `last_error` begins with
     `jobs: panic:`.
   - `last_run_at` and `next_run_at` are in UTC.

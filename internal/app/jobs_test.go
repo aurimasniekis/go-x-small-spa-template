@@ -47,7 +47,13 @@ func TestJobStartedByHand(t *testing.T) {
 	if !started.Running || started.LastRunAt.IsZero() || !started.NextRunAt.IsZero() {
 		t.Errorf("answer to the start: %+v", started)
 	}
-	admin.Want(http.StatusConflict, "POST", "/api/v1/jobs/slow/run", nil, nil)
+	// A running job is refused while another write holds the database.
+	if err := s.Store.DB.Tx(t.Context(), "test.hold", func(*sqlitedb.Tx) error {
+		admin.Want(http.StatusConflict, "POST", "/api/v1/jobs/slow/run", nil, nil)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 	release <- struct{}{}
 	apptest.Eventually(t, "the run", func() bool { return jobNamed(t, admin, "slow").Runs == 1 })
 	apptest.Eventually(t, "the next run", func() bool { return jobNamed(t, admin, "slow").NextRunAt.After(before) })
