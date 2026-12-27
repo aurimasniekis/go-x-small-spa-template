@@ -16,7 +16,7 @@ require (
 	github.com/aurimasniekis/go-x/auth/setup v0.1.0
 	github.com/aurimasniekis/go-x/auth/sqlstore v0.3.0
 	github.com/aurimasniekis/go-x/auth/token v0.11.0
-	github.com/aurimasniekis/go-x/auth/webapi v0.7.0
+	github.com/aurimasniekis/go-x/auth/webapi v0.7.1
 	github.com/aurimasniekis/go-x/backoff v0.2.0
 	github.com/aurimasniekis/go-x/buildinfo v0.1.0
 	github.com/aurimasniekis/go-x/changefeed v0.2.0

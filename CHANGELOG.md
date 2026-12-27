@@ -6,6 +6,25 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- The description of the sign-in API in `api/openapi.yaml` comes from go-x
+  `auth/webapi`, which serves it. The endpoints are the same. **If you generate
+  a client from the document, generate it again:**
+  - Operation IDs are go-x's and start with `auth`: `get-me` is now `authMe`,
+    `login` is `authLogin`, `issue-token` is `authIssueToken`.
+  - Schema names start with `Auth`: `WebapiMe` is now `AuthMe`,
+    `HttpapiLoginInput` is `AuthLoginRequest`. The sign-in operations have the
+    tag `auth`, the security scheme `AuthSession`, their CSRF header and each
+    error status.
+  - Errors of these operations are `AuthProblem`, not `ProblemError`, and
+    their lists are no longer nullable.
+  - The document lists every sign-in endpoint, also while API tokens are off or
+    single sign-on is not configured. Such an endpoint answers 404.
+- Takes go-x `auth/webapi` 0.7.1:
+  - A single sign-on callback that fails goes back to the sign-in page with
+    `sso_error`, also when the server itself failed. It answered an error
+    document.
+  - When a single sign-on is refused or fails after the provider's answer was
+    verified, the audit log keeps the subject the sign-in provider sent.
 - Events are sent to Pulse with go-x `natsoutbox` 0.2.0 and `outbox` 0.4.0, and
   go-pulse `pulseoutbox` 0.1.0. Events that wait at the update are kept, with
   their time, subject and ID. The API has the same paths and fields.

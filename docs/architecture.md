@@ -33,6 +33,11 @@ repository.
 - **The API is declared once.** An operation has a rule (public, signed in, or
   a permission); the server refuses to start without one. The OpenAPI file, the
   MCP tools and the TypeScript types come from it.
+- **The sign-in API is described by go-x,** which serves it.
+  `internal/httpapi/document.go` adds that description to the published OpenAPI
+  document, never to the registered operations, so no sign-in operation is an
+  MCP tool. Two different things of one name, or one operation ID used twice,
+  stop the start.
 - **Optimistic versions.** Things that are edited have an ETag. A change based
   on an old version answers 412 and the form keeps what was typed.
 - **Secrets are never returned.** The API says that one is stored. Leaving it

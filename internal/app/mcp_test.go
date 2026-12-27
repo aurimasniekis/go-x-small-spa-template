@@ -71,7 +71,8 @@ func TestMCP(t *testing.T) {
 		}
 	}
 	for _, name := range all {
-		if strings.Contains(name, "setup") || strings.Contains(name, "token") || strings.Contains(name, "password") || strings.Contains(name, "login") {
+		// The sign-in API is described in the document, but none of it is a tool.
+		if strings.HasPrefix(name, "auth") || strings.Contains(name, "setup") || strings.Contains(name, "token") || strings.Contains(name, "password") || strings.Contains(name, "login") {
 			t.Errorf("%s is a tool", name)
 		}
 	}

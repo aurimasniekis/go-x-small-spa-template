@@ -180,8 +180,7 @@ func openapi(ctx context.Context, _ []string, stdout, _ io.Writer) error {
 		return err
 	}
 	defer func() { _ = a.Close() }()
-	doc, err := a.API.OpenAPI().YAML()
-	_, _ = stdout.Write(doc)
+	_, err = stdout.Write(a.Document.YAML)
 	return err
 }
 

@@ -72,8 +72,9 @@ type App struct {
 	Pulse    *publish.Pulse
 	// purgeDeliveries removes old webhook deliveries, also while the module is off.
 	purgeDeliveries func(context.Context, time.Time, func(context.Context, *sqlitedb.Tx) error) (int64, int64, error)
-	// API gives the OpenAPI document.
-	API huma.API
+	// API holds the registered operations; Document is what is published.
+	API      huma.API
+	Document *httpapi.Document
 
 	cfg      config.Config
 	log      *slog.Logger
@@ -83,6 +84,8 @@ type App struct {
 	engine   *rbac.Engine
 	cookie   session.Cookie // of the sessions
 	auth     *webapi.API
+	// signInDoc describes all of the sign-in API, whatever is configured.
+	signInDoc []byte
 	// rolePermissions returns what a role may do.
 	rolePermissions func(rbac.Role) []rbac.Permission
 	// tokenScope returns what an API token is limited to.
@@ -275,6 +278,20 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 		webapi.WithClientIP(func(r *http.Request) netip.Addr { return httpmw.ClientIPFrom(r.Context()) }),
 		webapi.WithLoopbackAlias(true), // localhost and 127.0.0.1 are the same installation
 	}, sso...)...)
+	if err != nil {
+		return err
+	}
+	// auth.OpenAPI lists only what this configuration serves. The published
+	// document must not depend on it, so it comes from one with every part on,
+	// which serves nothing.
+	conf.Users, conf.Tokens = users, tokens
+	all, err := webapi.New(conf, webapi.WithPrefix(httpapi.Prefix+"/auth"),
+		webapi.WithCookie(session.Cookie{Name: httpapi.CookieName}), // without the prefix of https
+		webapi.WithOIDC(oidc.NewClient(nil)))                        // linking is listed with single sign-on only
+	if err != nil {
+		return err
+	}
+	a.signInDoc, err = all.OpenAPI()
 	return err
 }
 
@@ -334,7 +351,6 @@ func (a *App) routes(info buildinfo.Info) error {
 	ops := &httpapi.Operations{}
 	httpapi.AddCore(ops, httpapi.Core{Info: info, Store: a.Store, Users: a.Users, Setup: a.Setup, Health: a.health,
 		Permissions: a.permissions(), Features: a.features})
-	httpapi.AddAuthDocs(ops, a.features["api_tokens"])
 	kinds := map[string]rbac.Permission{}
 	for _, m := range a.modules {
 		if m.Operations != nil {
@@ -346,6 +362,10 @@ func (a *App) routes(info buildinfo.Info) error {
 	}
 	api := http.NewServeMux()
 	a.API = ops.Mount(api, info.Version)
+	if a.Document, err = httpapi.NewDocument(a.API, a.signInDoc); err != nil {
+		return err
+	}
+	a.Document.Mount(api)
 	// The stream ends with the session or token that opened it, and when the
 	// server begins to shut down.
 	whileValid := a.auth.EndWithSession(webapi.WithRecheck(a.recheck))
