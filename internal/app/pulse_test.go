@@ -153,8 +153,11 @@ func (l *logBuffer) String() string {
 	return l.b.String()
 }
 
+// Each test has a server and a NATS of its own and mostly waits for them, so
+// they run side by side.
 func newPulseTest(t *testing.T) *pulseTest {
 	t.Helper()
+	t.Parallel()
 	p := &pulseTest{t: t, sent: make(chan *nats.Msg, 64), log: &logBuffer{}}
 	p.s = apptest.NewWith(t, func(o *app.Options) {
 		o.Log = slog.New(slog.NewJSONHandler(p.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
