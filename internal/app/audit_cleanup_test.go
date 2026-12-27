@@ -300,6 +300,11 @@ func TestAuditCleanupRefusedBeforeFirstBatch(t *testing.T) {
 // then each batch. So a test can act between two of them.
 func cleanupAsOwner(t *testing.T, s *apptest.Server, raw string, after func(asked int)) *httptest.ResponseRecorder {
 	t.Helper()
+	return cleanupCategoryAsOwner(t, s, raw, "audit", after)
+}
+
+func cleanupCategoryAsOwner(t *testing.T, s *apptest.Server, raw, category string, after func(asked int)) *httptest.ResponseRecorder {
+	t.Helper()
 	h := app.Authenticate(s.App)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := store.Require(r.Context(), identity.StorageManage)
 		check, err := s.Store.Confirmation(ctx, "storage.cleanup")
@@ -317,7 +322,7 @@ func cleanupAsOwner(t *testing.T, s *apptest.Server, raw string, after func(aske
 			tx.AfterCommit(func() { after(n) })
 			return nil
 		})
-		res, err := app.Storage(s.App).Cleanup(ctx, "audit", 7, false)
+		res, err := app.Storage(s.App).Cleanup(ctx, category, 7, false)
 		if err != nil {
 			_ = apperr.WriteProblem(w, r, err)
 			return
