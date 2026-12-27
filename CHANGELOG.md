@@ -6,6 +6,11 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- The audit log names a change `access_ended` or `permission_removed` only when
+  its caller was refused. A 401 or 403 that a change answers for a reason of its
+  own no longer gets such an entry.
+- A change stream that has ended sends no more of the changes it had already
+  read. The client gets them when it resumes.
 - Background jobs run on go-x `jobs` 0.3.0. What behaves differently:
   - After a job is started by hand, its next scheduled run is one full interval
     after that run. Before, the schedule did not move.
