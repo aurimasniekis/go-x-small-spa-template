@@ -68,7 +68,7 @@ type WebhookInput struct {
 	Name           string   `json:"name" minLength:"1" maxLength:"100"`
 	URL            string   `json:"url" maxLength:"2000"`
 	Enabled        bool     `json:"enabled"`
-	EventTypes     []string `json:"event_types" doc:"Event names such as user.created, prefixes such as user.*, or * for all; empty: all. A change may keep other patterns the webhook already has"`
+	EventTypes     []string `json:"event_types" maxItems:"100" doc:"Event names such as user.created, prefixes such as user.*, or * for all; empty: all. A change may keep other patterns the webhook already has"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" minimum:"1" maximum:"60" doc:"Default 10"`
 	MaxAttempts    int      `json:"max_attempts,omitempty" minimum:"1" maximum:"20" doc:"Default 8"`
 }
@@ -93,6 +93,14 @@ type Delivery struct {
 // name, or the start of names followed by ".*". Stored filters of other forms
 // are still matched, and may be kept.
 var filterForm = regexp.MustCompile(`^(\*|[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*(\.\*)?)$`)
+
+// Limits of go-x webhook, which takes over sending: what is saved now must
+// still be accepted by it.
+const (
+	maxFilters   = 100
+	maxFilterLen = 255 // bytes of a name, without its ".*"
+	maxURLLen    = 2048
+)
 
 // Webhooks manages webhooks and delivers to them.
 type Webhooks struct {
@@ -176,9 +184,10 @@ func (w *Webhooks) policy(ctx context.Context, q settings.Querier) (netpolicy.Po
 	return p, nil
 }
 
-// validate checks and completes in. stored are the filters the webhook has now;
-// those are not checked again, so that it can still be changed.
-func (w *Webhooks) validate(ctx context.Context, q settings.Querier, in *WebhookInput, stored []string) error {
+// validate checks and completes in. stored is the webhook as it is now, empty
+// for a new one: its URL and filters are not held to rules added since it was
+// saved, so that it can still be changed.
+func (w *Webhooks) validate(ctx context.Context, q settings.Querier, in *WebhookInput, stored Webhook) error {
 	pol, err := w.policy(ctx, q)
 	if err != nil {
 		return err
@@ -191,12 +200,26 @@ func (w *Webhooks) validate(ctx context.Context, q settings.Querier, in *Webhook
 		v.Add("url", "must be an http(s) URL without credentials")
 	} else if err := pol.CheckURL(u); err != nil {
 		v.Add("url", "is not allowed: %v (see the webhooks settings)", err)
+	} else if in.URL != stored.URL {
+		v.Check(u.Fragment == "", "url", "must not have a fragment: remove the # and what follows it")
+		v.Check(len(in.URL) <= maxURLLen, "url", "must be at most %d bytes", maxURLLen)
 	}
 	if in.EventTypes == nil {
 		in.EventTypes = []string{}
 	}
-	for _, t := range in.EventTypes {
-		if slices.Contains(stored, t) {
+	filters := in.EventTypes
+	if len(filters) > maxFilters {
+		// Nothing more is said about them: each is compared with every stored
+		// one while the write lock is held.
+		v.Add("event_types", "has %d filters: use at most %d, for example user.* for many events", len(filters), maxFilters)
+		filters = nil
+	}
+	for _, t := range filters {
+		if slices.Contains(stored.EventTypes, t) {
+			continue
+		}
+		if len(strings.TrimSuffix(t, ".*")) > maxFilterLen {
+			v.Add("event_types", "a name of %d bytes is too long: use at most %d", len(strings.TrimSuffix(t, ".*")), maxFilterLen)
 			continue
 		}
 		if !filterForm.MatchString(t) {
@@ -250,7 +273,7 @@ func (w *Webhooks) record(ctx context.Context, tx *sqlitedb.Tx, action string, h
 
 // Create adds a webhook and returns its signing secret, shown only now.
 func (w *Webhooks) Create(ctx context.Context, in WebhookInput) (h Webhook, secret string, err error) {
-	if err := w.validate(ctx, w.st.Read(), &in, nil); err != nil {
+	if err := w.validate(ctx, w.st.Read(), &in, Webhook{}); err != nil {
 		return h, "", err
 	}
 	id, err := ulid.NewPrefixed("whk")
@@ -302,8 +325,8 @@ func (w *Webhooks) Update(ctx context.Context, id string, in WebhookInput, check
 				return err
 			}
 		}
-		// Here, so that a filter removed meanwhile does not count as stored.
-		if err := w.validate(ctx, tx, &in, cur.EventTypes); err != nil {
+		// Here, so that what was removed meanwhile does not count as stored.
+		if err := w.validate(ctx, tx, &in, cur); err != nil {
 			return err
 		}
 		types, err := json.Marshal(in.EventTypes)
@@ -516,9 +539,13 @@ func (w *Webhooks) Run(ctx context.Context) {
 }
 
 // Round makes one attempt at every due delivery, a few at a time.
-func (w *Webhooks) Round(ctx context.Context) error {
+func (w *Webhooks) Round(ctx context.Context) error { return w.RoundAt(ctx, time.Now()) }
+
+// RoundAt is Round with the deliveries due at now. Tests use it to reach a
+// later attempt without waiting.
+func (w *Webhooks) RoundAt(ctx context.Context, now time.Time) error {
 	rows, err := w.st.Read().QueryContext(ctx, `SELECT id FROM webhook_deliveries WHERE status IN ('pending', 'failed') AND next_attempt_at <= ?
-		ORDER BY next_attempt_at LIMIT 100`, time.Now().UnixMilli())
+		ORDER BY next_attempt_at LIMIT 100`, now.UnixMilli())
 	ids, err := store.Collect(rows, err, func(r *sql.Rows) (string, error) {
 		var id string
 		err := r.Scan(&id)

@@ -1,8 +1,10 @@
 package app_test
 
 import (
+	"database/sql"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,17 +19,27 @@ import (
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/publish"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
-// testdata/webhooks-before-switch.sqlite is a database as the template's own
-// webhook code wrote it, before go-x webhook takes over its tables. The change
-// that moves them must open it and find everything this file lists. Do not
-// write it again from newer code. Its names are invented, also in the
+// testdata/webhooks-before-switch.sqlite is a database with the schema of the
+// template's own webhook code, before go-x webhook takes over its tables. The
+// change that moves them must open it and find everything this file lists. Do
+// not write it again from newer code. Its names are invented, also in the
 // payloads, so that "make init" finds no name of the template in it. Its key and
 // signing secrets are for this test only.
+//
+// How it was made, once: a throwaway test started the server of that time on an
+// empty directory with oldFileKey as the master key, inserted the webhooks and
+// deliveries with SQL, sealing the secrets with the server's keyring under
+// "webhook:<id>", and kept the database. The template's name in the payloads
+// was then replaced with "invented" and the file vacuumed.
 const (
-	oldFileKey   = "test-only-key-for-old-webhooks!!" // the 32 bytes of the master key
-	harborSecret = "whsec_test-only-harbor-0001"
+	oldFileKey    = "test-only-key-for-old-webhooks!!" // the 32 bytes of the master key
+	harborSecret  = "whsec_test-only-harbor-0001"
+	lanternSecret = "whsec_test-only-lantern-0002"
+	meadowSecret  = "whsec_test-only-meadow-0003"
+	quillSecret   = "whsec_test-only-quill-0004"
 
 	harbor  = "whk_01j00000000000000000000001"
 	lantern = "whk_01j00000000000000000000002"
@@ -97,13 +109,9 @@ func deliveries(c *apptest.Client, query string) []publish.Delivery {
 	return l.Items
 }
 
-func TestWebhooksFromBeforeTheSwitch(t *testing.T) {
-	s := openOldFile(t)
-	admin := s.Admin()
-
-	var hooks list[publish.Webhook]
-	admin.Want(http.StatusOK, "GET", "/api/v1/webhooks", nil, &hooks)
-	sameJSON(t, "webhooks", hooks.Items, []publish.Webhook{
+// oldHooks are the file's webhooks, as the API lists them.
+func oldHooks() []publish.Webhook {
+	return []publish.Webhook{
 		{ID: harbor, Name: "Harbor sync", URL: "https://hooks.example.com/harbor", Enabled: true,
 			EventTypes: []string{"user.created", "user.updated"}, SecretHint: "0001", TimeoutSeconds: 10, MaxAttempts: 8,
 			LastStatus: "ok", LastDeliveryAt: march(3, 9), CreatedAt: march(1, 8), UpdatedAt: march(2, 8), Version: 2},
@@ -116,12 +124,69 @@ func TestWebhooksFromBeforeTheSwitch(t *testing.T) {
 		{ID: quill, Name: "Quill archive", URL: "https://hooks.example.com/quill", Enabled: true,
 			EventTypes: []string{}, SecretHint: "0004", TimeoutSeconds: 7, MaxAttempts: 3,
 			LastStatus: "failing", LastDeliveryAt: march(4, 11), CreatedAt: march(1, 11), UpdatedAt: march(2, 11), Version: 5},
-	})
-	want := oldDeliveries()
-	sameJSON(t, "deliveries", deliveries(admin, ""), want)
+	}
+}
+
+// checkOldFile compares every webhook and delivery with what the file holds.
+func checkOldFile(t *testing.T, admin *apptest.Client) {
+	t.Helper()
+	var hooks list[publish.Webhook]
+	admin.Want(http.StatusOK, "GET", "/api/v1/webhooks", nil, &hooks)
+	sameJSON(t, "webhooks", hooks.Items, oldHooks())
+	sameJSON(t, "deliveries", deliveries(admin, ""), oldDeliveries())
 	for status, n := range map[string]int{"pending": 2, "succeeded": 2, "failed": 1, "dead": 1} {
 		if got := deliveries(admin, "status="+status); len(got) != n {
 			t.Errorf("%d %s deliveries, want %d", len(got), status, n)
+		}
+	}
+}
+
+// oldPayload is the body of the file's delivery n, byte for byte.
+func oldPayload(n string) string {
+	for _, d := range oldDeliveries() {
+		if d.ID == oldID("whd", n) {
+			return fmt.Sprintf(`{"id":"%s","source":"invented","type":"invented.%s.v1","subject":"usr_invented",`+
+				`"time":"%s","specversion":"1.0","data":{"id":"usr_invented","name":"Nora Example"}}`,
+				d.EventID, d.EventType, d.CreatedAt.Format(time.RFC3339))
+		}
+	}
+	return ""
+}
+
+// stored reports whether a value anywhere in the database is exactly these
+// bytes. A finished delivery is never sent again and the API does not return
+// its body, and no table is named here because the switch renames them.
+func stored(t *testing.T, s *apptest.Server, value string) bool {
+	t.Helper()
+	type column struct{ table, name string }
+	rows, err := s.Store.Read().QueryContext(t.Context(),
+		`SELECT m.name, c.name FROM sqlite_master m, pragma_table_info(m.name) c WHERE m.type = 'table'`)
+	columns, err := store.Collect(rows, err, func(r *sql.Rows) (c column, err error) {
+		return c, r.Scan(&c.table, &c.name)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range columns {
+		var found bool
+		if err := s.Store.Read().QueryRowContext(t.Context(), fmt.Sprintf(`SELECT EXISTS (SELECT 1 FROM %q WHERE CAST(%q AS BLOB) = ?)`,
+			c.table, c.name), []byte(value)).Scan(&found); err != nil {
+			t.Fatal(err)
+		}
+		if found {
+			return true
+		}
+	}
+	return false
+}
+
+func TestWebhooksFromBeforeTheSwitch(t *testing.T) {
+	s := openOldFile(t)
+	admin := s.Admin()
+	checkOldFile(t, admin)
+	for _, n := range []string{"1", "2", "3", "4", "5", "6"} {
+		if !stored(t, s, oldPayload(n)) {
+			t.Errorf("the body of delivery %s is not what it was", n)
 		}
 	}
 
@@ -129,40 +194,100 @@ func TestWebhooksFromBeforeTheSwitch(t *testing.T) {
 	for _, n := range []string{"1", "5"} {
 		admin.Want(http.StatusConflict, "POST", "/api/v1/webhook-deliveries/"+oldID("whd", n)+"/retry", nil, nil)
 	}
-	sameJSON(t, "deliveries after the refused retries", deliveries(admin, ""), want)
+	sameJSON(t, "deliveries after the refused retries", deliveries(admin, ""), oldDeliveries())
+}
 
-	// The waiting delivery of an enabled webhook is sent, signed with the
-	// stored secret. The one of the disabled webhook is given up.
+// What the file's deliveries send, and that its secrets sign it.
+func TestSendingFromBeforeTheSwitch(t *testing.T) {
 	got := make(chan received, 10)
 	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)
 		got <- received{r.Header, b}
 	}))
 	defer target.Close()
-	admin.Put(http.StatusOK, "/api/v1/settings/webhooks", map[string]any{"allow_http": true, "allowed_networks": []string{"127.0.0.0/8"}}, nil)
-	admin.Put(http.StatusOK, "/api/v1/webhooks/"+harbor, map[string]any{"name": "Harbor sync", "url": target.URL, "enabled": true,
-		"event_types": []string{"user.created", "user.updated"}}, nil)
+	s := openOldFile(t)
+	admin := s.Admin()
+	allowLoopback(admin, true)
+	point := func(h publish.Webhook, enabled bool) {
+		t.Helper()
+		admin.Put(http.StatusOK, "/api/v1/webhooks/"+h.ID, map[string]any{"name": h.Name, "url": target.URL, "enabled": enabled,
+			"event_types": h.EventTypes, "timeout_seconds": h.TimeoutSeconds, "max_attempts": h.MaxAttempts}, nil)
+	}
+	for _, h := range oldHooks() {
+		point(h, h.Enabled)
+	}
+	arrived := func(secret string) received {
+		t.Helper()
+		if len(got) != 1 {
+			t.Fatalf("%d requests arrived, want 1", len(got))
+		}
+		r := <-got
+		if !publish.Verify(secret, r.header.Get(publish.HeaderSignature), r.body, time.Now(), time.Minute) {
+			t.Error("the stored secret does not sign")
+		}
+		return r
+	}
+	sent := func(n, event, secret string) {
+		t.Helper()
+		r := arrived(secret)
+		for name, want := range map[string]string{
+			config.Name + "-Delivery-Id": oldID("whd", n), config.Name + "-Event-Id": oldID("evt", n),
+			config.Name + "-Event-Type": event, "Content-Type": "application/json",
+		} {
+			if v := r.header.Get(name); v != want {
+				t.Errorf("delivery %s: %s is %q, want %q", n, name, v, want)
+			}
+		}
+		if string(r.body) != oldPayload(n) {
+			t.Errorf("delivery %s sent %s", n, r.body)
+		}
+	}
+	retry := func(n string) {
+		t.Helper()
+		admin.Want(http.StatusOK, "POST", "/api/v1/webhook-deliveries/"+oldID("whd", n)+"/retry", nil, nil)
+	}
+
+	// Only the waiting delivery of an enabled webhook is due: the failed one
+	// waits for its time, and the one of the disabled webhook is given up.
 	if err := s.Webhooks.Round(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 {
-		t.Fatalf("%d requests arrived, want 1", len(got))
-	}
-	r := <-got
-	if id := r.header.Get(config.Name + "-Delivery-Id"); id != oldID("whd", "5") {
-		t.Errorf("delivery %q was sent", id)
-	}
-	if !publish.Verify(harborSecret, r.header.Get(publish.HeaderSignature), r.body, time.Now(), time.Minute) {
-		t.Error("the stored secret does not sign")
-	}
+	sent("5", "user.updated", harborSecret)
+	sameJSON(t, "the failed delivery before its time", deliveries(admin, "status=failed"), oldDeliveries()[2:3])
 	if d := deliveries(admin, "webhook_id="+lantern); len(d) != 1 || d[0].Status != "dead" || d[0].LastError != "the webhook is disabled" {
 		t.Errorf("the delivery of the disabled webhook: %+v", d)
 	}
+	admin.Want(http.StatusConflict, "POST", "/api/v1/webhooks/"+lantern+"/test", nil, nil)
+
+	// A given up and a failed delivery can be sent again, at once.
+	point(oldHooks()[1], true)
+	retry("6")
+	sent("6", "user.deleted", lanternSecret)
+	retry("3")
+	sent("3", "user.updated", quillSecret)
+	retry("4")
+	sent("4", "user.created", quillSecret)
+	admin.Want(http.StatusOK, "POST", "/api/v1/webhooks/"+meadow+"/test", nil, nil)
+	arrived(meadowSecret)
 
 	// The stored *.created filter still matches.
 	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("nora", "viewer"), nil)
-	if d := deliveries(admin, "webhook_id="+meadow); len(d) != 2 || d[0].EventType != "user.created" || d[0].Status != "pending" {
+	if d := deliveries(admin, "webhook_id="+meadow); len(d) != 3 || d[0].EventType != "user.created" || d[0].Status != "pending" {
 		t.Errorf("deliveries for *.created: %+v", d)
+	}
+}
+
+// A second start finds the file as the first one left it.
+func TestSecondStartWithOldWebhooks(t *testing.T) {
+	s := openOldFile(t)
+	admin := s.Admin()
+	checkOldFile(t, admin)
+	s.Restart()
+	checkOldFile(t, admin)
+	for _, n := range []string{"1", "2", "3", "4", "5", "6"} {
+		if !stored(t, s, oldPayload(n)) {
+			t.Errorf("the body of delivery %s is not what it was", n)
+		}
 	}
 }
 
