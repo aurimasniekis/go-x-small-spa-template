@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- A save is no longer refused behind a proxy that compresses answers and
+  changes their ETag. The proxy may make the ETag weak (`W/"…"`) or add the
+  coding (`"…-gzip"`, `"…-br"`); the server accepts those for the same version.
+  An older version still gets 412. go-x `humakit` v0.4.1 does this.
 - Disabling an account, and an administrator's reset of its password or
   two-factor sign-in, revoke the account's API tokens for good, also when there
   is no second factor to turn off. Enabling the account again brings none back:

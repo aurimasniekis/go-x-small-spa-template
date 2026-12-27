@@ -151,3 +151,13 @@ func TestDisabled(t *testing.T) {
 	s.Reconfigure(func(c *config.Config) { c.Features.Example = true })
 	s.Admin().Want(http.StatusOK, "GET", path, nil, nil)
 }
+
+func TestIfMatch(t *testing.T) {
+	s := apptest.New(t)
+	admin := s.Admin()
+	var r example.Resource
+	admin.Want(http.StatusCreated, "POST", path, map[string]any{"name": "Printer", "enabled": true}, &r)
+	apptest.CheckIfMatch(t, admin, path+"/"+r.ID, func(n int) any {
+		return map[string]any{"name": fmt.Sprint("Scanner ", n), "enabled": false}
+	})
+}
