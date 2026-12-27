@@ -14,6 +14,9 @@ First version.
   changed and the request fails. The audit entry has `access_ended` and
   `tokens_revoked`. Changes of roles or names revoke nothing, and neither does a
   password that people change themselves. Takes go-x `auth/token` 0.11.0.
+- Tests no longer fail on a busy machine because a write transaction waited for
+  the disk: test databases do not sync. Slow work inside a transaction still
+  fails them.
 - The list of resources is dimmed only while the rows of another search,
   filter, order or page are on their way, not each time a change makes it load
   again.

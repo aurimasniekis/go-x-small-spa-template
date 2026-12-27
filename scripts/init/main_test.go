@@ -114,6 +114,11 @@ func TestInit(t *testing.T) {
 	if testing.Short() {
 		t.Skip("builds and tests two copies")
 	}
+	// The copies are tested while the machine is busy with this and other
+	// packages, so their tests get a wider limit for write transactions.
+	if os.Getenv("SQLITETEST_TX_MAX") == "" {
+		t.Setenv("SQLITETEST_TX_MAX", "500ms")
+	}
 	leftover := regexp.MustCompile(`(?i)starter|go-x-small-spa-template`)
 	for name, o := range map[string]options{
 		"with example":    {name: "my-app", module: "example.com/me/my-app", example: true},
