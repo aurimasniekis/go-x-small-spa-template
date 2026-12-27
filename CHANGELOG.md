@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- A save is no longer refused behind a proxy that compresses answers. The
+  proxy may make the ETag weak (`W/"…"`) or add the coding (`"…-gzip"`,
+  `"…-br"`); the server accepts those for the same version. An older version
+  still gets 412. go-x `humakit` v0.4.1 does this.
 - Tests no longer fail on a busy machine because a write transaction waited for
   the disk: test databases do not sync. Slow work inside a transaction still
   fails them.
