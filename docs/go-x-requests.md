@@ -109,6 +109,5 @@ would remove the mapping.
 | Package | Needed | Today here | Tests |
 | ------- | ------ | ---------- | ----- |
 | `outbox` or go-pulse | a Pulse publisher that connects again when its settings change, with a status | `internal/publish/pulse.go` | against an embedded NATS server, including a change of credentials |
-| `sqlitedb` | `Backup(ctx, path, dir, keep)`: consistent, keeps the newest n | `internal/store/backup.go` | a backup during writes opens and passes `integrity_check` |
 | `auth/webapi` | its OpenAPI description, with exported request types | `internal/httpapi/authdocs.go` | every route is described and every description has a route |
 | `jobs` | a way to know that `Scheduler.Run` takes `Start`, and a step between accepting a `Start` and the run, to record who asked | `Ready` and the lock in `internal/scheduler` | a start right after `Run`; a run whose record fails does not begin |

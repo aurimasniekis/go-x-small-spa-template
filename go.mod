@@ -34,6 +34,7 @@ require (
 	github.com/aurimasniekis/go-x/pubsub v0.1.0
 	github.com/aurimasniekis/go-x/ratelimit v0.3.0
 	github.com/aurimasniekis/go-x/spa v0.2.1
+	github.com/aurimasniekis/go-x/sqlbackup v0.1.1
 	github.com/aurimasniekis/go-x/sqlitedb v0.3.1
 	github.com/aurimasniekis/go-x/sqlkeystore v0.2.0
 	github.com/aurimasniekis/go-x/sqlmigrate v0.3.0
@@ -53,6 +54,7 @@ require (
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
 	github.com/aurimasniekis/go-x/backoff v0.2.0 // indirect
 	github.com/aurimasniekis/go-x/clock v0.1.0 // indirect
+	github.com/aurimasniekis/go-x/fsguard v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/redact v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/sse v0.1.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
