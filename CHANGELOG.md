@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Take go-x `auth/webapi` 0.4.3, which checks the session again before an
+  account change is stored.
+
 - Resetting a user's two-factor sign-in ends their sessions and their change
   streams, as resetting their password or disabling the account does. API
   tokens are not revoked. If the sessions cannot be ended, nothing changes and

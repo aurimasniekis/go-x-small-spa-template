@@ -1,8 +1,11 @@
 package app_test
 
 import (
+	"io"
 	"maps"
 	"net/http"
+	"net/http/httptrace"
+	"strings"
 	"testing"
 
 	"github.com/aurimasniekis/go-x/sqlitedb"
@@ -110,5 +113,50 @@ func TestTwoFactorResetNeedsSessionsEnded(t *testing.T) {
 	browser.Want(http.StatusUnauthorized, "GET", "/api/v1/preferences", nil, nil)
 	if e := lastEvent(t, admin, "user.reset_two_factor"); e.Actor.Name != apptest.AdminName {
 		t.Errorf("recorded actor %+v", e.Actor)
+	}
+}
+
+// An account change needs a session that is still valid.
+func TestAccountChangeNeedsValidSession(t *testing.T) {
+	s := apptest.New(t)
+	admin := s.Admin()
+	var bob user
+	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), &bob)
+	browser := s.SignIn("bob", apptest.AdminPassword)
+	const changed = "another long passphrase"
+
+	// The server answers 100 Continue when it starts to read the body, which
+	// is after it has accepted the session.
+	reading := make(chan struct{})
+	ctx := httptrace.WithClientTrace(t.Context(), &httptrace.ClientTrace{Got100Continue: func() { close(reading) }})
+	body, send := io.Pipe()
+	answer := make(chan *http.Response, 1)
+	go func() {
+		answer <- browser.Send(ctx, "POST", "/api/v1/auth/password", body,
+			http.Header{"Content-Type": {"application/json"}, "Expect": {"100-continue"}})
+	}()
+	select {
+	case <-reading:
+	case res := <-answer:
+		t.Fatalf("answered %d before the body was sent", res.StatusCode)
+	}
+
+	admin.Want(http.StatusNoContent, "POST", "/api/v1/users/"+bob.ID+"/reset-two-factor", nil, nil)
+	if _, err := io.Copy(send, strings.NewReader(`{"current_password":"`+apptest.AdminPassword+`","new_password":"`+changed+`"}`)); err != nil {
+		t.Fatal(err)
+	}
+	if err := send.Close(); err != nil {
+		t.Fatal(err)
+	}
+	res := <-answer
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode != http.StatusUnauthorized {
+		t.Errorf("answered %d, want 401", res.StatusCode)
+	}
+
+	s.SignIn("bob", apptest.AdminPassword)
+	s.Anonymous().Want(http.StatusUnauthorized, "POST", "/api/v1/auth/login", map[string]string{"username": "bob", "password": changed}, nil)
+	if e := lastEvent(t, admin, "password.change"); e.Outcome != "failure" || e.Reason != "account_changed" {
+		t.Errorf("recorded %q %q", e.Outcome, e.Reason)
 	}
 }

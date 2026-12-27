@@ -167,9 +167,11 @@ func TestUnknownPaths(t *testing.T) {
 }
 
 type auditEvent struct {
-	Seq    int64  `json:"seq"`
-	Action string `json:"action"`
-	Actor  struct {
+	Seq     int64  `json:"seq"`
+	Action  string `json:"action"`
+	Outcome string `json:"outcome"`
+	Reason  string `json:"reason"`
+	Actor   struct {
 		Name string `json:"name"`
 		Via  string `json:"via"`
 		Run  string `json:"run"`
