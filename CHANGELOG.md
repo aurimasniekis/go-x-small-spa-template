@@ -87,10 +87,11 @@ First version.
     are not removed any more.
 - The backup command checks the integrity of the new copy before it writes the
   manifest, and then verifies the copy against it. A copy that fails is removed,
-  the command fails and no older backup is deleted. It also deletes no older backup when `--keep` or more of them are
-  dated later than the new one, which happens after the clock went back. What
-  an interrupted backup leaves in a `.partial-*` directory is removed by a later
-  run after 24 hours. The command prints the full path of the copy.
+  the command fails and no older backup is deleted. It also deletes no older
+  backup when `--keep` or more of them are dated later than the new one, which
+  happens after the clock went back. What an interrupted backup leaves in a
+  `.partial-*` directory is removed by a later run after 24 hours. The command
+  prints the full path of the copy.
 - The backup command works with a relative data directory, such as the default
   `data`. It failed with `invalid uri authority`.
 - A cleanup of backups on the storage page removes each copy with its manifest,
