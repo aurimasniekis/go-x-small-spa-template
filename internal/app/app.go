@@ -518,8 +518,12 @@ func (a *App) Run(ctx context.Context) error {
 func (a *App) StartJobs(ctx context.Context) (stop func()) {
 	ctx, cancel := context.WithCancel(ctx)
 	var wg sync.WaitGroup
-	for _, work := range collect(a.modules, func(m modules.Module) []func(context.Context) { return m.Workers }) {
-		wg.Go(func() { work(ctx) })
+	for _, m := range a.modules {
+		// As for a scheduled job: what a worker writes is the server's own.
+		as := store.System(ctx, m.ID)
+		for _, work := range m.Workers {
+			wg.Go(func() { work(as) })
+		}
 	}
 	a.Jobs.Start(ctx)
 	return func() {

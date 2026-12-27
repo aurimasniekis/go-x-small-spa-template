@@ -10,6 +10,7 @@ import (
 	"github.com/aurimasniekis/go-x/auth/webapi"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/modules"
 )
 
 // AuditBytes gives the size expression of an audit event to the tests, so they
@@ -35,6 +36,12 @@ func RedefineRoles(a *App) (define func(rbac.Role, []rbac.Permission)) {
 		defer mu.Unlock()
 		changed[r] = p
 	}
+}
+
+// AddWorker gives the server a module with a worker. Call it before the
+// background work starts.
+func AddWorker(a *App, id string, work func(context.Context)) {
+	a.modules = append(a.modules, modules.Module{ID: id, Workers: []func(context.Context){work}})
 }
 
 // WrapUsers puts wrap between the sign-in API and the user store.

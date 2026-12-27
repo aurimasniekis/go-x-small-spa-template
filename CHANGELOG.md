@@ -6,6 +6,13 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- A write has to say whose it is. `store.Tx` refuses a context that names
+  neither the caller of a request nor, with `store.System` or
+  `store.Unconfirmed`, the server's own work. The context of a job or a
+  module's worker says so already.
+- A storage cleanup is recorded in the audit log also when the caller hangs up,
+  and when a removal fails halfway: the entry says what was removed and has
+  `incomplete`.
 - A change is stored only while its caller may make it. The transaction that
   writes confirms the session or API token, the account and the permission.
   Otherwise nothing is stored, the answer is 401 when the session or token has

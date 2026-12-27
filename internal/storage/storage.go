@@ -37,8 +37,9 @@ type Category struct {
 	// Usage measures the category.
 	Usage func(ctx context.Context) (Usage, error)
 	// Due measures what Clean would remove for the same time. Clean removes
-	// what is older than before and returns what it removed. Both are nil for
-	// a category that cannot be cleaned.
+	// what is older than before and returns what it removed, also with an error:
+	// what it removed until then is recorded. Both are nil for a category that
+	// cannot be cleaned.
 	Due   func(ctx context.Context, before time.Time) (Amount, error)
 	Clean func(ctx context.Context, before time.Time) (Amount, error)
 	// files says that Clean writes nothing to the database.
@@ -123,27 +124,36 @@ func (s *Service) Cleanup(ctx context.Context, id string, olderThan int, dryRun 
 		res.Amount, err = c.Due(ctx, before)
 		return res, err
 	}
+	ran := false
+	var failed error // of Clean, which may have removed a part by then
+	clean := func() {
+		ran = true
+		res.Amount, failed = c.Clean(ctx, before)
+	}
 	// A category that removes files does so while the caller is confirmed. One
 	// that removes rows has a transaction of its own and is asked again there.
-	err = s.st.Tx(ctx, "storage.cleanup", func(*sqlitedb.Tx) (err error) {
+	err = s.st.Tx(ctx, "storage.cleanup", func(*sqlitedb.Tx) error {
 		if c.files {
-			res.Amount, err = c.Clean(ctx, before)
+			clean()
 		}
-		return err
+		return nil
 	})
-	if err != nil {
-		return res, err
+	if err == nil && !c.files {
+		clean()
 	}
-	if !c.files {
-		if res.Amount, err = c.Clean(ctx, before); err != nil {
-			return res, err
-		}
+	if !ran || failed != nil && res.Count == 0 {
+		return res, errors.Join(err, failed)
 	}
-	// What was removed is recorded even when the caller's access has ended.
-	return res, s.st.Tx(store.Unconfirmed(ctx), "storage.cleanup", func(tx *sqlitedb.Tx) error {
-		return s.st.Record(ctx, tx, store.Change{Kind: "storage", Action: "cleanup", ID: c.ID, Name: c.Label,
-			Details: map[string]any{"older_than_days": olderThan, "count": res.Count, "bytes": res.Bytes}})
+	// What was removed is gone, so it is recorded also when the caller has hung
+	// up or their access has ended, and when a removal failed halfway.
+	details := map[string]any{"older_than_days": olderThan, "count": res.Count, "bytes": res.Bytes}
+	if failed != nil {
+		details["incomplete"] = true
+	}
+	recorded := s.st.Tx(store.Unconfirmed(context.WithoutCancel(ctx)), "storage.cleanup", func(tx *sqlitedb.Tx) error {
+		return s.st.Record(context.WithoutCancel(ctx), tx, store.Change{Kind: "storage", Action: "cleanup", ID: c.ID, Name: c.Label, Details: details})
 	})
+	return res, errors.Join(failed, err, recorded)
 }
 
 // Table describes rows of a table with a time in Unix milliseconds.
@@ -188,6 +198,9 @@ func (t Table) Category(st *store.Store, id, label, description string) Category
 				_, err := tx.ExecContext(ctx, `DELETE FROM `+t.Name+due, before.UnixMilli())
 				return err
 			})
+			if err != nil {
+				a = Amount{} // rolled back: nothing went
+			}
 			return a, err
 		},
 	}

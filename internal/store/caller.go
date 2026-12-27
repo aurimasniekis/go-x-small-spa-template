@@ -26,10 +26,15 @@ var (
 type Confirm func(ctx context.Context, tx *sqlitedb.Tx, need []rbac.Permission) error
 
 type (
+	systemKey      struct{}
 	confirmKey     struct{}
 	requireKey     struct{}
 	unconfirmedKey struct{}
 )
+
+// publicAdvice is for the one place where following the rest of the refusal
+// does not help: a public operation has a rule and still requires nothing.
+const publicAdvice = "in a public operation, which confirms nobody, check what is allowed yourself and mark the context with store.Unconfirmed"
 
 // WithConfirm returns ctx with the way to confirm its caller. Whatever
 // authenticates a request adds it.
@@ -47,27 +52,46 @@ func Require(ctx context.Context, perms ...rbac.Permission) context.Context {
 
 // Unconfirmed returns ctx for a write that is not a change the caller asks
 // for: what the server records about work already done, a job of its own, or
-// a write with a check of its own.
+// a write with a check of its own. It lets Tx write with or without a caller.
 func Unconfirmed(ctx context.Context) context.Context {
 	return context.WithValue(ctx, unconfirmedKey{}, true)
 }
 
-// Tx is the write transaction of the database. For a request with a caller it
-// first confirms the caller, so that a change is stored only while its caller
-// may make it. It refuses to write for a caller it cannot confirm, or for one
-// that no permissions were required of. Without a caller, as at start-up, from
-// the command line or in background work, it is the plain transaction.
+// Tx is the write transaction of the database. The context has to say whose
+// write it is:
+//
+//   - a request's caller. Tx first confirms them, so that a change is stored
+//     only while its caller may make it. It refuses to write for a caller it
+//     cannot confirm, or for one that no permissions were required of.
+//   - the server's own work, marked with System or Unconfirmed. It is the
+//     plain transaction.
+//
+// Any other context is refused: a fresh one in a request's handler would
+// write without asking.
+//
+// The embedded DB.Tx and Write ask nothing. They are for start-up and
+// background work only.
 //
 // name is the audit action of a refusal.
 func (s *Store) Tx(ctx context.Context, name string, fn func(*sqlitedb.Tx) error) error {
-	_, asked := webapi.PrincipalFrom(ctx)
-	if skip, _ := ctx.Value(unconfirmedKey{}).(bool); skip || !asked {
+	if skip, _ := ctx.Value(unconfirmedKey{}).(bool); skip {
 		return s.DB.Tx(ctx, name, fn)
+	}
+	if _, asked := webapi.PrincipalFrom(ctx); !asked {
+		// System does not stand in for a caller: a request that has one is
+		// confirmed whoever is named as the actor.
+		if system, _ := ctx.Value(systemKey{}).(bool); system {
+			return s.DB.Tx(ctx, name, fn)
+		}
+		return fmt.Errorf("store: %s: the context does not say who writes: in a request, pass on the context of the operation "+
+			"(httpapi.Add) or the one terralink.Allow returns; for the server's own work, mark it with store.System or store.Unconfirmed; "+
+			publicAdvice, name)
 	}
 	confirm, _ := ctx.Value(confirmKey{}).(Confirm)
 	need, required := ctx.Value(requireKey{}).([]rbac.Permission)
 	if confirm == nil || !required {
-		return fmt.Errorf("store: %s: no way to tell whether the caller may make this change", name)
+		return fmt.Errorf("store: %s: no way to tell whether the caller may make this change: declare the operation with "+
+			"httpapi.Add and a rule, or in a TerraLink handler go on with the context terralink.Allow returns; "+publicAdvice, name)
 	}
 	err := s.DB.Tx(ctx, name, func(tx *sqlitedb.Tx) error {
 		if err := confirm(ctx, tx, need); err != nil {

@@ -7,8 +7,9 @@ first.
   is only composition and the product.
 - Do not copy a component to change it. See [docs/customization.md](docs/customization.md).
 - Every operation has a rule. Hiding something in the interface is not one.
-- Changes go through a `store` transaction and `Record`. Pass it the request's
-  context: that is what confirms the caller again.
+- Changes go through a `store` transaction and `Record`. Pass `st.Tx` the
+  request's context: that is what confirms the caller again. `st.DB.Tx` and
+  `st.Write()` confirm nobody: they are for start-up and background work only.
 - Never return a secret, log one, or overwrite a stored one with an empty value.
 - Released migrations are never edited.
 - A new module gets demo data in `cmd/demo/data.go`, a new page of the docs a line
