@@ -4,6 +4,7 @@ package httpapi
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"maps"
 	"net/http"
@@ -70,10 +71,20 @@ func (r Rule) Check(ctx context.Context) error {
 		return nil
 	case r.signedIn:
 		return Authorize(ctx, "")
+	case r.colon():
+		// Written as text it would read as another permission: it is none.
+		if err := Authorize(ctx, ""); err != nil {
+			return err
+		}
+		return apperr.New(apperr.CodeForbidden, "this needs the permission %s", r.perm)
 	default:
 		return Authorize(ctx, r.perm.String())
 	}
 }
+
+// colon says that the object of the rule's permission has one. The first colon
+// of a permission's text separates object and action.
+func (r Rule) colon() bool { return strings.Contains(r.perm.Object, ":") }
 
 // humakit is the rule as go-x's registry takes it. The zero Rule stays zero,
 // which the registry refuses.
@@ -111,6 +122,10 @@ type Operations struct {
 // is not published.
 const addedKey = "httpapi.added"
 
+// permissionKey holds, in Metadata, the x-mcp-permission that an operation asks
+// for itself. humakit writes only the one of the rule.
+const permissionKey = "httpapi.permission"
+
 // New makes the API on mux below Prefix. Every operation is then declared with
 // Add, and Check runs after the last one.
 func New(mux *http.ServeMux, version string) (*Operations, error) {
@@ -127,6 +142,11 @@ func New(mux *http.ServeMux, version string) (*Operations, error) {
 	cfg.OpenAPIPath = ""  // Document serves it, with the sign-in API
 	cfg.CreateHooks = nil // no $schema property and Link header in every answer
 	api := humago.NewWithPrefix(mux, Prefix, cfg)
+	api.OpenAPI().OnAddOperation = append(api.OpenAPI().OnAddOperation, func(_ *huma.OpenAPI, op *huma.Operation) {
+		if permission, ok := op.Metadata[permissionKey]; ok {
+			op.Extensions[mcpserver.ExtPermission] = permission
+		}
+	})
 	// Check cannot see a hidden operation, so one registered past Add is also
 	// refused when it is called.
 	api.UseMiddleware(func(ctx huma.Context, next func(huma.Context)) {
@@ -153,22 +173,41 @@ func (ops *Operations) Check() error { return ops.registry.Check() }
 // Add declares an operation. A handler returns apperr errors; any other error
 // becomes an opaque 500. Like huma.Register it panics on a programmer's error,
 // such as the zero Rule or an operation ID used twice.
+//
+// The operation is also a tool of the MCP server, named after its ID in
+// snake_case. Its x-mcp-class and x-mcp-tool extensions change the class and
+// the name. The tool of a Can rule needs the rule's permission, whatever
+// x-mcp-permission says; a SignedIn or Public operation may ask for one there.
 func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context.Context, *I) (*O, error)) {
 	if f := hiddenEmbed(reflect.TypeFor[I]()); f != "" {
 		panic(fmt.Sprintf("httpapi: %s embeds %s, whose parameters huma would ignore; export it", op.OperationID, f))
 	}
+	if rule.colon() {
+		panic(fmt.Sprintf("httpapi: %s: the object of a permission has no colon, but %q has one", op.OperationID, rule.perm.Object))
+	}
 	// Every operation is also a tool of the MCP server (/mcp), which
 	// calls it as the caller, so the rule above holds there too.
-	class, set := op.Extensions[mcpserver.ExtClass].(string)
+	class, set := extension(op, mcpserver.ExtClass)
 	if !set {
 		class = mcpClass(op.Method)
 		if rule.public {
-			class = "excluded" // for pages before signing in
+			class = string(mcpserver.ClassExcluded) // for pages before signing in
 		}
+	} else if known, ok := mcpserver.ParseClass(class); ok {
+		class = string(known) // mcpserver takes any case, humakit does not
 	}
-	// Tool names keep their underscores: clients and the disabled_tools
-	// setting know them so.
-	mcpRule := rule.humakit().MCP(class, strings.ReplaceAll(op.OperationID, "-", "_"))
+	// Clients and the disabled_tools setting know tools by name.
+	tool, set := extension(op, mcpserver.ExtTool)
+	if !set {
+		tool = toolName(op.OperationID)
+	}
+	mcpRule := rule.humakit().MCP(class, tool)
+	// An own permission can only narrow who gets the tool: a call still has
+	// to pass the rule. Beside the permission of a rule it has no place.
+	var permission string
+	if rule.perm == (rbac.Permission{}) {
+		permission, _ = extension(op, mcpserver.ExtPermission)
+	}
 	if !rule.public {
 		op.Security = []map[string][]string{{"session": {}}, {"token": {}}}
 		if rule.perm != (rbac.Permission{}) {
@@ -180,6 +219,9 @@ func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context
 		op.Metadata = map[string]any{}
 	}
 	op.Metadata[addedKey] = true
+	if permission != "" {
+		op.Metadata[permissionKey] = permission
+	}
 	humakit.Add(ops.registry, op, mcpRule, func(ctx context.Context, in *I) (*O, error) {
 		if !rule.public {
 			// Asked again in the transaction of a change: see store.Tx.
@@ -195,6 +237,51 @@ func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context
 		}
 		return out, nil
 	})
+}
+
+// extension is the text that the document would show for an extension the
+// operation sets, so that a typed value such as mcpserver.ClassExcluded means
+// what it says. Anything but a text stops the start.
+func extension(op huma.Operation, name string) (string, bool) {
+	value, set := op.Extensions[name]
+	if !set {
+		return "", false
+	}
+	var text string
+	b, err := json.Marshal(value)
+	if err == nil {
+		err = json.Unmarshal(b, &text)
+	}
+	if err != nil || text == "" {
+		panic(fmt.Sprintf("httpapi: %s: %s must be a non-empty string, not %#v", op.OperationID, name, value))
+	}
+	return text, true
+}
+
+// toolName is the operation ID in snake_case, as mcpserver names a tool that
+// has no x-mcp-tool: listThings and list-things are list_things.
+func toolName(id string) string {
+	var b strings.Builder
+	lower := false // the last rune was a small letter or a digit
+	for _, r := range id {
+		switch {
+		case r >= 'A' && r <= 'Z':
+			if lower {
+				b.WriteByte('_')
+			}
+			b.WriteRune(r - 'A' + 'a')
+			lower = false
+		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
+			b.WriteRune(r)
+			lower = true
+		default:
+			if lower {
+				b.WriteByte('_')
+			}
+			lower = false
+		}
+	}
+	return strings.TrimSuffix(b.String(), "_")
 }
 
 // mcpClass says what calling an operation does: reads change nothing,

@@ -2,10 +2,8 @@
 # A dash is none. Clients and the disabled_tools setting know tools by name.
 cleanup-storage cleanup_storage destructive storage:manage
 complete-setup - excluded -
-create-resource create_resource write resources:write
 create-user create_user write users:manage
 create-webhook create_webhook write webhooks:manage
-delete-resource delete_resource destructive resources:write
 delete-user delete_user destructive users:manage
 delete-webhook delete_webhook destructive webhooks:manage
 get-access get_access read -
@@ -13,7 +11,6 @@ get-features get_features read -
 get-health get_health read system:read
 get-preferences - excluded -
 get-pulse-status get_pulse_status read settings:read
-get-resource get_resource read resources:read
 get-settings-general get_settings_general read settings:read
 get-settings-mcp get_settings_mcp read settings:read
 get-settings-pulse get_settings_pulse read settings:read
@@ -30,7 +27,6 @@ list-event-types list_event_types read webhooks:read
 list-jobs list_jobs read jobs:read
 list-mcp-activity - excluded -
 list-mcp-tools - excluded -
-list-resources list_resources read resources:read
 list-users list_users read users:manage
 list-webhook-deliveries list_webhook_deliveries read webhooks:read
 list-webhooks list_webhooks read webhooks:read
@@ -41,7 +37,6 @@ run-job run_job write jobs:run
 test-pulse test_pulse write settings:manage
 test-webhook test_webhook write webhooks:manage
 update-preferences - excluded -
-update-resource update_resource write resources:write
 update-settings-general update_settings_general write settings:manage
 update-settings-mcp update_settings_mcp write settings:manage
 update-settings-pulse update_settings_pulse write settings:manage
@@ -50,3 +45,10 @@ update-settings-webhooks update_settings_webhooks write settings:manage
 update-user update_user write users:manage
 update-webhook update_webhook write webhooks:manage
 verify-audit-log verify_audit_log write audit:read
+# example:begin
+create-resource create_resource write resources:write
+delete-resource delete_resource destructive resources:write
+get-resource get_resource read resources:read
+list-resources list_resources read resources:read
+update-resource update_resource write resources:write
+# example:end

@@ -13,6 +13,7 @@ import (
 
 	"github.com/aurimasniekis/go-x/auth/password"
 	"github.com/aurimasniekis/go-x/auth/rbac"
+	"github.com/aurimasniekis/go-x/mcpserver"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/app"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
@@ -49,17 +50,104 @@ func TestOperationWithoutRuleStopsStart(t *testing.T) {
 		t.Errorf("an operation registered past Add: %v", err)
 	}
 
-	for name, rule := range map[string]httpapi.Rule{
-		"zero rule": {}, "no permission": httpapi.Can(rbac.Permission{}), "half a permission": httpapi.Can(rbac.Permission{Object: "users"}),
+	for name, c := range map[string]struct {
+		rule httpapi.Rule
+		want string
+	}{
+		"zero rule":           {httpapi.Rule{}, "has no rule"},
+		"no permission":       {httpapi.Can(rbac.Permission{}), "has no rule"},
+		"half a permission":   {httpapi.Can(rbac.Permission{Object: "users"}), "has no rule"},
+		"colon in the object": {httpapi.Can(rbac.Permission{Object: "a:b", Action: "read"}), "has no colon"},
 	} {
+		t.Run(name, func(t *testing.T) { stops(t, op, c.rule, c.want) })
+	}
+	for name, value := range map[string]any{mcpserver.ExtClass: false, mcpserver.ExtTool: 42, mcpserver.ExtPermission: ""} {
 		t.Run(name, func(t *testing.T) {
-			defer func() {
-				if msg, _ := recover().(string); !strings.Contains(msg, "has no rule") {
-					t.Errorf("panic %q", msg)
-				}
-			}()
-			_ = start(t, func(ops *httpapi.Operations) { httpapi.Add(ops, op, rule, nothing) })
+			own := op
+			own.Extensions = map[string]any{name: value}
+			stops(t, own, httpapi.SignedIn(), "must be a non-empty string")
 		})
+	}
+}
+
+// stops wants the start to panic when op is declared with rule.
+func stops(t *testing.T, op huma.Operation, rule httpapi.Rule, want string) {
+	t.Helper()
+	defer func() {
+		if msg, _ := recover().(string); !strings.Contains(msg, want) {
+			t.Errorf("panic %q, want %q", msg, want)
+		}
+	}()
+	_ = start(t, func(ops *httpapi.Operations) { httpapi.Add(ops, op, rule, nothing) })
+}
+
+// An application's own operations keep the class, name and permission of their
+// tools. Their own permission never opens a tool to more than the rule.
+func TestOwnOperationTools(t *testing.T) {
+	audit := rbac.Permission{Object: "audit", Action: "read"}
+	add := func(ops *httpapi.Operations) {
+		for _, o := range []struct {
+			id   string
+			rule httpapi.Rule
+			ext  map[string]any
+		}{
+			{id: "listThings", rule: httpapi.SignedIn()},
+			{id: "things.list", rule: httpapi.SignedIn()},
+			{id: "list-own", rule: httpapi.SignedIn(), ext: map[string]any{mcpserver.ExtTool: "my_things"}},
+			{id: "left-out", rule: httpapi.SignedIn(), ext: map[string]any{mcpserver.ExtClass: mcpserver.ClassExcluded}},
+			{id: "sensitive", rule: httpapi.SignedIn(), ext: map[string]any{mcpserver.ExtClass: mcpserver.ClassSensitiveRead}},
+			{id: "capital", rule: httpapi.SignedIn(), ext: map[string]any{mcpserver.ExtClass: "Write"}},
+			{id: "narrowed", rule: httpapi.SignedIn(), ext: map[string]any{mcpserver.ExtPermission: "audit:read"}},
+			{id: "ruled", rule: httpapi.Can(audit), ext: map[string]any{mcpserver.ExtPermission: "version:read"}},
+		} {
+			httpapi.Add(ops, huma.Operation{OperationID: o.id, Method: http.MethodGet, Path: "/own/" + o.id, Extensions: o.ext}, o.rule, nothing)
+		}
+	}
+	s := apptest.NewWith(t, func(o *app.Options) { app.AddOperations(o, add) })
+	admin := s.Admin()
+	off := []string{"list_things", "things_list", "my_things"}
+	admin.Put(http.StatusOK, "/api/v1/settings/mcp", map[string]any{"read_only": false, "disabled_tools": off}, nil)
+
+	var listed list[httpapi.MCPTool]
+	admin.Want(http.StatusOK, "GET", "/api/v1/mcp-tools", nil, &listed)
+	tools := map[string]httpapi.MCPTool{}
+	for _, tool := range listed.Items {
+		tools[tool.Name] = tool
+	}
+	for _, want := range []httpapi.MCPTool{
+		{Name: "list_things", Class: "read"},
+		{Name: "things_list", Class: "read"},
+		{Name: "my_things", Class: "read"},
+		{Name: "sensitive", Class: "sensitive_read", Enabled: true},
+		{Name: "capital", Class: "write", Enabled: true},
+		{Name: "narrowed", Class: "read", Permission: "audit:read", Enabled: true},
+		{Name: "ruled", Class: "read", Permission: "audit:read", Enabled: true},
+	} {
+		got := tools[want.Name]
+		if got.Class != want.Class || got.Permission != want.Permission || got.Enabled != want.Enabled {
+			t.Errorf("tool %s: %+v, want %+v", want.Name, got, want)
+		}
+	}
+	if tool, ok := tools["left_out"]; ok {
+		t.Errorf("an excluded operation is a tool: %+v", tool)
+	}
+}
+
+// A session that lacks its second factor gets nowhere.
+func TestSecondFactorMissing(t *testing.T) {
+	s := apptest.New(t)
+	a := &account{t: t, s: s, browser: s.Admin()}
+	a.enable()
+	c := s.Anonymous()
+	c.Want(http.StatusOK, "POST", "/api/v1/auth/login", map[string]string{"username": apptest.AdminName, "password": apptest.AdminPassword}, nil)
+	for _, path := range []string{"/api/v1/users", "/api/v1/version", "/api/v1/changes", "/metrics"} {
+		var problem struct {
+			Code string `json:"code"`
+		}
+		c.Want(http.StatusUnauthorized, "GET", path, nil, &problem)
+		if problem.Code != "mfa_required" {
+			t.Errorf("%s: code %q", path, problem.Code)
+		}
 	}
 }
 
@@ -76,6 +164,7 @@ func TestGuardWithoutPermission(t *testing.T) {
 		"signed in":         {httpapi.SignedIn(), http.StatusOK},
 		"zero rule":         {httpapi.Rule{}, http.StatusForbidden},
 		"half a permission": {httpapi.Can(rbac.Permission{Object: "users"}), http.StatusForbidden},
+		"colon in object":   {httpapi.Can(rbac.Permission{Object: "a:b", Action: "read"}), http.StatusForbidden},
 	} {
 		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
 		r.Header.Set("Authorization", "Bearer "+token)
@@ -107,7 +196,8 @@ func TestPublishedDocumentHasSignIn(t *testing.T) {
 
 // Clients and the disabled_tools setting know tools by name. A built-in
 // operation keeps its tool, class and permission: testdata/mcp_tools.txt lists
-// them. Change a line there only on purpose.
+// them. Change a line there only on purpose, and take out the line of an
+// operation that the application no longer has.
 func TestMCPToolNames(t *testing.T) {
 	s := apptest.New(t)
 	var listed list[httpapi.MCPTool]
@@ -131,11 +221,15 @@ func TestMCPToolNames(t *testing.T) {
 	compared := 0
 	for line := range strings.Lines(string(golden)) {
 		f := strings.Fields(line)
-		if len(f) != 4 || f[0] == "#" || !operations[f[0]] { // not every application has every operation
+		if len(f) != 4 || f[0] == "#" {
 			continue
 		}
 		compared++
 		id, name, class, permission := f[0], f[1], f[2], strings.TrimPrefix(f[3], "-")
+		if !operations[id] {
+			t.Errorf("%s is listed, but there is no such operation", id)
+			continue
+		}
 		if class == "excluded" {
 			if tool, ok := tools[strings.ReplaceAll(id, "-", "_")]; ok {
 				t.Errorf("%s is a tool: %+v", id, tool)
