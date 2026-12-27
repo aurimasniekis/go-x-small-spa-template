@@ -39,11 +39,21 @@ repository.
   out keeps it; removing it is explicit. They are sealed with the master key.
 - **Live updates name, they do not carry.** The stream says "user 42 changed"
   and the interface fetches what it shows, which checks permissions as any
-  request does. The stream names a change only to who may see it by the current
-  roles, so a new role counts while the stream is open. Answers are kept per
-  stream until the roles are loaded anew; while that is pending or failing,
-  streams wait and lose nothing. A stream ends with the session or token that
-  opened it.
+  request does. A stream ends with the session or token that opened it.
+- **Streams follow the caller's roles.** A stream remembers the roles it read
+  from the database. Whatever changes the roles or the state of an account
+  writes a `user` entry to the change feed in the same transaction, so the
+  stream reads them again when it reaches one of its caller's own account,
+  before it decides about that entry and those after it. New code that changes
+  roles must record the change too. Entries have no gaps between their numbers
+  until old ones are cleaned up; after a gap the stream also reads again.
+  - A stream that is behind may still name changes made before a role was
+    removed, but none made after it that the caller may not see.
+  - If the roles cannot be read, the stream ends before the change it could not
+    decide about. The client reconnects after the last change it was sent.
+  - What a role may do is part of the program. A new version starts with new
+    streams. An application that changes it while running is followed from the
+    next change on, if `App.rolePermissions` answers with the new definition.
 - **SQLite with one writer.** Enough for one server and simple to back up. An
   application that needs several servers needs another store.
 

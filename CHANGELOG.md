@@ -6,11 +6,13 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
-- An open change stream follows the current permissions: a change is sent only
-  if the caller may see it by the current roles, with a session and with an API
-  token, which still hears no more than its scope. While the roles are being
-  loaded after a change to the accounts, streams wait. If loading fails, they
-  wait until the server, which tries again by itself, succeeds.
+- An open change stream follows the caller's roles, with a session and with an
+  API token, which still hears no more than its scope. After a role is removed
+  or the account is disabled, the stream names no change made later that the
+  caller may not see; one that is behind may still name changes made before. If
+  the roles cannot be read, the stream ends, and the client resumes where it
+  was.
+- New roles are put in force also when the caller who saved them hangs up.
 - An MCP `subscriptions/listen` ends within 30 seconds of its token being
   revoked or expiring, or its owner being disabled. A tool call already running
   then finishes and is answered.
