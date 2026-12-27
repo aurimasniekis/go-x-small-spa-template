@@ -66,15 +66,26 @@ be read.
    (
      set -e
      backup=data/backups/starter-20260102T030405.000Z.db
-     test -f "$backup" || { echo "There is no file $backup. Nothing was changed."; exit 1; }
+     [ "$(head -c 15 "$backup")" = "SQLite format 3" ] ||
+       { echo "$backup is missing, empty or not a database. Nothing was changed."; exit 1; }
      mkdir -p data
      old=$(mktemp -d "data/before-restore-$(date +%Y%m%dT%H%M%S)-XXXXXX")
-     cp "$backup" "$old/restore.db"
-     chmod 600 "$old/restore.db"
+     new="$old/new"
+     mkdir "$new"
+     for s in "" -wal -shm -journal; do
+       if [ -e "$backup$s" ]; then
+         cp "$backup$s" "$new/starter.db$s" ||
+           { rm -rf "$old"; echo "The copy failed. Nothing was changed."; exit 1; }
+         chmod 600 "$new/starter.db$s"
+       fi
+     done
      for f in data/starter.db data/starter.db-wal data/starter.db-shm data/starter.db-journal; do
        if [ -e "$f" ]; then mv "$f" "$old/"; fi
      done
-     mv "$old/restore.db" data/starter.db
+     for s in -wal -shm -journal ""; do
+       if [ -e "$new/starter.db$s" ]; then mv "$new/starter.db$s" "data/starter.db$s"; fi
+     done
+     rmdir "$new"
      echo "Restored $backup. What was there before is in $old."
    )
    ```
@@ -85,6 +96,13 @@ be read.
    new folder. With an empty data directory that folder stays empty.
 
 4. Start the server, with the same master key.
+
+To undo a restore, stop the server and run the same block with the database in
+the folder that the restore named, such as
+`backup=data/before-restore-20260102T030405-Ab12Cd/starter.db`. The block copies
+every `starter.db*` file of that folder, so it also brings back the changes that
+were only in `starter.db-wal`. Do not copy `starter.db` alone. The folder stays
+as it is, and what you replace goes into a new one.
 
 A restore brings back what was there then, also accounts, sessions and API
 tokens that were removed or revoked since. Delete the `data/before-restore-*`
@@ -107,28 +125,38 @@ docker compose cp starter:/data/master.key ./saved-master.key
 for the master key that the server made; skip it if you configured another. Keep
 the key apart from the backups.
 
-To restore, stop the server and open a shell that sees its volume, as the
-server's user:
+To restore, stop the server, give everything in its volume to the server's user,
+and open a shell that sees the volume, as that user:
 
 ```sh
 docker compose stop
+docker run --rm --volumes-from "$(docker compose ps -aq starter)" alpine chown -R 65532:65532 /data
 docker run --rm -it --user 65532:65532 --volumes-from "$(docker compose ps -aq starter)" alpine sh
 ```
 
-In that shell, paste the block of step 3 above: the volume is at `/data`, so
-its paths fit. Type `exit`, then start the server:
+In that shell, compare the backup with its manifest, as in step 1:
+
+```sh
+sha256sum /data/backups/starter-20260102T030405.000Z.db
+cat /data/backups/starter-20260102T030405.000Z.db.manifest.json
+```
+
+If they differ, delete these two files there and copy the backup into the volume
+again, as below. Then paste the block of step 3 above: the volume is at `/data`,
+so its paths fit. Type `exit`, then start the server:
 
 ```sh
 docker compose start
 ```
 
 A backup that is no longer in the volume has to get back there before you open
-that shell. This copies what is in `saved-backups`, replaces nothing, and gives
-the files to the server's user:
+that shell. This copies what is in `saved-backups` and gives the volume to the
+server's user. It replaces nothing: a file that is already there stays, also a
+half-copied one, so compare the checksum as above.
 
 ```sh
 docker run --rm --volumes-from "$(docker compose ps -aq starter)" -v "$PWD/saved-backups:/restore:ro" alpine \
-  sh -c 'mkdir -p -m 700 /data/backups && cp -n /restore/starter-* /data/backups/ && chown -R 65532:65532 /data/backups'
+  sh -c 'mkdir -p -m 700 /data/backups && cp -n /restore/starter-* /data/backups/ && chown -R 65532:65532 /data'
 ```
 
 On a new installation, run `docker compose create` instead of

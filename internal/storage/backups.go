@@ -76,8 +76,8 @@ func backups(dir string) ([]backup, error) {
 	return out, err
 }
 
-// stopped is the answer to a cleanup that a file stopped. It says why, as far
-// as the system told, without the server's paths.
+// stopped is the answer when a file stopped a request. It says why, as far as
+// the system told, without the server's paths.
 func stopped(err error, format string, args ...any) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return err
@@ -166,6 +166,9 @@ func Backups(st *store.Store, dir, id, label, description string) Category {
 		Usage: func(context.Context) (Usage, error) {
 			var u Usage
 			all, err := backups(dir)
+			if err != nil {
+				return u, stopped(err, "The folder of the backups could not be read")
+			}
 			for _, b := range all {
 				u.Count++
 				u.Bytes += b.size
@@ -173,7 +176,7 @@ func Backups(st *store.Store, dir, id, label, description string) Category {
 			if len(all) > 0 {
 				u.OldestAt = all[0].at.UTC()
 			}
-			return u, err
+			return u, nil
 		},
 		Due: func(ctx context.Context, before time.Time) (a Amount, err error) {
 			list, err := removable(ctx, dir, before)
