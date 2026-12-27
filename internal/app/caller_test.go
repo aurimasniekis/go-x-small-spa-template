@@ -123,7 +123,7 @@ type change struct {
 	signedIn bool
 	// tokens marks a change only an API token can ask for.
 	tokens  bool
-	prepare  func(*testing.T, *caller) func() *http.Response
+	prepare func(*testing.T, *caller) func() *http.Response
 }
 
 func request(c *caller, method, path string, body any, header http.Header) func() *http.Response {
