@@ -93,7 +93,8 @@ func (a *App) core() modules.Module {
 		},
 		Storage: []storage.Category{
 			a.auditStorage(),
-			storage.Files(a.cfg.BackupDir(), ".db", "backups", "Backups", "Copies made by the backup command. The newest is always kept."),
+			storage.Backups(a.Store, a.cfg.BackupDir(), "backups", "Backups",
+				"Copies made by the backup command. The newest, and the newest that passes its check, are always kept."),
 			storage.Files(store.SnapshotDir(a.cfg.DatabasePath()), ".db", "snapshots", "Snapshots", "Copies made before a database migration. The newest is always kept."),
 		},
 	}

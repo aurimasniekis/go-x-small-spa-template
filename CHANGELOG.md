@@ -6,6 +6,35 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Backups are made with go-x `sqlbackup` 0.1.1. If you run an application with
+  data already, read the three changes first:
+  - **New names.** A backup is now `starter-20260102T030405.000Z.db`, with
+    milliseconds. It was `starter-20260102T030405Z.db`. A script that looks for
+    the old name has to look for the new one.
+  - **Two files for each backup.** Next to the copy is
+    `starter-20260102T030405.000Z.db.manifest.json`, with its size and
+    checksum. A script that moves or syncs backups has to take both.
+  - **Old backups are no longer removed automatically.** The command deletes
+    only backups that have a manifest, so those made before this update stay,
+    beside the new ones that `--keep` counts. Once you have new backups you
+    trust, delete the old ones yourself or clean them up on the storage page.
+    Also delete `starter-*.partial` files left by an interrupted backup: they
+    are not removed any more.
+- The backup command verifies the new copy against its manifest and checks its
+  integrity. A copy that fails is removed, the command fails and no older backup
+  is deleted. It also deletes no older backup when `--keep` or more of them are
+  dated later than the new one, which happens after the clock went back. What
+  an interrupted backup leaves in a `.partial-*` directory is removed by a later
+  run after 24 hours. The command prints the full path of the copy.
+- The backup command works with a relative data directory, such as the default
+  `data`. It failed with `invalid uri authority`.
+- A cleanup of backups on the storage page removes each copy with its manifest,
+  and counts both in the size. It always keeps the newest backup, and the newest
+  one that passes verification, even when newer ones are broken. While no backup
+  with a manifest passes, it also keeps the newest older one that passes the
+  integrity check. Its preview does the same. Both read whole backups, so they
+  take longer for a large database. When a backup cannot be read, nothing is
+  removed.
 - Background jobs run on go-x `jobs` 0.3.0. What behaves differently:
   - After a job is started by hand, its next scheduled run is one full interval
     after that run. Before, the schedule did not move.
