@@ -69,8 +69,8 @@ repository.
   - `store.Unconfirmed` is for what the server records about work already done,
     such as a delivery attempt or a tool call, for the run of a job someone
     started, and for writes with their own check.
-  - Old rows of the audit log are removed by go-x in transactions of its own,
-    so there the caller is confirmed just before, not inside them.
+  - go-x removes old audit events in transactions of its own: the caller is
+    confirmed before it starts.
 - **Account changes confirm the session.** The sign-in API puts a check in
   the context of each account change a signed-in user asks for. The account
   store calls it in the transaction that writes, so the session must be live
