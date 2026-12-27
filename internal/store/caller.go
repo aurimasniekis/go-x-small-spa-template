@@ -74,42 +74,70 @@ func Unconfirmed(ctx context.Context) context.Context {
 //
 // name is the audit action of a refusal.
 func (s *Store) Tx(ctx context.Context, name string, fn func(*sqlitedb.Tx) error) error {
-	if skip, _ := ctx.Value(unconfirmedKey{}).(bool); skip {
+	check, err := s.Confirmation(ctx, name)
+	if err != nil {
+		return err
+	}
+	if check == nil {
 		return s.DB.Tx(ctx, name, fn)
+	}
+	err = s.DB.Tx(ctx, name, func(tx *sqlitedb.Tx) error {
+		if err := check(ctx, tx); err != nil {
+			return err
+		}
+		return fn(tx)
+	})
+	s.Refused(ctx, name, err)
+	return err
+}
+
+// Confirmation is the question Tx asks before it writes, for transactions that
+// something else opens: call it first in each of them, then Refused with what
+// came of them. It goes by the rule of Tx, so it is nil for the server's own
+// work, and it fails for a context that Tx would refuse.
+func (s *Store) Confirmation(ctx context.Context, name string) (func(context.Context, *sqlitedb.Tx) error, error) {
+	if skip, _ := ctx.Value(unconfirmedKey{}).(bool); skip {
+		return nil, nil
 	}
 	if _, asked := webapi.PrincipalFrom(ctx); !asked {
 		// System does not stand in for a caller: a request that has one is
 		// confirmed whoever is named as the actor.
 		if system, _ := ctx.Value(systemKey{}).(bool); system {
-			return s.DB.Tx(ctx, name, fn)
+			return nil, nil
 		}
-		return fmt.Errorf("store: %s: the context does not say who writes: in a request, pass on the context of the operation "+
+		return nil, fmt.Errorf("store: %s: the context does not say who writes: in a request, pass on the context of the operation "+
 			"(httpapi.Add) or the one terralink.Allow returns; for the server's own work, mark it with store.System or store.Unconfirmed; "+
 			publicAdvice, name)
 	}
 	confirm, _ := ctx.Value(confirmKey{}).(Confirm)
 	need, required := ctx.Value(requireKey{}).([]rbac.Permission)
 	if confirm == nil || !required {
-		return fmt.Errorf("store: %s: no way to tell whether the caller may make this change: declare the operation with "+
+		return nil, fmt.Errorf("store: %s: no way to tell whether the caller may make this change: declare the operation with "+
 			"httpapi.Add and a rule, or in a TerraLink handler go on with the context terralink.Allow returns; "+publicAdvice, name)
 	}
-	err := s.DB.Tx(ctx, name, func(tx *sqlitedb.Tx) error {
-		if err := confirm(ctx, tx, need); err != nil {
-			return err
-		}
-		return fn(tx)
-	})
-	switch {
-	case errors.Is(err, ErrAccessEnded):
-		s.refused(ctx, name, "access_ended")
-	case errors.Is(err, ErrNotAllowed):
-		s.refused(ctx, name, "permission_removed")
-	}
-	return err
+	return func(ctx context.Context, tx *sqlitedb.Tx) error { return confirm(ctx, tx, need) }, nil
 }
 
-// refused records a refused change, after its transaction was rolled back.
-func (s *Store) refused(ctx context.Context, action, reason string) {
+// refusal is the reason a refused change is audited with, or "" when err is
+// not a refusal.
+func refusal(err error) string {
+	switch {
+	case errors.Is(err, ErrAccessEnded):
+		return "access_ended"
+	case errors.Is(err, ErrNotAllowed):
+		return "permission_removed"
+	}
+	return ""
+}
+
+// Refused records a change that stored nothing because its caller may not make
+// it, after its transaction was rolled back. It does nothing for another err.
+// A change that was made in part is recorded with Change.Refused instead.
+func (s *Store) Refused(ctx context.Context, action string, err error) {
+	reason := refusal(err)
+	if reason == "" {
+		return
+	}
 	kind, _, _ := strings.Cut(action, ".")
 	// The refusal stands when it cannot be recorded; the recorder logs that.
 	_ = s.Audit.Record(ctx, audit.Event{Action: action, Outcome: audit.OutcomeDenied, Reason: reason, Target: audit.Target{Kind: kind}})

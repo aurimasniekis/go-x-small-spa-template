@@ -10,7 +10,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aurimasniekis/go-x-small-spa-template/internal/app"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/scheduler"
@@ -137,7 +136,7 @@ func TestStorage(t *testing.T) {
 	}
 	newest := head.Items[0].Seq // the list is newest first
 	var newestBytes int64
-	if err := s.Store.Read().QueryRowContext(t.Context(), "SELECT "+app.AuditBytes()+" FROM audit_events WHERE seq = ?", newest).Scan(&newestBytes); err != nil {
+	if err := s.Store.Read().QueryRowContext(t.Context(), "SELECT "+auditSizeSQL(t, s)+" FROM audit_events WHERE seq = ?", newest).Scan(&newestBytes); err != nil {
 		t.Fatal(err)
 	}
 	preview := clean("audit", 0, true)

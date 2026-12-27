@@ -143,6 +143,9 @@ type Change struct {
 	// Event is what a published event says about the change; nil: the
 	// resource's ID and name.
 	Event any
+	// Refused is the refusal that stopped the change after a part of it was
+	// made: the audit log has it as denied.
+	Refused error
 }
 
 // EventName is the name a change is published under, such as user.created.
@@ -167,9 +170,13 @@ func (s *Store) OnRecord(f func(context.Context, *sqlitedb.Tx, Change) error) {
 // Record writes the audit event of a change, publishes it to whoever listens
 // with OnRecord and tells watching browsers about it, all only if tx commits.
 func (s *Store) Record(ctx context.Context, tx *sqlitedb.Tx, c Change) error {
-	if err := s.Audit.RecordTx(ctx, tx, audit.Event{
+	event := audit.Event{
 		Action: c.Kind + "." + c.Action, Target: audit.Target{Kind: c.Kind, ID: c.ID, Name: c.Name}, Details: c.Details,
-	}); err != nil {
+	}
+	if reason := refusal(c.Refused); reason != "" {
+		event.Outcome, event.Reason = audit.OutcomeDenied, reason
+	}
+	if err := s.Audit.RecordTx(ctx, tx, event); err != nil {
 		return err
 	}
 	for _, f := range s.recorded {

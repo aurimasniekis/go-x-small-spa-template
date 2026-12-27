@@ -102,7 +102,8 @@ would remove the mapping.
 - **Needed:** categories (a table, or files in a directory) with count, bytes
   and oldest entry; a cleanup by age with an exact preview. For the audit log
   this needs `auditchain.PrunePreview(ctx, before)`, since only the chain knows
-  what it may remove. It is in auditchain v0.6.0, and the template uses it.
+  what it may remove. The template uses it, with `Size` for the total and
+  `PruneChecked` to confirm the caller in each batch.
 - **Use cases:** here `internal/storage`; disk usage pages of other applications.
 - **API:** `storage.Table{…}`, `storage.Files(dir, suffix)`,
   `Cleanup(ctx, id, olderThan, dryRun) (Result, error)`.
