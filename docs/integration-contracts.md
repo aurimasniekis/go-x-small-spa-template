@@ -54,6 +54,9 @@ Pulse is on. A change made while it is off is never published.
   `wss`, and only `ws` and `wss` take a path. `prefix` starts with `evt.` and
   has only `a` to `z`, `0` to `9`, `_` and `-` between the dots. A stored prefix
   that is not so is named in the status, and events made with it are given up.
+  An address stored with a user name is shown without it, one that cannot be
+  read may be left out, and saving the form stores what is shown: check the list
+  before you save.
 - **No credentials.** Removing the stored credentials while Pulse is on
   disconnects. The status says that no credentials are stored, and events wait
   until there are some.
@@ -75,6 +78,17 @@ Pulse is on. A change made while it is off is never published.
   One that Pulse can never take, such as one with a too large payload, is given
   up at once. `dead` counts both; they are removed after the retention time of
   finished events.
+- **One event that is refused every time**, while Pulse would take others, holds
+  back all later ones until it is given up, so for at least 7 days. The events
+  behind it wait and go out after it. The one that is refused is lost when it is
+  given up. A restart or a new connection starts the 7 days afresh, so with one
+  of these more often than that it is never given up and nothing after it is
+  sent. The status shows the error, and the server log names the event's ID and
+  subject (`outbox: publish failed, will retry`). Change what Pulse refuses it
+  for, such as a stream that does not cover the subject, or credentials that may
+  not publish it. It is then sent at its next attempt and the others follow. If
+  you wait for the 7 days instead, do not restart the server or test the
+  connection meanwhile. The application has no way to drop one waiting event.
 - **Size.** The outbox has no limit of attempts, age or size for waiting events:
   it grows with the changes made while they cannot be sent.
 

@@ -3,6 +3,7 @@ package app_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -404,6 +405,42 @@ func TestPulseSubjectPrefix(t *testing.T) {
 	if st := p.status(); st.State != publish.PulseError || !strings.Contains(st.Error, `subject prefix "other"`) {
 		t.Errorf("status: %+v", st)
 	}
+
+	// Events made with it that are given up after the correction leave no error.
+	p.s.Work()
+	p.link.down()
+	p.event("carol")
+	p.event("dave")
+	// Only the prefix: new credentials would connect anew.
+	save := func(prefix string) {
+		b := body(prefix)
+		delete(b, "credentials")
+		p.admin.Put(http.StatusOK, path, b, nil)
+	}
+	save("evt." + config.Name)
+	p.link.up()
+	p.admin.Want(http.StatusOK, "POST", "/api/v1/pulse/test", nil, nil)
+	st := p.until("both to be given up", func(st publish.PulseStatus) bool { return st.Dead == 2 })
+	if st.State != publish.PulseConnected || st.Error != "" || st.LastError != "" {
+		t.Errorf("status: %+v", st)
+	}
+
+	// The error of an event given up for another reason stays when the prefix
+	// changes.
+	if err := p.s.Store.DB.Tx(t.Context(), "test.queue", func(tx *sqlitedb.Tx) error {
+		_, err := outbox.Enqueue(t.Context(), tx, outbox.Message{ID: "evt_large", Subject: "evt." + config.Name + ".user.created",
+			Type: publish.TypeOf("user.created"), Payload: make([]byte, 2<<20)})
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	p.event("erin") // wakes the relay
+	p.until("the large one to be given up", func(st publish.PulseStatus) bool { return st.Dead == 3 && st.Published == 1 })
+	before := p.status().LastError
+	save("evt.renamed")
+	if st := p.status(); before == "" || st.LastError != before {
+		t.Errorf("last error %q, before the change %q", st.LastError, before)
+	}
 }
 
 func TestPulseAddresses(t *testing.T) {
@@ -416,9 +453,14 @@ func TestPulseAddresses(t *testing.T) {
 	for _, url := range []string{
 		"nats://user:secret@a:4222", "nats://a:4222,nats://user:secret@b:4222", "nats://a:4222,nats://secret@b:4222",
 		"nats://a:4222,user:secret@b:4222", "nats://a:4222/user:secret@b", "nats://a:4222?x=secret", "nats://a:4222#secret",
-		"nats://a:4222,nats://b:4222/path", "wss://a/user:secret@b", "nats://a:4222,b:4222", "nats://a:4222,http://b", ",",
+		"nats://a:4222,nats://b:4222/path", "wss://a/user:secret@b", "wss://a/user:secret%40b", "nats://a:4222,b:4222", "nats://a:4222,http://b", ",",
 	} {
 		p.admin.Put(http.StatusUnprocessableEntity, path, body(url), nil)
+	}
+	var problem map[string]any
+	p.admin.Put(http.StatusUnprocessableEntity, path, body("nats://a:4222,b:4222"), &problem)
+	if s := fmt.Sprint(problem); !strings.Contains(s, "each with its scheme") {
+		t.Errorf("problem: %s", s)
 	}
 	for _, url := range []string{"tls://a:4222", "nats://a:4222/", "nats://a:4222, tls://b:4222,", "wss://a/nats"} {
 		p.admin.Put(http.StatusOK, path, body(url), nil)
@@ -443,6 +485,30 @@ func TestPulseAddresses(t *testing.T) {
 	}
 	if log := p.log.String(); strings.Contains(log, "hidden-word") {
 		t.Errorf("logged: %s", log)
+	}
+
+	// Saving a list as it is shown keeps every address, and the audit log says
+	// that it changed.
+	list := stored + "," + stored
+	if _, err := p.s.Store.Write().ExecContext(t.Context(), `UPDATE settings SET value = json_set(value, '$.url', ?) WHERE section = 'pulse'`, list); err != nil {
+		t.Fatal(err)
+	}
+	p.admin.Want(http.StatusOK, "GET", path, nil, &got)
+	if want := p.link.url() + "," + p.link.url(); got.URL != want {
+		t.Fatalf("settings show %q, want %q", got.URL, want)
+	}
+	p.admin.Put(http.StatusOK, path, map[string]any{"enabled": true, "url": got.URL, "prefix": got.Prefix}, nil)
+	saved, err := settings.Pulse.AsStored(t.Context(), p.s.Store.Read())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if saved.URL != got.URL {
+		t.Errorf("stored %q, want %q", saved.URL, got.URL)
+	}
+	var events json.RawMessage
+	p.admin.Want(http.StatusOK, "GET", "/api/v1/audit-events?action=settings.update&limit=1", nil, &events)
+	if s := string(events); !strings.Contains(s, `"changed":["url"]`) || strings.Contains(s, "hidden-word") {
+		t.Errorf("audit events: %s", s)
 	}
 }
 

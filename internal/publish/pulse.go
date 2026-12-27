@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/aurimasniekis/go-pulse/pkg/pulse"
+	"github.com/aurimasniekis/go-pulse/pkg/pulse/envelope"
 	"github.com/aurimasniekis/go-pulse/pkg/pulse/pulseoutbox"
 	"github.com/nats-io/nats.go"
 
@@ -180,7 +181,10 @@ func (s sender) send(ctx context.Context, m outbox.Message) error {
 	err := s.p.sw.Publish(ctx, m)
 	s.p.mu.Lock()
 	defer s.p.mu.Unlock()
-	if s.p.sendErr = ""; err != nil {
+	// An event whose subject is not valid says nothing about the connection or
+	// the settings as they are now. A stored prefix that is wrong is named by
+	// Status.
+	if s.p.sendErr = ""; err != nil && envelope.ValidateSubject(m.Subject) == nil {
 		s.p.sendErr = err.Error()
 	}
 	if err == nil || errors.Is(err, natsoutbox.ErrNotConnected) || natsoutbox.IsPermanent(err) {
@@ -442,8 +446,11 @@ func (p *Pulse) Status(ctx context.Context) (PulseStatus, error) {
 		return s, err
 	}
 	s.Pending, s.Published, s.Dead = st.Pending, st.Published, st.Dead
-	if len(st.RecentFailures) > 0 {
-		s.LastError = st.RecentFailures[0].LastError
+	for _, f := range st.RecentFailures {
+		if envelope.ValidateSubject(f.Subject) == nil { // as in send
+			s.LastError = f.LastError
+			break
+		}
 	}
 	return s, nil
 }

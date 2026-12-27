@@ -31,6 +31,10 @@ First version.
     given up.
   - Each address of a list is checked when the settings are saved: it needs its
     scheme, and only `ws` and `wss` take a path.
+  - An address stored with a user name is shown and saved without it: check the
+    list before you save.
+  - After a wrong subject prefix is corrected, the status no longer shows the
+    errors of the events made with it.
   - Credentials are removed from error texts.
 - Webhooks are sent with go-x `webhook` 0.2.0. If you run an application with
   webhooks already, read this first:

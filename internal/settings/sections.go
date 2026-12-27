@@ -3,6 +3,7 @@ package settings
 import (
 	"net/netip"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -88,7 +89,8 @@ var Pulse = Define("pulse", "Pulse", func() PulseValues { return PulseValues{Pre
 		s.URL = strings.TrimSpace(s.URL)
 		if s.URL != "" || s.Enabled {
 			v.Check(validAddresses(s.URL), "url",
-				"must be a URL such as tls://pulse.example.com:4222, or several separated by commas, without a password")
+				"must be a URL such as tls://pulse.example.com:4222, or several separated by commas, "+
+					"each with its scheme, without a password")
 		}
 		v.Check(ValidPrefix(s.Prefix), "prefix",
 			"must start with \"evt.\" and have only a to z, 0 to 9, _ and - between the dots, such as evt.%s", config.Name)
@@ -114,7 +116,7 @@ func validAddresses(list string) bool {
 			continue
 		}
 		u, err := url.Parse(a)
-		if err != nil || u.Host == "" || strings.ContainsAny(a, "@?#") {
+		if err != nil || u.Host == "" || userEnd(a) >= 0 || strings.ContainsAny(a, "?#") {
 			return false
 		}
 		switch u.Scheme {
@@ -131,19 +133,75 @@ func validAddresses(list string) bool {
 	return found
 }
 
-// shownAddress is the address without user information: what is before the
-// last "@" goes, apart from the scheme.
-func shownAddress(address string) string {
-	at := strings.LastIndex(address, "@")
-	if at < 0 {
-		return address
+// addressStart is where a list begins its next address: a comma and a scheme.
+var addressStart = regexp.MustCompile(`(?i),\s*(?:nats|tls|wss?)://`) //nolint:gochecknoglobals // constant
+
+// userEnd is where the last "@" of a text starts, also an encoded one, or -1.
+func userEnd(s string) int { return max(strings.LastIndex(s, "@"), strings.LastIndex(s, "%40")) }
+
+// shownAddress is what may be shown of a list of addresses: no user
+// information. When in doubt it shows less, but keeps the hosts.
+func shownAddress(list string) string {
+	var parts []string
+	from := 0
+	for _, at := range addressStart.FindAllStringIndex(list, -1) {
+		parts = append(parts, list[from:at[0]])
+		from = at[0] + 1
 	}
-	rest := address[at+1:]
+	parts = append(parts, list[from:])
+	withUser := userEnd(list) >= 0
+	var shown []string
+	// From a text that is not a server up to the next "@", nothing is shown.
+	hidden := false
+	for _, part := range parts {
+		if userEnd(part) >= 0 {
+			part, hidden = dropUser(part), false
+		}
+		for _, a := range strings.Split(part, ",") {
+			if hidden = hidden || !showable(a, withUser); !hidden {
+				shown = append(shown, a)
+			}
+		}
+	}
+	return strings.TrimSpace(strings.Join(shown, ","))
+}
+
+// dropUser drops what is before the last "@", apart from the scheme.
+func dropUser(address string) string {
+	at := userEnd(address)
+	_, rest, encoded := strings.Cut(address[at:], "%40")
+	if !encoded {
+		rest = address[at+1:]
+	}
 	switch scheme, _, _ := strings.Cut(address[:at], "://"); strings.ToLower(strings.TrimSpace(scheme)) {
 	case "nats", "tls", "ws", "wss":
 		return scheme + "://" + rest
 	}
 	return rest
+}
+
+// showable says whether nats.go would read an address as a server. In a list
+// with user information it also must have nothing after the server, where a
+// WebSocket path is part of the server.
+func showable(address string, withUser bool) bool {
+	a := strings.TrimSpace(address)
+	if a == "" {
+		return true
+	}
+	if !strings.Contains(a, "://") {
+		a = "nats://" + a
+	}
+	u, err := url.Parse(a)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if !withUser {
+		return true
+	}
+	if strings.ContainsAny(a, "?#") {
+		return false
+	}
+	return u.Scheme == "ws" || u.Scheme == "wss" || u.Path == "" || u.Path == "/"
 }
 
 func (s *PulseValues) show() { s.URL = shownAddress(s.URL) }

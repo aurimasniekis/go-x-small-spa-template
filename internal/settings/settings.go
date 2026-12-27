@@ -180,7 +180,12 @@ func (s *Section[T]) Put(ctx context.Context, st *store.Store, v T, check func(T
 				return err
 			}
 		}
-		before, err := s.values(cur)
+		// Compared as stored: what is shown can be less than that.
+		stored, err := s.AsStored(ctx, tx)
+		if err != nil {
+			return err
+		}
+		before, err := s.values(stored)
 		if err != nil {
 			return err
 		}
