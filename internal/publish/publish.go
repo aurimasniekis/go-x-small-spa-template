@@ -109,7 +109,7 @@ func (p *Publisher) recorded(ctx context.Context, tx *sqlitedb.Tx, c store.Chang
 			kind, action, _ := strings.Cut(name, ".")
 			if _, err := outbox.Enqueue(ctx, tx, outbox.Message{
 				ID: id, Subject: cfg.Prefix + "." + subjectToken(kind) + "." + subjectToken(action), Type: TypeOf(name), Payload: payload,
-				Headers: map[string]string{"time": now.Format(time.RFC3339Nano)},
+				Headers: map[string]string{"ce-time": now.Format(time.RFC3339Nano)},
 			}); err != nil {
 				return err
 			}

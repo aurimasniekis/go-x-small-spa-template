@@ -34,12 +34,37 @@ what is stable and why. Everything is below `/api/v1`.
 | `GET /jobs`, `POST /jobs/{name}/run` | jobs | `{name, description, interval_seconds, running, last_run_at, last_duration_ms, last_error, next_run_at, runs, failures}`; run answers 202 at once, 409 while the job is running and 503 while the server starts or stops. The next scheduled run is one interval after it. The audit log has the caller in `job.run` and what the run writes as the job. Jobs are not in the change stream: ask again while one runs |
 | `GET /storage`, `POST /storage/{category}/cleanup` | storage | `{database: {size_bytes, wal_bytes}, disk: {total_bytes, free_bytes}, categories: [{id,label,description,count,bytes,oldest_at,cleanable}], checked_at}`; cleanup takes `{older_than_days, dry_run}`, both required, and answers `{count, bytes, dry_run}` |
 | `GET /mcp-tools`, `GET /mcp-activity`, `POST /mcp` (at the root, not below the prefix) | mcp | tools come from the OpenAPI document; `POST /mcp` accepts API tokens only, never the session cookie. A `subscriptions/listen` ends with its token, checked every 30 s; a tool call already running finishes and is answered |
-| `GET /pulse/status`, `POST /pulse/test` | pulse | |
+| `GET /pulse/status`, `POST /pulse/test` | pulse | `{state, error, url, client_id, since, pending, published, dead, last_error}`; see [Pulse events](#pulse-events) |
 | `/webhooks`, `/webhooks/{id}`, `/webhooks/{id}/test`, `/webhooks/{id}/rotate-secret`, `/webhook-deliveries`, `/webhook-deliveries/{id}/retry`, `/event-types` | webhooks | versioned; create and rotate-secret answer with `secret`, which is shown only then. `event_types` of a new or changed webhook takes event names (`user.created`), the start of names followed by `.*` (`user.*`) and `*`; an empty list means every event. A change may keep names that the webhook already has and no event has now. At most 100 filters, with names of at most 255 bytes; a new or changed `url` has at most 2048 bytes and no `#fragment`. `waiting` is how many events wait to be sent or tried again; see [webhook deliveries](#webhook-deliveries) |
 | `GET /terralink` | terralink | what the Link serves, its resource types and their attributes |
 | `/resources`, `/resources/{id}` | example | the removable example: server-side `q`, `tag`, `enabled`, `sort`, `limit`, `cursor` |
 
 A disabled module's endpoints are not registered and answer 404 as a problem.
+
+### Pulse events
+
+A recorded change is queued for Pulse in the transaction of the change, while
+Pulse is on. A change made while it is off is never published.
+
+- **Connecting.** The server connects at start and after a change of the
+  settings, and tries again with growing pauses of up to 30 seconds. Saving the
+  settings does not wait for it; `POST /pulse/test` connects anew and waits.
+- **New settings that do not work** leave the connection that is up in use, so
+  events still go to where the old settings point, with the old credentials.
+  `state` is `error` and `error` says why. Turning Pulse off disconnects.
+- **Waiting.** Events wait while there is no connection, for any length of
+  time, and go out in the order of the changes. Events that wait when Pulse is
+  turned off go out when it is on again.
+- **Repeats.** An event is sent again, with the same ID, when the answer of
+  Pulse did not arrive: the connection was lost or Pulse answered too late, or
+  the process was killed while sending. Pulse drops a repeat within 2 minutes
+  of the first; a later one is stored again, so consumers should tolerate it.
+- **Refusals.** An event that Pulse refuses for now (no stream, no permission)
+  holds back the ones after it and is tried again, at most 5 minutes apart. It
+  is given up when an attempt fails and it is 7 days old. One that Pulse can
+  never take, such as a subject outside `evt.` or a too large event, is given
+  up at once. `dead` counts them; they are removed after the retention time of
+  finished events.
 
 ### Webhook deliveries
 

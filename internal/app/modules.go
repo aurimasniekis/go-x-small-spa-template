@@ -232,7 +232,7 @@ func (a *App) pulseModule() modules.Module {
 			httpapi.AddSettings(ops, a.Store, settings.Pulse, a.Pulse.Reconfigured)
 		},
 		Settings: []settings.Raw{settings.Pulse},
-		Workers:  []func(context.Context){func(ctx context.Context) { _ = a.relay.Run(ctx) }},
+		Workers:  []func(context.Context){func(ctx context.Context) { a.Pulse.Run(ctx) }},
 		Checks: []health.Check{{Name: "pulse", Func: func(ctx context.Context) error {
 			// Optional: events wait in the outbox while Pulse is away.
 			st, err := a.Pulse.Status(ctx)

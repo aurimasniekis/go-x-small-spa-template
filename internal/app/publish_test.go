@@ -143,7 +143,7 @@ func TestWebhooks(t *testing.T) {
 
 // natsServer starts NATS with JetStream as Pulse runs it: operator mode, users
 // signed by an account and tagged with their Pulse client ID.
-func natsServer(t *testing.T) (url string, account nkeys.KeyPair) {
+func natsServer(t *testing.T) (ns *server.Server, account nkeys.KeyPair) {
 	t.Helper()
 	must := func(err error) {
 		t.Helper()
@@ -172,7 +172,7 @@ func natsServer(t *testing.T) (url string, account nkeys.KeyPair) {
 	_, system := newAccount(false)
 	oc.SystemAccount = system
 	account, _ = newAccount(true)
-	ns, err := server.NewServer(&server.Options{Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: t.TempDir(), NoLog: true, NoSigs: true,
+	ns, err = server.NewServer(&server.Options{Host: "127.0.0.1", Port: -1, JetStream: true, StoreDir: t.TempDir(), NoLog: true, NoSigs: true,
 		TrustedOperators: []*jwt.OperatorClaims{oc}, AccountResolver: resolver, SystemAccount: system})
 	must(err)
 	go ns.Start()
@@ -191,11 +191,12 @@ func natsServer(t *testing.T) (url string, account nkeys.KeyPair) {
 	must(err)
 	_, err = js.CreateStream(t.Context(), jetstream.StreamConfig{Name: pulse.DefaultStream, Subjects: []string{"evt.>"}})
 	must(err)
-	return ns.ClientURL(), account
+	return ns, account
 }
 
 func TestPulse(t *testing.T) {
-	url, account := natsServer(t)
+	ns, account := natsServer(t)
+	url := ns.ClientURL()
 	s := apptest.New(t)
 	s.Work()
 	admin := s.Admin()

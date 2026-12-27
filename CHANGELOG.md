@@ -6,6 +6,22 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Events are sent to Pulse with go-x `natsoutbox` 0.2.0 and `outbox` 0.4.0, and
+  go-pulse `pulseoutbox` 0.1.0. Events that wait at the update are kept, with
+  their time, subject and ID. The API has the same paths and fields.
+  - The server connects to Pulse on its own, at start and after a change of the
+    settings, and keeps trying. Before, it connected only when there was an
+    event to send.
+  - Events wait without limit while there is no connection. Before, one was
+    given up after 50 attempts, a few hours. An event that Pulse refuses while
+    connected is given up after 7 days.
+  - New settings that do not work leave the earlier connection in use, and the
+    status shows the error. Before, it was dropped at once. Turning Pulse off
+    disconnects.
+  - An event that Pulse can never take, such as one with a subject outside
+    `evt.`, is given up at once and counts as `dead`. Check the subject prefix
+    if you changed it.
+  - Credentials are removed from error texts.
 - Webhooks are sent with go-x `webhook` 0.2.0. If you run an application with
   webhooks already, read this first:
   - **The first start moves the stored data.** Every webhook, signing secret and
