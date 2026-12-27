@@ -32,8 +32,11 @@ default because they talk to other systems. `GET /features` tells the interface.
 1. Make `internal/<name>` with the types and a service. Change data inside
    `store` transactions and call `Record` with the kind, id and action. Name
    the transaction after the action, such as `resource.create`: a refused
-   caller is audited under it. In TerraLink handlers, go on with the context
-   `terralink.Allow` returns.
+   caller is audited under it. Pass on the context of the request; in
+   TerraLink handlers, the one `terralink.Allow` returns. Work of the server's
+   own marks its context with `store.System` or `store.Unconfirmed`; a
+   worker's context has neither. Never write for a request with `st.DB.Tx` or
+   `st.Write()`: they do not confirm the caller.
 2. Put its tables into `migrations`. Released migrations are never edited.
 3. Declare the operations with `httpapi.Add`, each with a rule.
 4. Return a `modules.Module` and add it in `internal/app/modules.go`, with a

@@ -196,8 +196,10 @@ func (s *Store) Notify(ctx context.Context, tx *sqlitedb.Tx, c Change) error {
 // WithActor makes a the one who is recorded for changes.
 func WithActor(ctx context.Context, a audit.Actor) context.Context { return audit.WithActor(ctx, a) }
 
-// System returns ctx with a part of the server itself as the actor.
+// System returns ctx for work of a part of the server itself, which is the
+// actor of what it records. Tx writes for it without a caller to confirm.
 func System(ctx context.Context, name string) context.Context {
+	ctx = context.WithValue(ctx, systemKey{}, true)
 	return WithActor(ctx, audit.Actor{Kind: "system", ID: name, Name: name})
 }
 

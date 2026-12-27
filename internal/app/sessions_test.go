@@ -80,7 +80,7 @@ func TestTwoFactorResetNeedsSessionsEnded(t *testing.T) {
 	browser := s.SignIn("bob", apptest.AdminPassword)
 	exec := func(query string, args ...any) {
 		t.Helper()
-		err := s.Store.Tx(t.Context(), "test", func(tx *sqlitedb.Tx) error {
+		err := s.Store.DB.Tx(t.Context(), "test", func(tx *sqlitedb.Tx) error {
 			_, err := tx.ExecContext(t.Context(), query, args...)
 			return err
 		})

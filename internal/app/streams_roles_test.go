@@ -51,7 +51,7 @@ func since(t *testing.T, s *apptest.Server, after int64) []changefeed.Change {
 // transaction.
 func announce(s *apptest.Server, entries ...[2]string) error {
 	ctx := context.Background()
-	return s.Store.Tx(ctx, "test", func(tx *sqlitedb.Tx) error {
+	return s.Store.DB.Tx(ctx, "test", func(tx *sqlitedb.Tx) error {
 		for _, e := range entries {
 			if err := s.Store.Notify(ctx, tx, store.Change{Kind: e[0], ID: e[1], Action: "update"}); err != nil {
 				return err

@@ -38,7 +38,9 @@ type Module struct {
 	// Settings are its sections, for TerraLink. Operations declares them for
 	// the API, with httpapi.AddSettings.
 	Settings []settings.Raw
-	// Jobs run at their interval; Workers run until their context ends.
+	// Jobs run at their interval; Workers run until their context ends. A
+	// job's context says that the server writes, a worker's does not: mark what
+	// it writes with store.System (see store.Store.Tx).
 	Jobs    []scheduler.Job
 	Workers []func(context.Context)
 	// Storage are the categories of the data it keeps.
