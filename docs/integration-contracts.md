@@ -49,6 +49,14 @@ Pulse is on. A change made while it is off is never published.
 - **Connecting.** The server connects at start and after a change of the
   settings, and tries again with growing pauses of up to 30 seconds. Saving the
   settings does not wait for it; `POST /pulse/test` connects anew and waits.
+- **Settings.** `url` is one address or several separated by commas. Each
+  address of a list is checked: it has the scheme `nats`, `tls`, `ws` or
+  `wss`, and only `ws` and `wss` take a path. `prefix` starts with `evt.` and
+  has only `a` to `z`, `0` to `9`, `_` and `-` between the dots. A stored prefix
+  that is not so is named in the status, and events made with it are given up.
+- **No credentials.** Removing the stored credentials while Pulse is on
+  disconnects. The status says that no credentials are stored, and events wait
+  until there are some.
 - **New settings that do not work** leave the connection that is up in use, so
   events still go to where the old settings point, with the old credentials.
   `state` is `error` and `error` says why. Turning Pulse off disconnects.
@@ -61,10 +69,14 @@ Pulse is on. A change made while it is off is never published.
   of the first; a later one is stored again, so consumers should tolerate it.
 - **Refusals.** An event that Pulse refuses for now (no stream, no permission)
   holds back the ones after it and is tried again, at most 5 minutes apart. It
-  is given up when an attempt fails and it is 7 days old. One that Pulse can
-  never take, such as a subject outside `evt.` or a too large event, is given
-  up at once. `dead` counts them; they are removed after the retention time of
+  is given up only when Pulse has refused without a break for 7 days and the
+  event is 7 days old. A restart of the server, a lost connection or a new
+  connection (a changed address, CA or credentials, or a connection test) starts the 7 days afresh.
+  One that Pulse can never take, such as one with a too large payload, is given
+  up at once. `dead` counts both; they are removed after the retention time of
   finished events.
+- **Size.** The outbox has no limit of attempts, age or size for waiting events:
+  it grows with the changes made while they cannot be sent.
 
 ### Webhook deliveries
 

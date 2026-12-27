@@ -16,6 +16,7 @@ import (
 	"github.com/aurimasniekis/go-pulse/pkg/pulse/pulseoutbox"
 	"github.com/nats-io/nats.go"
 
+	"github.com/aurimasniekis/go-x/backoff"
 	"github.com/aurimasniekis/go-x/natsoutbox"
 	"github.com/aurimasniekis/go-x/outbox"
 	"github.com/aurimasniekis/go-x/redact"
@@ -47,9 +48,12 @@ const (
 	firstPause = time.Second
 	longPause  = 30 * time.Second
 	lookEvery  = 250 * time.Millisecond
-	// An event that Pulse refuses is given up after this long.
-	eventMaxAge = 7 * 24 * time.Hour
+	// An event is given up when it is this old and Pulse has refused for this
+	// long without a break.
+	refusalLimit = 7 * 24 * time.Hour
 )
+
+const noCredentials = "no credentials are stored; events wait until they are added"
 
 // PulseStatus is the state of the connection and the outbox.
 type PulseStatus struct {
@@ -64,10 +68,11 @@ type PulseStatus struct {
 	LastError string    `json:"last_error,omitempty" doc:"Error of the latest failed publish"`
 }
 
-// target is what a connection is made with.
+// target is what a connection is made with, and the prefix of the events.
 type target struct {
 	enabled        bool
 	url, ca, creds string
+	prefix         string // not part of the connection
 }
 
 // key tells connections apart without keeping the credentials.
@@ -84,6 +89,7 @@ type Pulse struct {
 	relay *outbox.Relay
 	sw    *natsoutbox.Switch[target]
 	wake  chan struct{}
+	now   func() time.Time
 	// turn is held from reading the settings until they are applied, so that
 	// older settings never replace newer ones.
 	turn chan struct{}
@@ -96,20 +102,24 @@ type Pulse struct {
 	state    string
 	err      string
 	since    time.Time
+	// Since when every publish was refused; zero when the latest one was not,
+	// or there was no connection since. Not stored: a restart counts afresh.
+	refused time.Time
 }
 
 // NewPulse returns the sink with the relay that feeds it. Nothing connects
 // before Run or Test.
 func NewPulse(st *store.Store, log *slog.Logger) (*Pulse, error) {
-	p := &Pulse{st: st, log: log, state: PulseDisabled, wake: make(chan struct{}, 1), turn: make(chan struct{}, 1)}
+	p := &Pulse{st: st, log: log, now: time.Now, state: PulseDisabled, wake: make(chan struct{}, 1), turn: make(chan struct{}, 1)}
 	var err error
 	if p.sw, err = natsoutbox.NewSwitch(p.dial); err != nil {
 		return nil, err
 	}
-	// No attempt limit: it would give events up within hours while Pulse
-	// refuses them, for a missing stream say. The age limit does.
+	// The relay's own limits are off. Its age limit counts from when an event
+	// was made, so one that waited long would go at its first refusal, and its
+	// attempt limit would be reached within hours. send decides instead.
 	p.relay, err = outbox.NewRelay(st.Write(), sender{p}, outbox.WithLogger(log), outbox.WithTimeout(relayTimeout),
-		outbox.WithMaxAge(eventMaxAge), outbox.WithMaxAttempts(math.MaxInt32))
+		outbox.WithMaxAge(math.MaxInt64), outbox.WithMaxAttempts(math.MaxInt32))
 	return p, err
 }
 
@@ -173,21 +183,34 @@ func (s sender) send(ctx context.Context, m outbox.Message) error {
 	if s.p.sendErr = ""; err != nil {
 		s.p.sendErr = err.Error()
 	}
+	if err == nil || errors.Is(err, natsoutbox.ErrNotConnected) || natsoutbox.IsPermanent(err) {
+		s.p.refused = time.Time{}
+		return err
+	}
+	now := s.p.now()
+	if s.p.refused.IsZero() {
+		s.p.refused = now
+	}
+	made, perr := time.Parse(time.RFC3339Nano, m.Headers["ce-time"])
+	if perr == nil && now.Sub(made) >= refusalLimit && now.Sub(s.p.refused) >= refusalLimit {
+		return backoff.Permanent(err) // the relay gives the event up
+	}
 	return err
 }
 
 func (p *Pulse) target(ctx context.Context) (target, error) {
-	cfg, err := settings.Pulse.Get(ctx, p.st.Read())
+	cfg, err := settings.Pulse.AsStored(ctx, p.st.Read())
 	if err != nil {
 		return target{}, err
 	}
 	creds, err := settings.Pulse.Secret(ctx, p.st, "credentials")
-	return target{enabled: cfg.Enabled, url: cfg.URL, ca: cfg.CA, creds: creds}, err
+	return target{enabled: cfg.Enabled, url: cfg.URL, ca: cfg.CA, creds: creds, prefix: cfg.Prefix}, err
 }
 
 // apply brings the connection in line with the stored settings. again connects
 // anew also when a connection with these settings is up. When new settings do
-// not work, the connection in use stays; turning Pulse off drops it.
+// not work, the connection in use stays; turning Pulse off and removing the
+// credentials drop it.
 func (p *Pulse) apply(ctx context.Context, again bool) error {
 	select {
 	case p.turn <- struct{}{}:
@@ -206,7 +229,12 @@ func (p *Pulse) apply(ctx context.Context, again bool) error {
 	up := p.sw.Status().State == natsoutbox.StateConnected
 	if !t.enabled {
 		p.sw.Disable()
-		p.set([sha256.Size]byte{}, "")
+		p.set([sha256.Size]byte{})
+		return nil
+	}
+	if t.creds == "" {
+		p.sw.Disable()
+		p.failed(noCredentials)
 		return nil
 	}
 	if same && up && !again {
@@ -222,24 +250,43 @@ func (p *Pulse) apply(ctx context.Context, again bool) error {
 	case ctx.Err() != nil: // stopping
 		return ctx.Err()
 	case err != nil:
-		p.mu.Lock()
-		news := p.applyErr != err.Error()
-		p.applyErr = err.Error()
-		p.mu.Unlock()
-		if news {
-			p.log.Warn("cannot connect to Pulse", "error", err)
-		}
+		p.failed(err.Error())
 	default:
-		p.set(t.key(), "")
-		p.log.Info("connected to Pulse", "url", t.url)
+		p.set(t.key())
+		// As it may be shown.
+		shown, err := settings.Pulse.Get(ctx, p.st.Read())
+		if err != nil {
+			return fmt.Errorf("read the Pulse settings: %w", err)
+		}
+		p.log.Info("connected to Pulse", "url", shown.URL)
 	}
 	return nil
 }
 
-func (p *Pulse) set(applied [sha256.Size]byte, applyErr string) {
+// failed notes why the stored settings are not in use, and logs it when that
+// is news.
+func (p *Pulse) failed(why string) {
+	p.mu.Lock()
+	news := p.applyErr != why
+	p.applyErr = why
+	p.mu.Unlock()
+	if news {
+		p.log.Warn("cannot connect to Pulse", "error", why)
+	}
+}
+
+// disconnected ends a run of refusals.
+func (p *Pulse) disconnected() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.applied, p.applyErr, p.sendErr = applied, applyErr, ""
+	p.refused = time.Time{}
+}
+
+// set notes a new connection, or none.
+func (p *Pulse) set(applied [sha256.Size]byte) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.applied, p.applyErr, p.sendErr, p.refused = applied, "", "", time.Time{}
 }
 
 // Run connects to Pulse and sends the waiting events until ctx ends. The relay
@@ -288,6 +335,7 @@ func (p *Pulse) Run(ctx context.Context) {
 		switch {
 		case !up:
 			halt()
+			p.disconnected()
 		case stop == nil && ctx.Err() == nil:
 			stop = p.startRelay(ctx)
 		}
@@ -371,11 +419,19 @@ func (p *Pulse) Status(ctx context.Context) (PulseStatus, error) {
 	if err != nil {
 		return PulseStatus{}, err
 	}
-	s := PulseStatus{URL: t.url}
+	shown, err := settings.Pulse.Get(ctx, p.st.Read())
+	if err != nil {
+		return PulseStatus{}, err
+	}
+	s := PulseStatus{URL: shown.URL}
 	s.State, s.Error, s.Since = p.current()
-	if !t.enabled {
+	switch {
+	case !t.enabled:
 		s.State, s.Error = PulseDisabled, ""
-	} else if s.State == PulseDisabled {
+	case !settings.ValidPrefix(t.prefix):
+		// Stored by an earlier version; saving refuses it.
+		s.State, s.Error = PulseError, fmt.Sprintf("the subject prefix %q is not valid, so events are given up: save one such as evt.%s", t.prefix, config.Name)
+	case s.State == PulseDisabled:
 		s.State = PulseConnecting // saved, not applied yet
 	}
 	if t.creds != "" {

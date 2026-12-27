@@ -75,8 +75,18 @@ type Querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// Get reads the section, or its defaults when it was never set.
+// Get reads the section, or its defaults when it was never set, as it may be
+// shown: values that have a show method are passed through it.
 func (s *Section[T]) Get(ctx context.Context, q Querier) (T, error) {
+	v, err := s.AsStored(ctx, q)
+	if shown, ok := any(&v).(interface{ show() }); ok {
+		shown.show()
+	}
+	return v, err
+}
+
+// AsStored is Get without the show method, for the server's own use.
+func (s *Section[T]) AsStored(ctx context.Context, q Querier) (T, error) {
 	v := s.defaults()
 	var raw string
 	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE section = ?`, s.name).Scan(&raw)

@@ -9,6 +9,7 @@ import (
 	"github.com/nats-io/jwt/v2"
 
 	"github.com/aurimasniekis/go-pulse/pkg/pulse"
+	"github.com/aurimasniekis/go-pulse/pkg/pulse/envelope"
 	"github.com/aurimasniekis/go-x/apperr"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
@@ -86,12 +87,11 @@ var Pulse = Define("pulse", "Pulse", func() PulseValues { return PulseValues{Pre
 	func(s *PulseValues, v *apperr.Validation) {
 		s.URL = strings.TrimSpace(s.URL)
 		if s.URL != "" || s.Enabled {
-			u, err := url.Parse(s.URL)
-			v.Check(err == nil && (u.Scheme == "nats" || u.Scheme == "tls" || u.Scheme == "ws" || u.Scheme == "wss") && u.Host != "" && u.User == nil,
-				"url", "must be a URL such as tls://pulse.example.com:4222, without a password")
+			v.Check(validAddresses(s.URL), "url",
+				"must be a URL such as tls://pulse.example.com:4222, or several separated by commas, without a password")
 		}
-		v.Check(s.Prefix != "" && !strings.ContainsAny(s.Prefix, " \t*>") && !strings.Contains("."+s.Prefix+".", ".."),
-			"prefix", "must be a subject without wildcards, such as evt.%s", config.Name)
+		v.Check(ValidPrefix(s.Prefix), "prefix",
+			"must start with \"evt.\" and have only a to z, 0 to 9, _ and - between the dots, such as evt.%s", config.Name)
 		v.Check(s.CA == "" || strings.Contains(s.CA, "-----BEGIN CERTIFICATE-----"), "ca", "must be a PEM certificate")
 		if s.Credentials != "" {
 			problem := credsProblem(s.Credentials)
@@ -101,6 +101,52 @@ var Pulse = Define("pulse", "Pulse", func() PulseValues { return PulseValues{Pre
 	func(s *PulseValues) []Secret {
 		return []Secret{{"credentials", &s.Credentials, &s.ClearCredentials, &s.HasCredentials}}
 	})
+
+// ValidPrefix says whether events under this subject prefix are ones Pulse
+// takes.
+func ValidPrefix(prefix string) bool { return envelope.ValidateSubject(prefix+".a.b") == nil }
+
+// validAddresses checks each address of a list, split as nats.go splits it.
+func validAddresses(list string) bool {
+	found := false
+	for _, a := range strings.Split(list, ",") {
+		if a = strings.TrimSpace(a); a == "" {
+			continue
+		}
+		u, err := url.Parse(a)
+		if err != nil || u.Host == "" || strings.ContainsAny(a, "@?#") {
+			return false
+		}
+		switch u.Scheme {
+		case "nats", "tls":
+			if u.Path != "" && u.Path != "/" {
+				return false
+			}
+		case "ws", "wss": // a path is part of where a WebSocket is
+		default:
+			return false
+		}
+		found = true
+	}
+	return found
+}
+
+// shownAddress is the address without user information: what is before the
+// last "@" goes, apart from the scheme.
+func shownAddress(address string) string {
+	at := strings.LastIndex(address, "@")
+	if at < 0 {
+		return address
+	}
+	rest := address[at+1:]
+	switch scheme, _, _ := strings.Cut(address[:at], "://"); strings.ToLower(strings.TrimSpace(scheme)) {
+	case "nats", "tls", "ws", "wss":
+		return scheme + "://" + rest
+	}
+	return rest
+}
+
+func (s *PulseValues) show() { s.URL = shownAddress(s.URL) }
 
 // credsProblem says what is wrong with a .creds file for Pulse, or "".
 func credsProblem(creds string) string {

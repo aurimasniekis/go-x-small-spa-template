@@ -14,13 +14,23 @@ First version.
     event to send.
   - Events wait without limit while there is no connection. Before, one was
     given up after 50 attempts, a few hours. An event that Pulse refuses while
-    connected is given up after 7 days.
+    connected is given up only when Pulse has refused without a break for 7
+    days and the event is 7 days old. A restart or a new connection starts the
+    7 days afresh.
+  - Removing the stored credentials while Pulse is on disconnects. The status
+    says that no credentials are stored, and events wait.
   - New settings that do not work leave the earlier connection in use, and the
     status shows the error. Before, it was dropped at once. Turning Pulse off
     disconnects.
   - An event that Pulse can never take, such as one with a subject outside
-    `evt.`, is given up at once and counts as `dead`. Check the subject prefix
-    if you changed it.
+    `evt.`, is given up at once and counts as `dead`.
+  - **Check your subject prefix.** Saving now refuses one that does not start
+    with `evt.` or has other than `a` to `z`, `0` to `9`, `_` and `-` between
+    the dots, such as `evt`, `starter` or `evt.MyApp`. One stored earlier is
+    named in the status of Pulse: correct it, because events made with it are
+    given up.
+  - Each address of a list is checked when the settings are saved: it needs its
+    scheme, and only `ws` and `wss` take a path.
   - Credentials are removed from error texts.
 - Webhooks are sent with go-x `webhook` 0.2.0. If you run an application with
   webhooks already, read this first:

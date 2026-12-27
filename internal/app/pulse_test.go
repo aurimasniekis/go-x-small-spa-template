@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -21,9 +22,11 @@ import (
 	"github.com/aurimasniekis/go-x/outbox"
 	"github.com/aurimasniekis/go-x/sqlitedb"
 
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/app"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/publish"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/settings"
 )
 
 // link is the network between the server and Pulse, which a test can cut.
@@ -129,11 +132,33 @@ type pulseTest struct {
 	account nkeys.KeyPair
 	link    *link
 	sent    chan *nats.Msg
+	log     *logBuffer
+}
+
+// logBuffer collects the server's log.
+type logBuffer struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *logBuffer) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *logBuffer) String() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.String()
 }
 
 func newPulseTest(t *testing.T) *pulseTest {
 	t.Helper()
-	p := &pulseTest{t: t, s: apptest.New(t), sent: make(chan *nats.Msg, 64)}
+	p := &pulseTest{t: t, sent: make(chan *nats.Msg, 64), log: &logBuffer{}}
+	p.s = apptest.NewWith(t, func(o *app.Options) {
+		o.Log = slog.New(slog.NewJSONHandler(p.log, &slog.HandlerOptions{Level: slog.LevelDebug}))
+	})
 	p.ns, p.account = natsServer(t)
 	p.link = newLink(t, p.ns)
 	p.admin = p.s.Admin()
@@ -257,6 +282,167 @@ func (p *pulseTest) wantConnectedAs(creds string) {
 	}
 }
 
+func (p *pulseTest) wantDisconnected() {
+	p.t.Helper()
+	deadline := time.Now().Add(20 * time.Second)
+	for len(p.connections()) != 0 {
+		if time.Now().After(deadline) {
+			p.t.Fatal("still connected")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// jetStream is a client that may change the streams.
+func (p *pulseTest) jetStream() jetstream.JetStream {
+	p.t.Helper()
+	admin := []byte(creds(p.t, p.account, "admin"))
+	token, _ := jwt.ParseDecoratedJWT(admin)
+	kp, _ := jwt.ParseDecoratedNKey(admin)
+	seed, _ := kp.Seed()
+	nc, err := nats.Connect(p.ns.ClientURL(), nats.UserJWTAndSeed(token, string(seed)))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	p.t.Cleanup(nc.Close)
+	js, err := jetstream.New(nc)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return js
+}
+
+// queue puts an event of a user into the outbox, as made at the time given.
+func (p *pulseTest) queue(name string, made time.Time) {
+	p.t.Helper()
+	if err := p.s.Store.DB.Tx(p.t.Context(), "test.queue", func(tx *sqlitedb.Tx) error {
+		_, err := outbox.Enqueue(p.t.Context(), tx, outbox.Message{ID: "evt_" + name, Subject: "evt." + config.Name + ".user.created",
+			Type: publish.TypeOf("user.created"), Payload: []byte(`{"username":"` + name + `"}`),
+			Headers: map[string]string{"ce-time": made.UTC().Format(time.RFC3339Nano)}})
+		return err
+	}); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// Events that waited longer than the refusal limit are not given up at the
+// first refusals.
+func TestPulseOldEventsRefused(t *testing.T) {
+	missing := func(p *pulseTest, js jetstream.JetStream) (mend func() error) {
+		if err := js.DeleteStream(p.t.Context(), pulse.DefaultStream); err != nil {
+			p.t.Fatal(err)
+		}
+		return func() error {
+			_, err := js.CreateStream(p.t.Context(), jetstream.StreamConfig{Name: pulse.DefaultStream, Subjects: []string{"evt.>"}})
+			return err
+		}
+	}
+	full := func(p *pulseTest, js jetstream.JetStream) (mend func() error) {
+		cfg := jetstream.StreamConfig{Name: pulse.DefaultStream, Subjects: []string{"evt.>"}, MaxMsgs: 1, Discard: jetstream.DiscardNew}
+		if _, err := js.UpdateStream(p.t.Context(), cfg); err != nil {
+			p.t.Fatal(err)
+		}
+		if _, err := js.Publish(p.t.Context(), "evt.test.filler.made", nil); err != nil {
+			p.t.Fatal(err)
+		}
+		return func() error {
+			cfg.MaxMsgs = -1
+			_, err := js.UpdateStream(p.t.Context(), cfg)
+			return err
+		}
+	}
+	for name, breaks := range map[string]func(*pulseTest, jetstream.JetStream) func() error{"missing stream": missing, "full stream": full} {
+		t.Run(name, func(t *testing.T) {
+			p := newPulseTest(t)
+			mend := breaks(p, p.jetStream())
+			old := time.Now().Add(-8 * 24 * time.Hour)
+			for _, n := range []string{"one", "two", "three"} {
+				p.queue(n, old)
+			}
+			// The outbox counts an event's age from its row.
+			if _, err := p.s.Store.Write().ExecContext(t.Context(), `UPDATE event_outbox SET created_at = ?`, old.UnixMilli()); err != nil {
+				t.Fatal(err)
+			}
+			p.put(true, p.creds())
+			p.s.Work()
+			st := p.until("the refusal", func(st publish.PulseStatus) bool { return st.LastError != "" })
+			if st.Pending != 3 || st.Dead != 0 {
+				t.Fatalf("after a refusal: %+v", st)
+			}
+			// A second attempt.
+			time.Sleep(2 * time.Second)
+			if st := p.status(); st.Pending != 3 || st.Dead != 0 {
+				t.Fatalf("after more refusals: %+v", st)
+			}
+			if err := mend(); err != nil {
+				t.Fatal(err)
+			}
+			p.until("all to be sent", func(st publish.PulseStatus) bool { return st.Published == 3 && st.Pending == 0 && st.Dead == 0 })
+		})
+	}
+}
+
+func TestPulseSubjectPrefix(t *testing.T) {
+	p := newPulseTest(t)
+	body := func(prefix string) map[string]any {
+		return map[string]any{"enabled": true, "url": p.link.url(), "prefix": prefix, "credentials": p.creds()}
+	}
+	const path = "/api/v1/settings/pulse"
+	for _, prefix := range []string{"", "starter", "other.x", "evt", "evt.", "evt..x", "evt.MyApp", "evt.a$b", "evt.a/b", "evt.a\nb", "evt.a b", "evt.*"} {
+		p.admin.Put(http.StatusUnprocessableEntity, path, body(prefix), nil)
+	}
+	for _, prefix := range []string{"evt.test", "evt.my-app.a_1", "evt." + config.Name} {
+		p.admin.Put(http.StatusOK, path, body(prefix), nil)
+	}
+	// One stored by an earlier version is named in the status.
+	if _, err := p.s.Store.Write().ExecContext(t.Context(), `UPDATE settings SET value = json_set(value, '$.prefix', 'other') WHERE section = 'pulse'`); err != nil {
+		t.Fatal(err)
+	}
+	if st := p.status(); st.State != publish.PulseError || !strings.Contains(st.Error, `subject prefix "other"`) {
+		t.Errorf("status: %+v", st)
+	}
+}
+
+func TestPulseAddresses(t *testing.T) {
+	p := newPulseTest(t)
+	p.s.Work()
+	const path = "/api/v1/settings/pulse"
+	body := func(url string) map[string]any {
+		return map[string]any{"enabled": false, "url": url, "prefix": "evt." + config.Name}
+	}
+	for _, url := range []string{
+		"nats://user:secret@a:4222", "nats://a:4222,nats://user:secret@b:4222", "nats://a:4222,nats://secret@b:4222",
+		"nats://a:4222,user:secret@b:4222", "nats://a:4222/user:secret@b", "nats://a:4222?x=secret", "nats://a:4222#secret",
+		"nats://a:4222,nats://b:4222/path", "wss://a/user:secret@b", "nats://a:4222,b:4222", "nats://a:4222,http://b", ",",
+	} {
+		p.admin.Put(http.StatusUnprocessableEntity, path, body(url), nil)
+	}
+	for _, url := range []string{"tls://a:4222", "nats://a:4222/", "nats://a:4222, tls://b:4222,", "wss://a/nats"} {
+		p.admin.Put(http.StatusOK, path, body(url), nil)
+	}
+
+	// What is shown and logged of an address has no user information.
+	p.put(true, p.creds())
+	p.state(publish.PulseConnected)
+	stored := strings.Replace(p.link.url(), "nats://", "nats://user:hidden-word@", 1)
+	if _, err := p.s.Store.Write().ExecContext(t.Context(), `UPDATE settings SET value = json_set(value, '$.url', ?) WHERE section = 'pulse'`, stored); err != nil {
+		t.Fatal(err)
+	}
+	var st publish.PulseStatus
+	p.admin.Want(http.StatusOK, "POST", "/api/v1/pulse/test", nil, &st)
+	if st.State != publish.PulseConnected || st.URL != p.link.url() {
+		t.Errorf("status: %+v", st)
+	}
+	var got settings.PulseValues
+	p.admin.Want(http.StatusOK, "GET", path, nil, &got)
+	if got.URL != p.link.url() {
+		t.Errorf("settings show %q", got.URL)
+	}
+	if log := p.log.String(); strings.Contains(log, "hidden-word") {
+		t.Errorf("logged: %s", log)
+	}
+}
+
 func TestPulseDownAtStartAndAway(t *testing.T) {
 	p := newPulseTest(t)
 	p.link.down()
@@ -328,19 +514,36 @@ func TestPulseCredentials(t *testing.T) {
 	p.event("carol")
 	p.wantSent("carol")
 
+	// Removing the credentials disconnects, and events wait.
+	p.admin.Put(http.StatusOK, "/api/v1/settings/pulse", map[string]any{
+		"enabled": true, "url": p.link.url(), "prefix": "evt." + config.Name, "clear_credentials": true,
+	}, nil)
+	p.until("no credentials", func(st publish.PulseStatus) bool {
+		return st.State == publish.PulseError && strings.HasPrefix(st.Error, "no credentials are stored")
+	})
+	p.wantDisconnected()
+	p.event("dave")
+	p.quiet()
+	var bare publish.PulseStatus
+	p.admin.Want(http.StatusOK, "POST", "/api/v1/pulse/test", nil, &bare)
+	if bare.State != publish.PulseError || !strings.HasPrefix(bare.Error, "no credentials are stored") || bare.Pending != 1 || bare.LastError != "" || bare.ClientID != "" {
+		t.Fatalf("without credentials: %+v", bare)
+	}
+	p.put(true, second)
+	p.wantSent("dave")
+	p.put(true, wrong)
+	p.until("the refusal", func(st publish.PulseStatus) bool { return st.State == publish.PulseError })
+
 	// Turning Pulse off disconnects, also then.
 	p.put(false, "")
 	p.state(publish.PulseDisabled)
-	deadline := time.Now().Add(20 * time.Second)
-	for len(p.connections()) != 0 {
-		if time.Now().After(deadline) {
-			t.Fatal("still connected after Pulse was turned off")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
+	p.wantDisconnected()
 
 	// No credential shows up anywhere.
-	shown := p.s.Logs()
+	shown := p.log.String()
+	if !strings.Contains(shown, "connected to Pulse") {
+		t.Fatalf("the log is not read: %q", shown)
+	}
 	for _, path := range []string{"/api/v1/pulse/status", "/api/v1/settings/pulse", "/api/v1/audit-events?limit=200", "/api/v1/health"} {
 		res := p.admin.Do(t.Context(), "GET", path, nil, nil)
 		b, _ := io.ReadAll(res.Body)
@@ -411,19 +614,7 @@ func TestPulseEventOfEarlierVersion(t *testing.T) {
 // never take is given up at once.
 func TestPulseRefusedEvents(t *testing.T) {
 	p := newPulseTest(t)
-	admin := []byte(creds(t, p.account, "admin"))
-	token, _ := jwt.ParseDecoratedJWT(admin)
-	kp, _ := jwt.ParseDecoratedNKey(admin)
-	seed, _ := kp.Seed()
-	nc, err := nats.Connect(p.ns.ClientURL(), nats.UserJWTAndSeed(token, string(seed)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer nc.Close()
-	js, err := jetstream.New(nc)
-	if err != nil {
-		t.Fatal(err)
-	}
+	js := p.jetStream()
 	if err := js.DeleteStream(t.Context(), pulse.DefaultStream); err != nil {
 		t.Fatal(err)
 	}
@@ -443,7 +634,10 @@ func TestPulseRefusedEvents(t *testing.T) {
 	if _, err := p.s.Store.Write().ExecContext(t.Context(), `DELETE FROM event_outbox`); err != nil {
 		t.Fatal(err)
 	}
-	p.admin.Put(http.StatusOK, "/api/v1/settings/pulse", map[string]any{"enabled": true, "url": p.link.url(), "prefix": "other"}, nil)
+	// Saving refuses it, so it is stored as an earlier version did.
+	if _, err := p.s.Store.Write().ExecContext(t.Context(), `UPDATE settings SET value = json_set(value, '$.prefix', 'other') WHERE section = 'pulse'`); err != nil {
+		t.Fatal(err)
+	}
 	p.event("carol")
 	p.until("the event to be given up", func(st publish.PulseStatus) bool { return st.Dead == 1 && st.Pending == 0 })
 }
