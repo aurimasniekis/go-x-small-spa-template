@@ -85,8 +85,8 @@ func TestWebhooks(t *testing.T) {
 		t.Fatalf("delivered %s (%v)", r.body, err)
 	}
 	sig := r.header.Get(publish.HeaderSignature)
-	if !verifies(w.Secret, sig, r.body, time.Now(), time.Minute) {
-		t.Error("the signature does not verify")
+	if !verifies(w.Secret, sig, r.body, time.Now(), time.Minute) || !verifies(w.Secret, sig, r.body, time.Now(), 10*time.Second) {
+		t.Error("the signature does not verify, or is not of now")
 	}
 	if verifies(w.Secret, sig, append(r.body, ' '), time.Now(), time.Minute) || verifies(w.Secret, sig, r.body, time.Now().Add(time.Hour), time.Minute) {
 		t.Error("a changed body or an old signature verifies")

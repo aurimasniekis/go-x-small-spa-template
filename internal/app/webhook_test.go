@@ -167,12 +167,12 @@ func TestWebhookLimits(t *testing.T) {
 
 	// Terraform has no schema rule for the number: the server's words reach it.
 	token := s.WithToken(admin.Token("terralink:manage", "webhooks:read", "webhooks:manage"))
-	planned := hook(base, append(many, "user.updated"))
+	planned := hook(base, slices.Repeat([]string{"no.such"}, 101)) // nothing is said about each of them
 	res := token.Do(t.Context(), "POST", "/terralink/v1/links/"+s.Link().ID()+"/resources/webhook/create",
 		map[string]any{"protocol": "1", "contract": s.Link().Contract(), "config": planned, "planned": planned}, nil)
 	body, err := io.ReadAll(res.Body)
 	_ = res.Body.Close()
-	if err != nil || res.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), "use at most 100") {
+	if err != nil || res.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), "use at most 100") || strings.Contains(string(body), "matches no event") {
 		t.Errorf("Terraform: %d %s (%v)", res.StatusCode, body, err)
 	}
 
