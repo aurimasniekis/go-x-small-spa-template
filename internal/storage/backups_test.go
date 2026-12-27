@@ -1,13 +1,16 @@
 package storage_test
 
 import (
+	"database/sql"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/aurimasniekis/go-x/apperr"
 	"github.com/aurimasniekis/go-x/sqlbackup"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/storage"
@@ -177,6 +180,96 @@ func TestBackupCleanupKeepsOldKindCopy(t *testing.T) {
 	}
 }
 
+// A file that only looks like a database, or one of another program, does not
+// count as the copy to keep.
+func TestBackupCleanupDoesNotCountOtherFiles(t *testing.T) {
+	foreign := filepath.Join(t.TempDir(), "foreign.db")
+	db, err := sql.Open("sqlite", foreign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("CREATE TABLE users (name TEXT); CREATE TABLE settings (k TEXT)"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	other, err := os.ReadFile(foreign)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, content := range map[string][]byte{
+		"empty": {}, "one byte": []byte("x"), "a newline": []byte("\n"),
+		"header only": []byte("SQLite format 3\x00"), "another program's": other,
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCopies(t)
+			sound := c.bare("starter-20250101T000000Z.db", 40)
+			junk := filepath.Join(c.dir, "starter-20250201T000000Z.db")
+			if err := os.WriteFile(junk, content, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			c.age(junk, 30)
+			newest := c.make(10)
+			c.damage(newest)
+			want := append(pair(newest), sound)
+			slices.Sort(want)
+			if got := c.cleanup(1); !slices.Equal(got, want) {
+				t.Errorf("left %v, want %v", got, want)
+			}
+		})
+	}
+}
+
+// Every way a copy with a manifest can differ from it makes it not count.
+func TestBackupCleanupDoesNotCountBrokenCopies(t *testing.T) {
+	rewrite := func(change func([]byte) []byte) func(*testing.T, string) {
+		return func(t *testing.T, path string) {
+			b, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, change(b), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, breakIt := range map[string]func(*testing.T, string){
+		"one bit":   rewrite(func(b []byte) []byte { b[len(b)/2] ^= 1; return b }),
+		"truncated": rewrite(func(b []byte) []byte { return b[:len(b)/2] }),
+		"longer":    rewrite(func(b []byte) []byte { return append(b, 0) }),
+		"empty":     rewrite(func([]byte) []byte { return nil }),
+		"zeros":     rewrite(func(b []byte) []byte { return make([]byte, len(b)) }),
+		"bad manifest": func(t *testing.T, path string) {
+			rewrite(func([]byte) []byte { return []byte("{") })(t, sqlbackup.ManifestPath(path))
+		},
+		"another's manifest": func(t *testing.T, path string) {
+			rewrite(func([]byte) []byte {
+				return []byte(`{"format_version":1,"created_at":1,"size":1,"sha256":"00"}`)
+			})(t, sqlbackup.ManifestPath(path))
+		},
+		"written to": func(t *testing.T, path string) {
+			if err := os.WriteFile(path+"-wal", []byte("x"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			c := newCopies(t)
+			sound := c.make(30)
+			broken := c.make(20)
+			breakIt(t, broken)
+			c.age(broken, 20)
+			if ok, err := store.CheckBackup(t.Context(), broken); ok || err != nil {
+				t.Errorf("checked as %v, %v", ok, err)
+			}
+			if ok, err := store.CheckBackup(t.Context(), sound); !ok || err != nil {
+				t.Errorf("the sound copy checked as %v, %v", ok, err)
+			}
+		})
+	}
+}
+
 // What is being written stays: a copy in a staging directory, and one whose
 // manifest is not there yet.
 func TestBackupCleanupLeavesUnfinishedCopies(t *testing.T) {
@@ -202,6 +295,32 @@ func TestBackupCleanupLeavesUnfinishedCopies(t *testing.T) {
 	}
 }
 
+// says checks what a person is told: the reason, and no path of the server.
+func (c copies) says(err error, want string) {
+	c.t.Helper()
+	p := (&apperr.ProblemWriter{}).Problem(err)
+	if err == nil || p.Detail != want || strings.Contains(p.Detail, c.dir) {
+		c.t.Errorf("told %q, want %q", p.Detail, want)
+	}
+}
+
+// A removal that fails says so as well.
+func TestBackupCleanupSaysWhyItCannotRemove(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes everywhere")
+	}
+	c := newCopies(t)
+	oldest := c.make(30)
+	c.make(10)
+	if err := os.Chmod(c.dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(c.dir, 0o700) })
+	svc := storage.New(c.st, c.dir, []storage.Category{storage.Backups(c.st, c.dir, "backups", "Backups", "")})
+	_, err := svc.Cleanup(store.System(t.Context(), "test"), "backups", 0, false)
+	c.says(err, "Nothing was removed: the backup "+filepath.Base(oldest)+" could not be removed (permission denied)")
+}
+
 // A copy that cannot be read may be the sound one, so nothing goes.
 func TestBackupCleanupStopsWhenACopyCannotBeRead(t *testing.T) {
 	if os.Geteuid() == 0 {
@@ -217,9 +336,8 @@ func TestBackupCleanupStopsWhenACopyCannotBeRead(t *testing.T) {
 	before := c.files()
 	svc := storage.New(c.st, c.dir, []storage.Category{storage.Backups(c.st, c.dir, "backups", "Backups", "")})
 	for _, dry := range []bool{true, false} {
-		if _, err := svc.Cleanup(store.System(t.Context(), "test"), "backups", 0, dry); err == nil {
-			t.Errorf("dry run %v: no error", dry)
-		}
+		_, err := svc.Cleanup(store.System(t.Context(), "test"), "backups", 0, dry)
+		c.says(err, "Nothing was removed: the backup "+filepath.Base(newest)+" could not be checked (permission denied)")
 	}
 	if got := c.files(); !slices.Equal(got, before) {
 		t.Errorf("left %v, want %v", got, before)

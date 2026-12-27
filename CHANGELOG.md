@@ -30,11 +30,13 @@ First version.
   `data`. It failed with `invalid uri authority`.
 - A cleanup of backups on the storage page removes each copy with its manifest,
   and counts both in the size. It always keeps the newest backup, and the newest
-  one that passes verification, even when newer ones are broken. While no backup
-  with a manifest passes, it also keeps the newest older one that passes the
-  integrity check. Its preview does the same. Both read whole backups, so they
-  take longer for a large database. When a backup cannot be read, nothing is
-  removed.
+  one that still matches its manifest, even when newer ones are broken. While no
+  backup with a manifest does, it also keeps the newest older one that is a
+  database of this application and passes the integrity check. Its preview does
+  the same. Both read whole backups, so they take longer for a large database.
+  When a backup cannot be read, nothing is removed, and the answer says which
+  one and why.
+- The documentation says how to restore a backup, also with the container image.
 - Background jobs run on go-x `jobs` 0.3.0. What behaves differently:
   - After a job is started by hand, its next scheduled run is one full interval
     after that run. Before, the schedule did not move.

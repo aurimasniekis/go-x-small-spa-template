@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aurimasniekis/go-x/apperr"
 	"github.com/aurimasniekis/go-x/sqlbackup"
 	"github.com/aurimasniekis/go-x/sqlitedb"
 
@@ -75,13 +76,30 @@ func backups(dir string) ([]backup, error) {
 	return out, err
 }
 
+// stopped is the answer to a cleanup that a file stopped. It says why, as far
+// as the system told, without the server's paths.
+func stopped(err error, format string, args ...any) error {
+	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return err
+	}
+	msg := fmt.Sprintf(format, args...)
+	var file *fs.PathError
+	if errors.As(err, &file) {
+		msg += " (" + file.Err.Error() + ")"
+	}
+	return apperr.Wrap(apperr.CodeInternal, err, "%s", msg)
+}
+
 // removable are the backups from before the time that may go. The newest one
-// stays, and so does the newest that passes verification: of those with a
+// stays, and so does the newest that passes its check: of those with a
 // manifest, or, when none of them does, of those without.
 func removable(ctx context.Context, dir string, before time.Time) ([]backup, error) {
 	all, err := backups(dir)
-	if err != nil || len(all) == 0 {
-		return nil, err
+	if err != nil {
+		return nil, stopped(err, "Nothing was removed: the folder of the backups could not be read")
+	}
+	if len(all) == 0 {
+		return nil, nil
 	}
 	var old []backup
 	for _, b := range all[:len(all)-1] {
@@ -101,7 +119,7 @@ func removable(ctx context.Context, dir string, before time.Time) ([]backup, err
 			sound, err := store.CheckBackup(ctx, b.path)
 			if err != nil {
 				// Without knowing which copy is sound, none may go.
-				return nil, fmt.Errorf("check backup %s, so nothing was removed: %w", filepath.Base(b.path), err)
+				return nil, stopped(err, "Nothing was removed: the backup %s could not be checked", filepath.Base(b.path))
 			}
 			if sound {
 				return slices.DeleteFunc(old, func(o backup) bool { return o.path == b.path }), nil
@@ -113,18 +131,25 @@ func removable(ctx context.Context, dir string, before time.Time) ([]backup, err
 
 // remove deletes the copies with their manifests.
 func remove(list []backup) (a Amount, err error) {
+	failed := func(err error, b backup) error {
+		done := "Nothing was removed: the"
+		if a.Count > 0 {
+			done = fmt.Sprintf("Backups removed: %d. Then the", a.Count)
+		}
+		return stopped(err, "%s backup %s could not be removed", done, filepath.Base(b.path))
+	}
 	for _, b := range list {
 		// The manifest goes first, so that a failure leaves a copy, which is
 		// still listed, and never a manifest alone.
 		if b.manifest {
 			if err := os.Remove(sqlbackup.ManifestPath(b.path)); err != nil && !errors.Is(err, fs.ErrNotExist) {
-				return a, err
+				return a, failed(err, b)
 			}
 		}
 		if err := os.Remove(b.path); errors.Is(err, fs.ErrNotExist) {
 			continue // the backup command pruned it meanwhile
 		} else if err != nil {
-			return a, err
+			return a, failed(err, b)
 		}
 		a.Count++
 		a.Bytes += b.size
@@ -134,7 +159,7 @@ func remove(list []backup) (a Amount, err error) {
 
 // Backups returns a category of the database copies below dir, each with its
 // manifest. A cleanup never removes the newest copy, nor the newest one that
-// passes verification.
+// passes its check.
 func Backups(st *store.Store, dir, id, label, description string) Category {
 	return Category{
 		ID: id, Label: label, Description: description,

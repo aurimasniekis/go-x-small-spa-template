@@ -2,9 +2,12 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"log/slog"
 	"net/url"
@@ -117,17 +120,16 @@ func vacuumInto(ctx context.Context, src, dst string) (err error) {
 }
 
 // CheckBackup reports whether the copy at path is sound. A copy with a
-// manifest is verified against it; one without, such as a copy made by an
-// older version, has to pass SQLite's integrity check. An error means that it
-// could not be told, which is not the same as a damaged copy.
+// manifest passed the integrity check when it was made, so it only has to
+// match the manifest still. One without, such as a copy made by an older
+// version, has to be a database of this application and pass the integrity
+// check. An error means that it could not be told, which is not the same as a
+// damaged copy.
 func CheckBackup(ctx context.Context, path string) (sound bool, err error) {
 	_, err = os.Lstat(sqlbackup.ManifestPath(path))
 	switch {
 	case err == nil:
-		var m *sqlbackup.Manager
-		if m, err = sqlbackup.New(); err == nil {
-			_, err = m.Verify(ctx, path)
-		}
+		err = checkManifest(ctx, path)
 	case errors.Is(err, fs.ErrNotExist):
 		err = checkCopy(ctx, path)
 	}
@@ -147,20 +149,89 @@ func CheckBackup(ctx context.Context, path string) (sound bool, err error) {
 	return false, err
 }
 
-func checkCopy(ctx context.Context, path string) (err error) {
-	fi, err := os.Stat(path)
+// checkManifest compares the copy at path with its manifest. It reads the file
+// once, where [sqlbackup.Manager.Verify] also walks every page and index.
+func checkManifest(ctx context.Context, path string) (err error) {
+	man, err := sqlbackup.ReadManifest(path)
 	if err != nil {
 		return err
 	}
-	// SQLite takes an empty file for an empty database.
-	if fi.Size() == 0 {
+	// A copy that was opened and written to is not what the manifest describes.
+	if fi, err := os.Stat(path + "-wal"); err == nil && fi.Size() > 0 {
+		return sqlbackup.ErrMismatch
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	sum := sha256.New()
+	size, err := io.Copy(sum, contextReader{ctx: ctx, r: f})
+	if err != nil {
+		return err
+	}
+	if size != man.Size || hex.EncodeToString(sum.Sum(nil)) != man.SHA256 {
+		return sqlbackup.ErrMismatch
+	}
+	return nil
+}
+
+// contextReader stops reading a large file when ctx ends.
+type contextReader struct {
+	ctx context.Context
+	r   io.Reader
+}
+
+func (c contextReader) Read(p []byte) (int, error) {
+	if err := c.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return c.r.Read(p)
+}
+
+// sqliteHeader starts every SQLite database file.
+const sqliteHeader = "SQLite format 3\x00"
+
+// checkHeader refuses what SQLite would take for an empty database, such as a
+// file of one byte.
+func checkHeader(path string) (err error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, f.Close()) }()
+	head := make([]byte, len(sqliteHeader))
+	switch _, err := io.ReadFull(f, head); {
+	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
 		return sqlbackup.ErrIntegrity
+	case err != nil:
+		return err
+	}
+	if string(head) != sqliteHeader {
+		return sqlbackup.ErrIntegrity
+	}
+	return nil
+}
+
+func checkCopy(ctx context.Context, path string) (err error) {
+	if err := checkHeader(path); err != nil {
+		return err
 	}
 	db, err := openURI(path, "mode=ro&immutable=1")
 	if err != nil {
 		return err
 	}
 	defer func() { err = errors.Join(err, db.Close()) }()
+	// Another program's database is sound too, and must not count. Every
+	// application from this template has had this table from the start.
+	var ours int
+	if err := db.QueryRowContext(ctx,
+		"SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'user_recovery_codes'").Scan(&ours); err != nil {
+		return fmt.Errorf("check backup: %w", err)
+	}
+	if ours == 0 {
+		return sqlbackup.ErrIntegrity
+	}
 	var res string
 	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&res); err != nil {
 		return fmt.Errorf("check backup: %w", err)
