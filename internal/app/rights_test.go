@@ -144,7 +144,7 @@ func TestRolesLoadOutlivesCaller(t *testing.T) {
 		loaded = load.Err()
 		return loaded
 	})
-	_, err := s.App.Users.Create(ctx, identity.UserInput{Username: "bob", Password: apptest.AdminPassword})
+	_, err := s.Users.Create(ctx, identity.UserInput{Username: "bob", Password: apptest.AdminPassword})
 	if err != nil || loaded != nil {
 		t.Errorf("create: %v, load: %v", err, loaded)
 	}
