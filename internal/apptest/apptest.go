@@ -412,3 +412,67 @@ func (c *Client) Want(status int, method, path string, body, out any, header ...
 	}
 	return res.Header
 }
+
+// CheckIfMatch checks how an update answers the If-Match values that a form
+// can send, also after a compressing proxy has changed the tag of an answer.
+// path is one resource and save(n) is the body of its nth save; every save
+// must change the resource, so an earlier tag is an old version.
+func CheckIfMatch(t *testing.T, c *Client, path string, save func(n int) any) {
+	t.Helper()
+	n := 0
+	current := func() string {
+		t.Helper()
+		return c.Want(http.StatusOK, "GET", path, nil, nil).Get("ETag")
+	}
+	send := func(header string, body any) int {
+		t.Helper()
+		var h http.Header
+		if header != "" {
+			h = http.Header{"If-Match": {header}}
+		}
+		res := c.Do(t.Context(), "PUT", path, body, h)
+		_ = res.Body.Close()
+		return res.StatusCode
+	}
+	next := func() any { n++; return save(n) }
+	// withCoding puts a content coding inside the quotes, as a proxy does.
+	withCoding := func(tag, coding string) string {
+		return strings.TrimSuffix(tag, "\"") + "-" + coding + "\""
+	}
+	accepted := []struct {
+		name string
+		tag  func(cur string) string
+	}{
+		{"same tag", func(cur string) string { return cur }},
+		{"weak", func(cur string) string { return "W/" + cur }},
+		{"gzip", func(cur string) string { return withCoding(cur, "gzip") }},
+		{"br", func(cur string) string { return withCoding(cur, "br") }},
+		{"weak gzip", func(cur string) string { return "W/" + withCoding(cur, "gzip") }},
+		{"any", func(string) string { return "*" }},
+	}
+	for _, v := range accepted {
+		h := v.tag(current())
+		if got := send(h, next()); got != http.StatusOK {
+			t.Errorf("If-Match %s (%s): got %d, want 200", v.name, h, got)
+		}
+	}
+
+	old := current()
+	if got := send(old, next()); got != http.StatusOK {
+		t.Fatalf("the save that makes %s old: got %d, want 200", old, got)
+	}
+	for _, h := range []string{old, "W/" + old, withCoding(old, "gzip"), withCoding(old, "br"), "W/" + withCoding(old, "gzip")} {
+		if got := send(h, next()); got != http.StatusPreconditionFailed {
+			t.Errorf("an old version If-Match %s: got %d, want 412", h, got)
+		}
+	}
+
+	for _, h := range []string{"nonsense", "\"nonsense\"", "\"nonsense-gzip\"", "W/\"00000000000000000000000000000000-gzip\"", "W/\"nonsense\""} {
+		if got := send(h, next()); got != http.StatusPreconditionFailed {
+			t.Errorf("If-Match %s: got %d, want 412", h, got)
+		}
+	}
+	if got := send("", next()); got != http.StatusPreconditionRequired {
+		t.Errorf("no If-Match: got %d, want 428", got)
+	}
+}
