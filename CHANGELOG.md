@@ -9,8 +9,8 @@ First version.
 - A webhook's event filter is an event name (`user.created`), the start of
   names followed by `.*` (`user.*`), `*`, or empty for every event. Other
   patterns, such as `*.created`, are refused with 422, and in Terraform with an
-  error on `event_types`. Webhooks saved with one keep getting their events;
-  changing such a webhook means replacing the filter.
+  error on `event_types`. Webhooks saved with one keep getting their events,
+  and a change may keep or remove their old patterns, but not add one.
 - A save is no longer refused behind a proxy that compresses answers and
   changes their ETag. The proxy may make the ETag weak (`W/"…"`) or add the
   coding (`"…-gzip"`, `"…-br"`); the server accepts those for the same version.

@@ -1598,7 +1598,7 @@ export interface components {
         };
         PublishWebhookInput: {
             enabled: boolean;
-            /** @description Event names such as user.created, prefixes such as user.*, or * for all; empty: all */
+            /** @description Event names such as user.created, prefixes such as user.*, or * for all; empty: all. A change may keep other patterns the webhook already has */
             event_types: string[] | null;
             /**
              * Format: int64

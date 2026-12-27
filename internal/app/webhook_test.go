@@ -70,8 +70,8 @@ func TestWebhookFilters(t *testing.T) {
 	}
 }
 
-// A filter saved before only some forms were allowed is matched as before, but
-// has to be replaced when the webhook is changed.
+// A filter saved before only some forms were allowed is matched as before. A
+// change may keep or remove it, but not add one.
 func TestStoredWebhookFilter(t *testing.T) {
 	got := make(chan received, 10)
 	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
@@ -86,7 +86,7 @@ func TestStoredWebhookFilter(t *testing.T) {
 	var w publish.Webhook
 	admin.Want(http.StatusCreated, "POST", "/api/v1/webhooks", hook, &w)
 	if err := s.Store.DB.Tx(t.Context(), "seed", func(tx *sqlitedb.Tx) error {
-		_, err := tx.ExecContext(t.Context(), `UPDATE webhooks SET event_types = '["*.created"]' WHERE id = ?`, w.ID)
+		_, err := tx.ExecContext(t.Context(), `UPDATE webhooks SET event_types = '["*.created","*.deleted"]' WHERE id = ?`, w.ID)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -108,10 +108,48 @@ func TestStoredWebhookFilter(t *testing.T) {
 		t.Errorf("sent %+v (%v)", e, err)
 	}
 
+	path := "/api/v1/webhooks/" + w.ID
+	// The stored filters, in any order, do not stand in the way of a change.
+	hook["name"], hook["enabled"], hook["event_types"] = "Renamed", false, []string{"*.deleted", "*.created"}
+	admin.Put(http.StatusOK, path, hook, &w)
+	if w.Name != "Renamed" || w.Enabled || !slices.Equal(w.EventTypes, []string{"*.deleted", "*.created"}) {
+		t.Errorf("turned off and renamed: %+v", w)
+	}
+	// Terraform keeps them too.
+	token := s.WithToken(admin.Token("terralink:manage", "webhooks:read", "webhooks:manage"))
+	terraform := func(filters ...string) (int, string) {
+		t.Helper()
+		state := func(name string, filters []string) map[string]any {
+			return map[string]any{"id": w.ID, "name": name, "url": target.URL, "enabled": false, "event_types": filters}
+		}
+		res := token.Do(t.Context(), "POST", "/terralink/v1/links/"+s.Link().ID()+"/resources/webhook/update",
+			map[string]any{"protocol": "1", "contract": s.Link().Contract(), "prior": state(w.Name, w.EventTypes),
+				"config": state("Terraform", filters), "planned": state("Terraform", filters)}, nil)
+		defer func() { _ = res.Body.Close() }()
+		b, err := io.ReadAll(res.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.StatusCode, string(b)
+	}
+	if status, body := terraform("*.created", "*.deleted"); status != http.StatusOK {
+		t.Errorf("Terraform keeping the filters: %d %s", status, body)
+	}
+
+	// One old filter goes, the other stays.
 	hook["event_types"] = []string{"*.created"}
-	admin.Put(http.StatusUnprocessableEntity, "/api/v1/webhooks/"+w.ID, hook, nil)
-	hook["event_types"] = []string{"user.created"}
-	admin.Put(http.StatusOK, "/api/v1/webhooks/"+w.ID, hook, nil)
+	admin.Put(http.StatusOK, path, hook, &w)
+	// The removed one, or any other, cannot be added again.
+	for _, added := range []string{"*.deleted", "*.updated"} {
+		hook["event_types"] = []string{"*.created", added}
+		admin.Put(http.StatusUnprocessableEntity, path, hook, nil)
+		if status, body := terraform("*.created", added); status != http.StatusBadRequest || !strings.Contains(body, "is not allowed") {
+			t.Errorf("Terraform adding %s: %d %s", added, status, body)
+		}
+	}
+	// Nor copied to a new webhook.
+	admin.Want(http.StatusUnprocessableEntity, "POST", "/api/v1/webhooks", map[string]any{"name": "Copy", "url": target.URL,
+		"enabled": true, "event_types": []string{"*.created"}}, nil)
 }
 
 func TestWebhookTimeoutAndAttempts(t *testing.T) {

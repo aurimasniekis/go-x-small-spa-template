@@ -68,7 +68,7 @@ type WebhookInput struct {
 	Name           string   `json:"name" minLength:"1" maxLength:"100"`
 	URL            string   `json:"url" maxLength:"2000"`
 	Enabled        bool     `json:"enabled"`
-	EventTypes     []string `json:"event_types" doc:"Event names such as user.created, prefixes such as user.*, or * for all; empty: all"`
+	EventTypes     []string `json:"event_types" doc:"Event names such as user.created, prefixes such as user.*, or * for all; empty: all. A change may keep other patterns the webhook already has"`
 	TimeoutSeconds int      `json:"timeout_seconds,omitempty" minimum:"1" maximum:"60" doc:"Default 10"`
 	MaxAttempts    int      `json:"max_attempts,omitempty" minimum:"1" maximum:"20" doc:"Default 8"`
 }
@@ -89,9 +89,9 @@ type Delivery struct {
 	DeliveredAt    time.Time `json:"delivered_at,omitzero"`
 }
 
-// filterForm is what a filter of a new or changed webhook may look like: "*",
-// an event name, or the start of names followed by ".*". Stored filters of
-// other forms are still matched, as they were saved.
+// filterForm is what a filter added to a webhook may look like: "*", an event
+// name, or the start of names followed by ".*". Stored filters of other forms
+// are still matched, and may be kept.
 var filterForm = regexp.MustCompile(`^(\*|[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*(\.\*)?)$`)
 
 // Webhooks manages webhooks and delivers to them.
@@ -159,8 +159,8 @@ func getWebhook(ctx context.Context, q settings.Querier, id string) (Webhook, er
 }
 
 // policy is the outbound network policy of webhooks.
-func (w *Webhooks) policy(ctx context.Context) (netpolicy.Policy, error) {
-	s, err := settings.Webhooks.Get(ctx, w.st.Read())
+func (w *Webhooks) policy(ctx context.Context, q settings.Querier) (netpolicy.Policy, error) {
+	s, err := settings.Webhooks.Get(ctx, q)
 	if err != nil {
 		return netpolicy.Policy{}, err
 	}
@@ -176,8 +176,10 @@ func (w *Webhooks) policy(ctx context.Context) (netpolicy.Policy, error) {
 	return p, nil
 }
 
-func (w *Webhooks) validate(ctx context.Context, in *WebhookInput) error {
-	pol, err := w.policy(ctx)
+// validate checks and completes in. stored are the filters the webhook has now;
+// those are not checked again, so that it can still be changed.
+func (w *Webhooks) validate(ctx context.Context, q settings.Querier, in *WebhookInput, stored []string) error {
+	pol, err := w.policy(ctx, q)
 	if err != nil {
 		return err
 	}
@@ -194,6 +196,9 @@ func (w *Webhooks) validate(ctx context.Context, in *WebhookInput) error {
 		in.EventTypes = []string{}
 	}
 	for _, t := range in.EventTypes {
+		if slices.Contains(stored, t) {
+			continue
+		}
 		if !filterForm.MatchString(t) {
 			v.Add("event_types", "%q is not allowed: use an event name such as user.created, the start of names followed by .* such as user.*, or * for every event", t)
 			continue
@@ -245,7 +250,7 @@ func (w *Webhooks) record(ctx context.Context, tx *sqlitedb.Tx, action string, h
 
 // Create adds a webhook and returns its signing secret, shown only now.
 func (w *Webhooks) Create(ctx context.Context, in WebhookInput) (h Webhook, secret string, err error) {
-	if err := w.validate(ctx, &in); err != nil {
+	if err := w.validate(ctx, w.st.Read(), &in, nil); err != nil {
 		return h, "", err
 	}
 	id, err := ulid.NewPrefixed("whk")
@@ -287,13 +292,6 @@ func redactURL(s string) string {
 
 // Update changes a webhook that check, which may be nil, accepts.
 func (w *Webhooks) Update(ctx context.Context, id string, in WebhookInput, check func(Webhook) error) (h Webhook, err error) {
-	if err := w.validate(ctx, &in); err != nil {
-		return h, err
-	}
-	types, err := json.Marshal(in.EventTypes)
-	if err != nil {
-		return h, err
-	}
 	err = w.st.Tx(ctx, "webhook.update", func(tx *sqlitedb.Tx) error {
 		cur, err := getWebhook(ctx, tx, id)
 		if err != nil {
@@ -303,6 +301,14 @@ func (w *Webhooks) Update(ctx context.Context, id string, in WebhookInput, check
 			if err := check(cur); err != nil {
 				return err
 			}
+		}
+		// Here, so that a filter removed meanwhile does not count as stored.
+		if err := w.validate(ctx, tx, &in, cur.EventTypes); err != nil {
+			return err
+		}
+		types, err := json.Marshal(in.EventTypes)
+		if err != nil {
+			return err
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE webhooks SET name = ?, url = ?, enabled = ?, event_types = ?, timeout_seconds = ?,
 			max_attempts = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
@@ -577,7 +583,7 @@ func (w *Webhooks) deliver(ctx context.Context, id string) error {
 	if err != nil {
 		return fmt.Errorf("open the secret of webhook %s: %w", hookID, err)
 	}
-	pol, err := w.policy(ctx)
+	pol, err := w.policy(ctx, w.st.Read())
 	if err != nil {
 		return err
 	}
