@@ -160,7 +160,7 @@ func (s *Section[T]) Put(ctx context.Context, st *store.Store, v T, check func(T
 	if err != nil {
 		return v, err
 	}
-	err = st.Tx(ctx, "settings.put", func(tx *sqlitedb.Tx) error {
+	err = st.Tx(ctx, "settings.update", func(tx *sqlitedb.Tx) error {
 		cur, err := s.Get(ctx, tx)
 		if err != nil {
 			return err

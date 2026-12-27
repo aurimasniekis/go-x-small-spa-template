@@ -41,6 +41,8 @@ type Category struct {
 	// a category that cannot be cleaned.
 	Due   func(ctx context.Context, before time.Time) (Amount, error)
 	Clean func(ctx context.Context, before time.Time) (Amount, error)
+	// files says that Clean writes nothing to the database.
+	files bool
 }
 
 // CategoryUsage is a category as the API shows it.
@@ -121,10 +123,24 @@ func (s *Service) Cleanup(ctx context.Context, id string, olderThan int, dryRun 
 		res.Amount, err = c.Due(ctx, before)
 		return res, err
 	}
-	if res.Amount, err = c.Clean(ctx, before); err != nil {
+	// A category that removes files does so while the caller is confirmed. One
+	// that removes rows has a transaction of its own and is asked again there.
+	err = s.st.Tx(ctx, "storage.cleanup", func(*sqlitedb.Tx) (err error) {
+		if c.files {
+			res.Amount, err = c.Clean(ctx, before)
+		}
+		return err
+	})
+	if err != nil {
 		return res, err
 	}
-	return res, s.st.Tx(ctx, "storage.cleanup", func(tx *sqlitedb.Tx) error {
+	if !c.files {
+		if res.Amount, err = c.Clean(ctx, before); err != nil {
+			return res, err
+		}
+	}
+	// What was removed is recorded even when the caller's access has ended.
+	return res, s.st.Tx(store.Unconfirmed(ctx), "storage.cleanup", func(tx *sqlitedb.Tx) error {
 		return s.st.Record(ctx, tx, store.Change{Kind: "storage", Action: "cleanup", ID: c.ID, Name: c.Label,
 			Details: map[string]any{"older_than_days": olderThan, "count": res.Count, "bytes": res.Bytes}})
 	})
@@ -165,7 +181,7 @@ func (t Table) Category(st *store.Store, id, label, description string) Category
 		},
 		Clean: func(ctx context.Context, before time.Time) (a Amount, err error) {
 			// Counted in the same transaction, so the answer is what went.
-			err = st.Tx(ctx, "storage.clean", func(tx *sqlitedb.Tx) error {
+			err = st.Tx(ctx, "storage.cleanup", func(tx *sqlitedb.Tx) error {
 				if err := tx.QueryRowContext(ctx, amount+due, before.UnixMilli()).Scan(&a.Count, &a.Bytes); err != nil {
 					return err
 				}
@@ -224,7 +240,7 @@ func Files(dir, suffix, id, label, description string) Category {
 		return a, nil
 	}
 	return Category{
-		ID: id, Label: label, Description: description,
+		ID: id, Label: label, Description: description, files: true,
 		Usage: func(context.Context) (Usage, error) {
 			var u Usage
 			files, err := list()

@@ -188,7 +188,9 @@ func (s *Scheduler) Trigger(ctx context.Context, name string) (Status, error) {
 	if !s.begin(e) {
 		return Status{}, ErrRunning
 	}
-	if err := s.st.Audit.Record(ctx, audit.Event{Action: "job.run", Target: audit.Target{Kind: "job", ID: name, Name: name}}); err != nil {
+	if err := s.st.Tx(ctx, "job.run", func(tx *sqlitedb.Tx) error {
+		return s.st.Audit.RecordTx(ctx, tx, audit.Event{Action: "job.run", Target: audit.Target{Kind: "job", ID: name, Name: name}})
+	}); err != nil {
 		s.mu.Lock()
 		e.status.Running = false
 		s.mu.Unlock()
@@ -200,8 +202,9 @@ func (s *Scheduler) Trigger(ctx context.Context, name string) (Status, error) {
 		e.status.Running = false
 		return Status{}, apperr.New(apperr.CodeUnavailable, "the server is stopping")
 	}
-	// The run outlives the request, but not the server.
-	runCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	// The run outlives the request, but not the server. It is the job's own
+	// work once started, so what it writes does not depend on the caller.
+	runCtx, cancel := context.WithCancel(store.Unconfirmed(context.WithoutCancel(ctx)))
 	stop := context.AfterFunc(base, cancel)
 	s.wg.Go(func() {
 		defer cancel()

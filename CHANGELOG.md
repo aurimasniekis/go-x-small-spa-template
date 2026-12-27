@@ -6,6 +6,11 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- A change is stored only while its caller may make it. The transaction that
+  writes confirms the session or API token, the account and the permission.
+  Otherwise nothing is stored, the answer is 401 when the session or token has
+  ended (also for a disabled account) and 403 when only the permission is gone,
+  and the audit log has the change as `denied`.
 - An open change stream follows the caller's roles, with a session and with an
   API token, which still hears no more than its scope. After a role is removed
   or the account is disabled, the stream names no change made later that the

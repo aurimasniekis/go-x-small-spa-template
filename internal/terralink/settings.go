@@ -116,7 +116,8 @@ func (h *settingsHandler) put(ctx context.Context, sec settings.Raw, values stri
 }
 
 func (h *settingsHandler) apply(ctx context.Context, cfg settingsState, conf configDecoder, sendSecrets bool) (settingsState, applied, error) {
-	if err := Allow(ctx, identity.SettingsManage); err != nil {
+	ctx, err := Allow(ctx, identity.SettingsManage)
+	if err != nil {
 		return settingsState{}, applied{}, err
 	}
 	sec, ok := h.sections[cfg.Section]
@@ -161,7 +162,8 @@ func (h *settingsHandler) Create(ctx context.Context, req *link.CreateRequest) (
 }
 
 func (h *settingsHandler) Read(ctx context.Context, req *link.ReadRequest) (*link.ReadResponse, error) {
-	if err := Allow(ctx, identity.SettingsRead); err != nil {
+	ctx, err := Allow(ctx, identity.SettingsRead)
+	if err != nil {
 		return nil, err
 	}
 	var prior settingsState
@@ -204,7 +206,8 @@ func (h *settingsHandler) Update(ctx context.Context, req *link.UpdateRequest) (
 
 // Delete puts the section's defaults back, its secrets removed.
 func (h *settingsHandler) Delete(ctx context.Context, req *link.DeleteRequest) error {
-	if err := Allow(ctx, identity.SettingsManage); err != nil {
+	ctx, err := Allow(ctx, identity.SettingsManage)
+	if err != nil {
 		return err
 	}
 	name, _ := req.Prior.String("section")
@@ -220,7 +223,8 @@ func (h *settingsHandler) Delete(ctx context.Context, req *link.DeleteRequest) e
 }
 
 func (h *settingsHandler) Import(ctx context.Context, req *link.ImportRequest) (*link.ImportResponse, error) {
-	if err := Allow(ctx, identity.SettingsRead); err != nil {
+	ctx, err := Allow(ctx, identity.SettingsRead)
+	if err != nil {
 		return nil, err
 	}
 	sec, ok := h.sections[req.ID]
@@ -238,7 +242,8 @@ func (h *settingsHandler) Import(ctx context.Context, req *link.ImportRequest) (
 		return nil, Fail(ctx, h.log, "import settings", err, nil)
 	}
 	if !set {
-		if err := Allow(ctx, identity.SettingsManage); err != nil {
+		ctx, err := Allow(ctx, identity.SettingsManage)
+		if err != nil {
 			return nil, err
 		}
 		if cur, err = h.put(ctx, sec, canonical(cur), nil); err != nil {

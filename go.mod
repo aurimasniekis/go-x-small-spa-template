@@ -8,6 +8,7 @@ require (
 	github.com/aurimasniekis/go-x/audit v0.3.0
 	github.com/aurimasniekis/go-x/auditchain v0.6.0
 	github.com/aurimasniekis/go-x/auth/oidc v0.2.0
+	github.com/aurimasniekis/go-x/auth/otp v0.2.0
 	github.com/aurimasniekis/go-x/auth/password v0.1.1
 	github.com/aurimasniekis/go-x/auth/rbac v0.1.0
 	github.com/aurimasniekis/go-x/auth/session v0.7.0
@@ -49,7 +50,6 @@ require (
 
 require (
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
-	github.com/aurimasniekis/go-x/auth/otp v0.2.0 // indirect
 	github.com/aurimasniekis/go-x/backoff v0.2.0 // indirect
 	github.com/aurimasniekis/go-x/clock v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/redact v0.1.0 // indirect

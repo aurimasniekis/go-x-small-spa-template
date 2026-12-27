@@ -77,6 +77,8 @@ type App struct {
 	modules  []modules.Module // core and those that are on
 	features map[string]bool
 	sessions *session.Manager
+	engine   *rbac.Engine
+	cookie   session.Cookie // of the sessions
 	auth     *webapi.API
 	// rolePermissions returns what a role may do.
 	rolePermissions func(rbac.Role) []rbac.Permission
@@ -233,7 +235,7 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	a.rolePermissions = engine.RolePermissions
+	a.engine, a.rolePermissions = engine, engine.RolePermissions
 	a.Users = identity.NewUsers(users, hasher, a.sessions, tokens, engine)
 	if err := a.bootstrap(ctx); err != nil {
 		return err
@@ -259,10 +261,11 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 	if a.features["api_tokens"] {
 		conf.Tokens = tokens // without it there are no token endpoints, and no token is accepted
 	}
+	a.cookie = session.Cookie{Name: httpapi.CookieName, Secure: strings.HasPrefix(a.cfg.PublicURL(), "https://"), MaxAge: sessionLifetime}
 	a.auth, err = webapi.New(conf, append([]webapi.Option{
 		webapi.WithPrefix(httpapi.Prefix + "/auth"), webapi.WithIssuer(config.Title), webapi.WithLogger(a.log),
 		webapi.WithRecorder(a.Store.Audit), webapi.WithSealer(a.Store.Keys.Sealer(store.KeyTOTP)), webapi.WithThrottle(throttle),
-		webapi.WithCookie(session.Cookie{Name: httpapi.CookieName, Secure: strings.HasPrefix(a.cfg.PublicURL(), "https://"), MaxAge: sessionLifetime}),
+		webapi.WithCookie(a.cookie),
 		webapi.WithClientIP(func(r *http.Request) netip.Addr { return httpmw.ClientIPFrom(r.Context()) }),
 		webapi.WithLoopbackAlias(true), // localhost and 127.0.0.1 are the same installation
 	}, sso...)...)
@@ -431,7 +434,7 @@ func (a *App) terralinkHandler() (http.Handler, error) {
 	}
 	// Terraform sends a token and no cookies: without one the Link answers
 	// in its own protocol, not with the browser's sign-in checks.
-	bearer := a.auth.Bearer()(open)
+	bearer := a.auth.Bearer()(a.confirming(open))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") == "" {
 			open.ServeHTTP(w, r)
@@ -444,7 +447,7 @@ func (a *App) terralinkHandler() (http.Handler, error) {
 // authenticate uses the API token when a Bearer one is sent and the session
 // otherwise, and makes the caller the audit actor.
 func (a *App) authenticate(next http.Handler) http.Handler {
-	return a.auth.Authenticate()(next)
+	return a.auth.Authenticate()(a.confirming(next))
 }
 
 func auditMeta(next http.Handler) http.Handler {

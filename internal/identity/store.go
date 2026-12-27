@@ -66,7 +66,7 @@ func (st *Store) UserByIdentity(ctx context.Context, issuer, subject string) (we
 // CreateFederated implements webapi.UserStore.
 func (st *Store) CreateFederated(ctx context.Context, c oidc.Claims) (webapi.User, error) {
 	var id string
-	err := st.db.Tx(ctx, "user.create_federated", func(tx *sqlitedb.Tx) error {
+	err := st.db.Tx(store.Unconfirmed(ctx), "user.create_federated", func(tx *sqlitedb.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?`, c.Issuer, c.Subject).Scan(&id)
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err // nil: another first sign-in linked it already
@@ -96,19 +96,23 @@ func (st *Store) CreateFederated(ctx context.Context, c oidc.Claims) (webapi.Use
 
 func (st *Store) swap(ctx context.Context, name, query string, args ...any) (bool, error) {
 	var ok bool
-	err := st.db.Tx(ctx, name, func(tx *sqlitedb.Tx) (err error) {
+	err := st.db.Tx(store.Unconfirmed(ctx), name, func(tx *sqlitedb.Tx) (err error) {
 		ok, err = store.Changed(ctx, tx, query, args...)
 		return err
 	})
 	return ok && err == nil, err
 }
 
+// The writes of this file belong to signing in and to a user's own account, and
+// the sign-in API says who may ask for them. So they are Unconfirmed: the
+// confirmation of an operation's caller is not for them.
+
 // change is the write transaction of a change that a signed-in user may ask
 // for. The sign-in API puts a check in such a request's context: it is called
 // first, with the account as the transaction reads it, so that the session and
 // the account still hold when fn writes. Other callers carry no check.
 func (st *Store) change(ctx context.Context, name, userID string, fn func(*sqlitedb.Tx) error) error {
-	return st.db.Tx(ctx, name, func(tx *sqlitedb.Tx) error {
+	return st.db.Tx(store.Unconfirmed(ctx), name, func(tx *sqlitedb.Tx) error {
 		if check, ok := webapi.ChangeCheckFrom(ctx); ok {
 			// A missing or disabled account is the zero user.
 			now, err := signIn(ctx, tx, "id = ?", userID)

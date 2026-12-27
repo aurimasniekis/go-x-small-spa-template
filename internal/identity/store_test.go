@@ -1,9 +1,12 @@
 package identity_test
 
 import (
+	"context"
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/aurimasniekis/go-x/auth/session"
 	"github.com/aurimasniekis/go-x/auth/webapi"
 	"github.com/aurimasniekis/go-x/auth/webapi/webapitest"
 	"github.com/aurimasniekis/go-x/sqlitedb"
@@ -41,6 +44,57 @@ func (s seeded) Add(u webapi.User) {
 
 func TestStore(t *testing.T) {
 	webapitest.Run(t, func(t *testing.T) webapitest.Seeder { return newSeeded(t) })
+}
+
+// The check and the write are one transaction: what the check registers to run
+// after its commit sees what was written.
+func TestStoreChangeCheckSharesTheWrite(t *testing.T) {
+	const id = "usr_shares"
+	for _, tc := range []struct {
+		name  string
+		write func(context.Context, seeded) error
+		// stored is true once the write is.
+		stored string
+	}{
+		{"password", func(ctx context.Context, s seeded) error {
+			_, err := s.ReplacePasswordHash(ctx, id, "old", "new")
+			return err
+		}, "password_hash = 'new'"},
+		{"two-factor", func(ctx context.Context, s seeded) error {
+			return s.BeginTOTP(ctx, id, []byte("secret"))
+		}, "totp_secret IS NOT NULL"},
+		{"recovery codes", func(ctx context.Context, s seeded) error {
+			return s.ReplaceRecoveryCodes(ctx, id, [][]byte{[]byte("code")})
+		}, "EXISTS (SELECT 1 FROM user_recovery_codes WHERE user_id = users.id)"},
+		{"identity", func(ctx context.Context, s seeded) error {
+			return s.LinkIdentity(ctx, id, "https://id.example.com", "subject")
+		}, "EXISTS (SELECT 1 FROM user_identities WHERE user_id = users.id)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := newSeeded(t)
+			s.Add(webapi.User{ID: id, Username: "shares", PasswordHash: "old"})
+			seen := false
+			ctx := webapi.ContextWithChangeCheck(t.Context(), func(ctx context.Context, q session.Querier, _ webapi.User) error {
+				tx, ok := q.(*sqlitedb.Tx)
+				if !ok {
+					return fmt.Errorf("the check got %T, not the transaction of the write", q)
+				}
+				tx.AfterCommit(func() {
+					err := s.db.Read().QueryRowContext(context.WithoutCancel(ctx), "SELECT "+tc.stored+" FROM users WHERE id = ?", id).Scan(&seen)
+					if err != nil {
+						t.Error(err)
+					}
+				})
+				return nil
+			})
+			if err := tc.write(ctx, s); err != nil {
+				t.Fatal(err)
+			}
+			if !seen {
+				t.Error("the transaction the check got committed without the write")
+			}
+		})
+	}
 }
 
 // The account writes call the check of their request inside their transaction.

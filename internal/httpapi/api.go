@@ -19,6 +19,7 @@ import (
 	"github.com/aurimasniekis/go-x/mcpserver"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
 // Prefix is the path of the API.
@@ -111,6 +112,14 @@ func Add[I, O any](ops *Operations, op huma.Operation, rule Rule, h func(context
 	}
 	ops.register = append(ops.register, func(api huma.API) {
 		huma.Register(api, op, func(ctx context.Context, in *I) (*O, error) {
+			if !rule.public {
+				// Asked again in the transaction of a change: see store.Tx.
+				var need []rbac.Permission
+				if rule.perm != (rbac.Permission{}) {
+					need = []rbac.Permission{rule.perm}
+				}
+				ctx = store.Require(ctx, need...)
+			}
 			out, err := h(ctx, in)
 			if err != nil {
 				return nil, humakit.Problem(err)
