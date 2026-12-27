@@ -6,6 +6,18 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Operations and their rules are registered with go-x `humakit` 0.4.1. Who may
+  call what is the same, and so are the MCP tools, their names, classes and
+  permissions, also for operations of your own.
+  - `api/openapi.yaml` names the tool of each operation with `x-mcp-tool`.
+    Nothing else in it changes.
+  - The server does not start when the API has an operation without a rule.
+    Before, it started and refused every call of such an operation.
+  - The object of a permission has no colon. The server does not start with a
+    rule that has one.
+  - The server does not start when an operation of your own sets an
+    `x-mcp-class` that is no class, or an `x-mcp-tool` or
+    `x-mcp-permission` that is not a non-empty string, also while MCP is off.
 - The description of the sign-in API in `api/openapi.yaml` comes from go-x
   `auth/webapi`, which serves it. The endpoints are the same. **If you generate
   a client from the document, generate it again:**

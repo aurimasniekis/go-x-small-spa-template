@@ -1672,6 +1672,7 @@ paths:
       tags:
         - System
       x-mcp-class: read
+      x-mcp-tool: get_access
   /audit-events:
     get:
       description: Requires `audit:read`.
@@ -1759,6 +1760,7 @@ paths:
         - Audit
       x-mcp-class: read
       x-mcp-permission: audit:read
+      x-mcp-tool: list_audit_events
   /audit-events/verify:
     post:
       description: Requires `audit:read`.
@@ -1784,6 +1786,7 @@ paths:
         - Audit
       x-mcp-class: write
       x-mcp-permission: audit:read
+      x-mcp-tool: verify_audit_log
   /auth/2fa/confirm:
     post:
       operationId: authConfirmTOTP
@@ -3181,6 +3184,7 @@ paths:
         - Webhooks
       x-mcp-class: read
       x-mcp-permission: webhooks:read
+      x-mcp-tool: list_event_types
   /features:
     get:
       operationId: get-features
@@ -3204,6 +3208,7 @@ paths:
       tags:
         - System
       x-mcp-class: read
+      x-mcp-tool: get_features
   /health:
     get:
       description: Requires `system:read`.
@@ -3229,6 +3234,7 @@ paths:
         - System
       x-mcp-class: read
       x-mcp-permission: system:read
+      x-mcp-tool: get_health
   /jobs:
     get:
       description: Requires `jobs:read`.
@@ -3254,6 +3260,7 @@ paths:
         - Jobs
       x-mcp-class: read
       x-mcp-permission: jobs:read
+      x-mcp-tool: list_jobs
   /jobs/{name}/run:
     post:
       description: |-
@@ -3288,6 +3295,7 @@ paths:
         - Jobs
       x-mcp-class: write
       x-mcp-permission: jobs:run
+      x-mcp-tool: run_job
   /mcp-activity:
     get:
       description: |-
@@ -3350,6 +3358,7 @@ paths:
         - MCP
       x-mcp-class: excluded
       x-mcp-permission: mcp:read
+      x-mcp-tool: list_mcp_activity
   /mcp-tools:
     get:
       description: |-
@@ -3378,6 +3387,7 @@ paths:
         - MCP
       x-mcp-class: excluded
       x-mcp-permission: mcp:read
+      x-mcp-tool: list_mcp_tools
   /preferences:
     get:
       operationId: get-preferences
@@ -3401,6 +3411,7 @@ paths:
       tags:
         - Preferences
       x-mcp-class: excluded
+      x-mcp-tool: get_preferences
     put:
       operationId: update-preferences
       requestBody:
@@ -3429,6 +3440,7 @@ paths:
       tags:
         - Preferences
       x-mcp-class: excluded
+      x-mcp-tool: update_preferences
   /pulse/status:
     get:
       description: Requires `settings:read`.
@@ -3454,6 +3466,7 @@ paths:
         - Pulse
       x-mcp-class: read
       x-mcp-permission: settings:read
+      x-mcp-tool: get_pulse_status
   /pulse/test:
     post:
       description: |-
@@ -3482,6 +3495,7 @@ paths:
         - Pulse
       x-mcp-class: write
       x-mcp-permission: settings:manage
+      x-mcp-tool: test_pulse
   /resources:
     get:
       description: Requires `resources:read`.
@@ -3564,6 +3578,7 @@ paths:
         - Resources
       x-mcp-class: read
       x-mcp-permission: resources:read
+      x-mcp-tool: list_resources
     post:
       description: Requires `resources:write`.
       operationId: create-resource
@@ -3598,6 +3613,7 @@ paths:
         - Resources
       x-mcp-class: write
       x-mcp-permission: resources:write
+      x-mcp-tool: create_resource
   /resources/{id}:
     delete:
       description: Requires `resources:write`.
@@ -3625,6 +3641,7 @@ paths:
         - Resources
       x-mcp-class: destructive
       x-mcp-permission: resources:write
+      x-mcp-tool: delete_resource
     get:
       description: Requires `resources:read`.
       operationId: get-resource
@@ -3659,6 +3676,7 @@ paths:
         - Resources
       x-mcp-class: read
       x-mcp-permission: resources:read
+      x-mcp-tool: get_resource
     put:
       description: Requires `resources:write`.
       operationId: update-resource
@@ -3705,6 +3723,7 @@ paths:
         - Resources
       x-mcp-class: write
       x-mcp-permission: resources:write
+      x-mcp-tool: update_resource
   /settings/general:
     get:
       description: Requires `settings:read`.
@@ -3734,6 +3753,7 @@ paths:
         - Settings
       x-mcp-class: read
       x-mcp-permission: settings:read
+      x-mcp-tool: get_settings_general
     put:
       description: Requires `settings:manage`.
       operationId: update-settings-general
@@ -3775,6 +3795,7 @@ paths:
         - Settings
       x-mcp-class: write
       x-mcp-permission: settings:manage
+      x-mcp-tool: update_settings_general
   /settings/mcp:
     get:
       description: Requires `settings:read`.
@@ -3804,6 +3825,7 @@ paths:
         - Settings
       x-mcp-class: read
       x-mcp-permission: settings:read
+      x-mcp-tool: get_settings_mcp
     put:
       description: Requires `settings:manage`.
       operationId: update-settings-mcp
@@ -3845,6 +3867,7 @@ paths:
         - Settings
       x-mcp-class: write
       x-mcp-permission: settings:manage
+      x-mcp-tool: update_settings_mcp
   /settings/pulse:
     get:
       description: |-
@@ -3877,6 +3900,7 @@ paths:
         - Settings
       x-mcp-class: read
       x-mcp-permission: settings:read
+      x-mcp-tool: get_settings_pulse
     put:
       description: |-
         Secrets (credentials) are never returned: has_<name> says one is stored. Leave one out to keep it, or send clear_<name> to remove it.
@@ -3921,6 +3945,7 @@ paths:
         - Settings
       x-mcp-class: write
       x-mcp-permission: settings:manage
+      x-mcp-tool: update_settings_pulse
   /settings/retention:
     get:
       description: Requires `settings:read`.
@@ -3950,6 +3975,7 @@ paths:
         - Settings
       x-mcp-class: read
       x-mcp-permission: settings:read
+      x-mcp-tool: get_settings_retention
     put:
       description: Requires `settings:manage`.
       operationId: update-settings-retention
@@ -3991,6 +4017,7 @@ paths:
         - Settings
       x-mcp-class: write
       x-mcp-permission: settings:manage
+      x-mcp-tool: update_settings_retention
   /settings/webhooks:
     get:
       description: Requires `settings:read`.
@@ -4020,6 +4047,7 @@ paths:
         - Settings
       x-mcp-class: read
       x-mcp-permission: settings:read
+      x-mcp-tool: get_settings_webhooks
     put:
       description: Requires `settings:manage`.
       operationId: update-settings-webhooks
@@ -4061,6 +4089,7 @@ paths:
         - Settings
       x-mcp-class: write
       x-mcp-permission: settings:manage
+      x-mcp-tool: update_settings_webhooks
   /setup:
     get:
       operationId: get-setup
@@ -4081,6 +4110,7 @@ paths:
       tags:
         - Setup
       x-mcp-class: excluded
+      x-mcp-tool: get_setup
     post:
       description: Needs the one-time token the server logs while no user exists. Answers 404 once one does. Sign in afterwards.
       operationId: complete-setup
@@ -4107,6 +4137,7 @@ paths:
       tags:
         - Setup
       x-mcp-class: excluded
+      x-mcp-tool: complete_setup
   /storage:
     get:
       description: Requires `storage:read`.
@@ -4132,6 +4163,7 @@ paths:
         - Storage
       x-mcp-class: read
       x-mcp-permission: storage:read
+      x-mcp-tool: get_storage
   /storage/{category}/cleanup:
     post:
       description: |-
@@ -4172,6 +4204,7 @@ paths:
         - Storage
       x-mcp-class: destructive
       x-mcp-permission: storage:manage
+      x-mcp-tool: cleanup_storage
   /terralink:
     get:
       operationId: get-terralink
@@ -4195,6 +4228,7 @@ paths:
       tags:
         - TerraLink
       x-mcp-class: read
+      x-mcp-tool: get_terralink
   /users:
     get:
       description: Requires `users:manage`.
@@ -4220,6 +4254,7 @@ paths:
         - Users
       x-mcp-class: read
       x-mcp-permission: users:manage
+      x-mcp-tool: list_users
     post:
       description: Requires `users:manage`.
       operationId: create-user
@@ -4254,6 +4289,7 @@ paths:
         - Users
       x-mcp-class: write
       x-mcp-permission: users:manage
+      x-mcp-tool: create_user
   /users/{id}:
     delete:
       description: |-
@@ -4284,6 +4320,7 @@ paths:
         - Users
       x-mcp-class: destructive
       x-mcp-permission: users:manage
+      x-mcp-tool: delete_user
     get:
       description: Requires `users:manage`.
       operationId: get-user
@@ -4318,6 +4355,7 @@ paths:
         - Users
       x-mcp-class: read
       x-mcp-permission: users:manage
+      x-mcp-tool: get_user
     put:
       description: |-
         A new password or disabling the account ends its sessions and revokes its API tokens for good: enabling the account again brings none back. A change of roles or names revokes nothing.
@@ -4367,6 +4405,7 @@ paths:
         - Users
       x-mcp-class: write
       x-mcp-permission: users:manage
+      x-mcp-tool: update_user
   /users/{id}/reset-two-factor:
     post:
       description: |-
@@ -4397,6 +4436,7 @@ paths:
         - Users
       x-mcp-class: write
       x-mcp-permission: users:manage
+      x-mcp-tool: reset_user_two_factor
   /version:
     get:
       operationId: get-version
@@ -4420,6 +4460,7 @@ paths:
       tags:
         - System
       x-mcp-class: read
+      x-mcp-tool: get_version
   /webhook-deliveries:
     get:
       description: Requires `webhooks:read`.
@@ -4479,6 +4520,7 @@ paths:
         - Webhooks
       x-mcp-class: read
       x-mcp-permission: webhooks:read
+      x-mcp-tool: list_webhook_deliveries
   /webhook-deliveries/{id}/retry:
     post:
       description: |-
@@ -4513,6 +4555,7 @@ paths:
         - Webhooks
       x-mcp-class: write
       x-mcp-permission: webhooks:manage
+      x-mcp-tool: retry_webhook_delivery
   /webhooks:
     get:
       description: Requires `webhooks:read`.
@@ -4538,6 +4581,7 @@ paths:
         - Webhooks
       x-mcp-class: read
       x-mcp-permission: webhooks:read
+      x-mcp-tool: list_webhooks
     post:
       description: |-
         The answer holds the signing secret, which is not shown again.
@@ -4575,6 +4619,7 @@ paths:
         - Webhooks
       x-mcp-class: write
       x-mcp-permission: webhooks:manage
+      x-mcp-tool: create_webhook
   /webhooks/{id}:
     delete:
       description: Requires `webhooks:manage`.
@@ -4602,6 +4647,7 @@ paths:
         - Webhooks
       x-mcp-class: destructive
       x-mcp-permission: webhooks:manage
+      x-mcp-tool: delete_webhook
     get:
       description: Requires `webhooks:read`.
       operationId: get-webhook
@@ -4636,6 +4682,7 @@ paths:
         - Webhooks
       x-mcp-class: read
       x-mcp-permission: webhooks:read
+      x-mcp-tool: get_webhook
     put:
       description: Requires `webhooks:manage`.
       operationId: update-webhook
@@ -4682,6 +4729,7 @@ paths:
         - Webhooks
       x-mcp-class: write
       x-mcp-permission: webhooks:manage
+      x-mcp-tool: update_webhook
   /webhooks/{id}/rotate-secret:
     post:
       description: |-
@@ -4720,6 +4768,7 @@ paths:
         - Webhooks
       x-mcp-class: write
       x-mcp-permission: webhooks:manage
+      x-mcp-tool: rotate_webhook_secret
   /webhooks/{id}/test:
     post:
       description: |-
@@ -4754,5 +4803,6 @@ paths:
         - Webhooks
       x-mcp-class: write
       x-mcp-permission: webhooks:manage
+      x-mcp-tool: test_webhook
 servers:
   - url: /api/v1

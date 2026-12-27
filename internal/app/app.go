@@ -98,8 +98,10 @@ type App struct {
 	link       *link.Frozen
 	recheck    time.Duration // of an open stream's session or token
 	handler    http.Handler
-	mgmt       http.Handler
-	listener   net.Listener
+	// addOperations is Options.addOperations.
+	addOperations func(*httpapi.Operations)
+	mgmt          http.Handler
+	listener      net.Listener
 }
 
 // Options tune New.
@@ -118,6 +120,8 @@ type Options struct {
 	StreamRecheck time.Duration
 	// wrapUsers stands between the sign-in API and the user store, for tests.
 	wrapUsers func(*identity.Store) webapi.UserStore
+	// addOperations declares more of the API after the modules', for tests.
+	addOperations func(*httpapi.Operations)
 }
 
 // New opens the database and wires every service. Close releases it.
@@ -133,7 +137,7 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Store: st, cfg: cfg, log: o.Log, listener: o.Listener, recheck: o.StreamRecheck}
+	a := &App{Store: st, cfg: cfg, log: o.Log, listener: o.Listener, recheck: o.StreamRecheck, addOperations: o.addOperations}
 	if err := a.wire(ctx, o); err != nil {
 		return nil, errors.Join(err, st.Close())
 	}
@@ -348,7 +352,11 @@ func (a *App) routes(info buildinfo.Info) error {
 	if err != nil {
 		return fmt.Errorf("http.trusted_proxies: %w", err)
 	}
-	ops := &httpapi.Operations{}
+	api := http.NewServeMux()
+	ops, err := httpapi.New(api, info.Version)
+	if err != nil {
+		return err
+	}
 	httpapi.AddCore(ops, httpapi.Core{Info: info, Store: a.Store, Users: a.Users, Setup: a.Setup, Health: a.health,
 		Permissions: a.permissions(), Features: a.features})
 	kinds := map[string]rbac.Permission{}
@@ -360,8 +368,13 @@ func (a *App) routes(info buildinfo.Info) error {
 			kinds[kind] = perm
 		}
 	}
-	api := http.NewServeMux()
-	a.API = ops.Mount(api, info.Version)
+	if a.addOperations != nil {
+		a.addOperations(ops)
+	}
+	if err := ops.Check(); err != nil {
+		return err
+	}
+	a.API = ops.API()
 	if a.Document, err = httpapi.NewDocument(a.API, a.signInDoc); err != nil {
 		return err
 	}

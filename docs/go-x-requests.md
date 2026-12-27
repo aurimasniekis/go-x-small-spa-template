@@ -58,22 +58,7 @@ Ordered by how much duplicated code they remove.
 - **Tests:** an empty string does not overwrite a stored secret; secrets do not
   appear in values, errors or audit entries; a lost update is refused.
 
-## 4. `humakit`: one rule per operation, and a registry
-
-- **Now:** `RequireRules` checks that a rule exists. The registry that connects
-  an operation with its permission and its MCP class is copied. `Install`
-  changes a global of huma, so servers made in parallel (tests) race.
-- **Needed:** declare operation, permission and MCP exposure together; read
-  them back for the MCP server and the documentation; `Install` safe to repeat.
-- **Use cases:** several applications; here `internal/httpapi`.
-- **API:** `ops := humakit.NewOperations(api, can)`,
-  `humakit.Add(ops, op, rule, handler)`, `ops.List()`.
-- **Compatibility:** `Install` keeps its signature.
-- **Consumer:** `humakit.Add(ops, op, humakit.Can(UsersManage), h)`.
-- **Tests:** an operation without a rule fails at start; 100 parallel
-  `Install` calls under the race detector.
-
-## 5. `auth/setup`: the first administrator
+## 4. `auth/setup`: the first administrator
 
 **Done in `auth/setup` v0.1.0**, which this template uses through `internal/setup`.
 The adapter over the user store is about 30 lines. Two things still differ and
@@ -82,7 +67,7 @@ template's API answers 404, and it lets clients with an unknown address share
 one throttle limit, so the template refuses them with 503. An option for either
 would remove the mapping.
 
-## 6. `storage`: what takes up space, and cleaning it up
+## 5. `storage`: what takes up space, and cleaning it up
 
 - **Now:** nothing.
 - **Needed:** categories (a table, or files in a directory) with count, bytes
@@ -98,7 +83,7 @@ would remove the mapping.
 - **Tests:** the preview equals what the cleanup removes; the newest entry of
   the audit chain stays and the chain still verifies.
 
-## 7. Smaller ones
+## 6. Smaller ones
 
 | Package | Needed | Today here | Tests |
 | ------- | ------ | ---------- | ----- |
