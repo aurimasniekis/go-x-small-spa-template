@@ -1,6 +1,7 @@
 package app_test
 
 import (
+	"context"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -8,10 +9,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/aurimasniekis/go-x/apperr"
 	gxconfig "github.com/aurimasniekis/go-x/config"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 )
 
 func noBootstrap(c *config.Config) { c.Bootstrap.Password = gxconfig.Secret{} }
@@ -58,7 +61,10 @@ func TestSetupWithLoggedToken(t *testing.T) {
 
 func TestSetupTokenRace(t *testing.T) {
 	s := apptest.New(t, noBootstrap)
-	token := s.Setup.NewToken()
+	token, err := s.Setup.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
 	var wg sync.WaitGroup
 	codes := make(chan int, 12)
 	for i := range cap(codes) {
@@ -85,7 +91,10 @@ func TestSetupTokenRace(t *testing.T) {
 
 func TestSetupGuessesAreThrottled(t *testing.T) {
 	s := apptest.New(t, noBootstrap)
-	token := s.Setup.NewToken()
+	token, err := s.Setup.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
 	c := s.Anonymous()
 	var limited http.Header
 	for range 30 {
@@ -112,6 +121,28 @@ func TestSetupGuessesAreThrottled(t *testing.T) {
 func TestNoSetupWithoutToken(t *testing.T) {
 	s := apptest.New(t, noBootstrap) // no token was made
 	s.Anonymous().Want(http.StatusForbidden, "POST", "/api/v1/setup", setupBody("", "root"), nil)
+}
+
+// A request whose address is unknown is refused before the throttle: all such
+// clients would share one limit. Once an account exists, the answer is 404 even
+// without an address.
+func TestSetupNeedsClientAddress(t *testing.T) {
+	s := apptest.New(t, noBootstrap)
+	token, err := s.Setup.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	admin := identity.UserInput{Username: "root", DisplayName: "First", Password: apptest.AdminPassword}
+	if _, err := s.Setup.Complete(context.Background(), token, admin); apperr.CodeOf(err) != apperr.CodeUnavailable {
+		t.Fatalf("no client address: %v", err)
+	}
+	if !required(s) {
+		t.Fatal("a request without an address created the administrator")
+	}
+	s.Anonymous().Want(http.StatusCreated, "POST", "/api/v1/setup", setupBody(token, "root"), nil)
+	if _, err := s.Setup.Complete(context.Background(), token, admin); apperr.CodeOf(err) != apperr.CodeNotFound {
+		t.Fatalf("after setup, without an address: %v", err)
+	}
 }
 
 func TestBootstrapLeavesSetupClosed(t *testing.T) {

@@ -194,7 +194,7 @@ base('the first administrator is made with the token from the log, and settings 
   const name = `setup-${info.workerIndex}`
   let s: Server = await startServer(name, { admin: false })
   try {
-    const token = /setup_token\W+([A-Z2-7]{20,})/.exec(s.log())?.[1]
+    const token = /setup_token\W+([A-Za-z0-9_-]{20,})/.exec(s.log())?.[1]
     expect(token, s.log()).toBeTruthy()
     await page.goto(`${s.url}/setup`)
     await page.getByLabel(/token/i).fill(token!)

@@ -241,7 +241,10 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 		return err
 	}
 	throttle := ratelimit.NewBackoff(sqlstore.Backoff(a.Store.DB))
-	a.Setup = setup.New(a.Users, throttle, httpmw.ClientIPFrom)
+	a.Setup, err = setup.New(a.Users, throttle, httpmw.ClientIPFrom)
+	if err != nil {
+		return err
+	}
 	recovery, err := a.Store.Keys.MAC(store.KeyRecovery, []byte("recovery-codes"))
 	if err != nil {
 		return err
@@ -541,8 +544,12 @@ func (a *App) offerSetup(ctx context.Context) error {
 	if err != nil || !required {
 		return err
 	}
+	token, err := a.Setup.NewToken()
+	if err != nil {
+		return err
+	}
 	a.log.Warn("no user exists: open the setup page and enter this one-time token to create the first administrator",
-		"url", a.cfg.PublicURL()+"/setup", "setup_token", a.Setup.NewToken())
+		"url", a.cfg.PublicURL()+"/setup", "setup_token", token)
 	return nil
 }
 

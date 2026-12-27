@@ -13,6 +13,11 @@ First version.
 - A storage cleanup is recorded in the audit log also when the caller hangs up,
   and when a removal fails halfway: the entry says what was removed and has
   `incomplete`.
+- The first administrator is created with go-x `auth/setup` v0.1.0. Its setup
+  token is 43 characters instead of 26. Starting the server stops with an error
+  if the token cannot be made.
+- A setup request from a client whose address is unknown is refused with 503,
+  as before, and the answer is 404 once an account exists.
 - A change is stored only while its caller may make it. The transaction that
   writes confirms the session or API token, the account and the permission.
   Otherwise nothing is stored, the answer is 401 when the session or token has
