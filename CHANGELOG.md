@@ -14,6 +14,9 @@ First version.
 - An MCP `subscriptions/listen` ends within 30 seconds of its token being
   revoked or expiring, or its owner being disabled. A tool call already running
   then finishes and is answered.
+- Take go-x `auth/webapi` 0.4.3, which checks the session again before an
+  account change is stored.
+
 - Resetting a user's two-factor sign-in ends their sessions and their change
   streams, as resetting their password or disabling the account does. API
   tokens are not revoked. If the sessions cannot be ended, nothing changes and
