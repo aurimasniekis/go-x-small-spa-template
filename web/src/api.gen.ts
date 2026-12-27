@@ -70,7 +70,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn TOTP on with its first code */
+        /**
+         * Turn TOTP on with its first code
+         * @description Needs a recent sign-in, otherwise it answers reauth_required: call authReauth and retry. The recovery codes are shown in this response only. The session is replaced: me is the new session document, so use its csrf_token. Answers conflict without a pending enrollment.
+         */
         post: operations["authConfirmTOTP"];
         delete?: never;
         options?: never;
@@ -87,7 +90,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Turn TOTP off */
+        /**
+         * Turn TOTP off
+         * @description Needs a recent sign-in and a recent second factor, otherwise it answers reauth_required or mfa_required: call authReauth and retry. The recovery codes are deleted too. Answers conflict when two-factor is not on.
+         */
         post: operations["authDisableTOTP"];
         delete?: never;
         options?: never;
@@ -104,7 +110,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start TOTP enrollment */
+        /**
+         * Start TOTP enrollment
+         * @description Needs a recent sign-in, otherwise it answers reauth_required: call authReauth and retry. Each call makes a new secret and the earlier one stops working. Two-factor is not on until authConfirmTOTP succeeds. Answers conflict when it is already on.
+         */
         post: operations["authEnrollTOTP"];
         delete?: never;
         options?: never;
@@ -121,7 +130,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Replace the recovery codes */
+        /**
+         * Replace the recovery codes
+         * @description Needs a recent sign-in and a recent second factor, otherwise it answers reauth_required or mfa_required: call authReauth and retry. The new codes are shown in this response only. The old ones, used or not, stop working. Answers conflict when two-factor is not on.
+         */
         post: operations["authRegenerateRecoveryCodes"];
         delete?: never;
         options?: never;
@@ -136,7 +148,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the linked SSO identities */
+        /**
+         * List the linked SSO identities
+         * @description Answers not_found on a server without identity linking.
+         */
         get: operations["authListIdentities"];
         put?: never;
         post?: never;
@@ -156,7 +171,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Unlink an SSO identity */
+        /**
+         * Unlink an SSO identity
+         * @description Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. Ends the other sessions of the user that signed in through the issuer of the identity. Answers conflict when it is the only way to sign in, and not_found for an identity that the user does not have or on a server without identity linking.
+         */
         delete: operations["authUnlinkIdentity"];
         options?: never;
         head?: never;
@@ -172,7 +190,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign in with a password */
+        /**
+         * Sign in with a password
+         * @description When the user has two-factor on, the session is limited (mfa_required is true) until authLoginSecondFactor succeeds.
+         */
         post: operations["authLogin"];
         delete?: never;
         options?: never;
@@ -189,7 +210,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Complete a sign-in with a second factor */
+        /**
+         * Complete a sign-in with a second factor
+         * @description Needs the limited session of a sign-in and exactly one of code and recovery_code. The session is replaced: use the csrf_token of this response. Answers conflict when no second factor is pending.
+         */
         post: operations["authLoginSecondFactor"];
         delete?: never;
         options?: never;
@@ -238,7 +262,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The signed-in user, or what a sign-in page needs */
+        /**
+         * The signed-in user, or what a sign-in page needs
+         * @description Answers 200 also without a session: authenticated is then false, and providers lists what a sign-in page can offer.
+         */
         get: operations["authMe"];
         put?: never;
         post?: never;
@@ -257,7 +284,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the password */
+        /**
+         * Change the password
+         * @description Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. A change ends the other sessions of the user. API tokens stay valid. The session is replaced: use the csrf_token of this response. If the request fails after the new password is stored, all sessions of the user end.
+         */
         post: operations["authChangePassword"];
         delete?: never;
         options?: never;
@@ -274,7 +304,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Prove the password or second factor again */
+        /**
+         * Prove the password or second factor again
+         * @description Renews what reauth_required and mfa_required ask for: a password renews the recent sign-in, a TOTP or recovery code the second factor, and both can be sent. A code also completes a limited session. An account without a password renews its sign-in through authSSOStart with reauth=1. The session is replaced: use the csrf_token of this response.
+         */
         post: operations["authReauth"];
         delete?: never;
         options?: never;
@@ -309,7 +342,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** End one of the user's sessions */
+        /**
+         * End one of the user's sessions
+         * @description Ending the current session signs this browser out.
+         */
         delete: operations["authRevokeSession"];
         options?: never;
         head?: never;
@@ -323,7 +359,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Finish an SSO flow and redirect into the app */
+        /**
+         * Finish an SSO flow and redirect into the app
+         * @description The identity provider sends the browser here, with query parameters that it sets: a navigation, not a call for fetch. It redirects into the app, on success to the next path of the start or the success path, and on an error to the failure path of the flow with sso_error: failed (also for errors of the server itself), denied (the provider reported an error), unavailable (the provider could not be reached or did not accept the sign-in code), not_allowed (there is no account for the identity) or linked_elsewhere (the identity belongs to another user). The redirect also carries sso_flow=login, link or reauth. Problem JSON answers only on a server without single sign-on (not_found) or when the session or its user cannot be read.
+         */
         get: operations["authSSOCallback"];
         put?: never;
         post?: never;
@@ -342,7 +381,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Start linking an SSO identity */
+        /**
+         * Start linking an SSO identity
+         * @description A JSON call, not a navigation: it returns the authorization URL of the identity provider, and the browser then navigates there. Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. Here rate_limited and unavailable answer problem JSON. Errors after the browser has left come from authSSOCallback, as a redirect to the failure path for linking with sso_error. The redirect also carries sso_flow=link. Answers not_found for an unknown provider and on a server without identity linking.
+         */
         post: operations["authLinkIdentity"];
         delete?: never;
         options?: never;
@@ -357,7 +399,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Redirect to an identity provider */
+        /**
+         * Redirect to an identity provider
+         * @description A browser navigation, not a call for fetch: it redirects to the identity provider. With reauth=1 a signed-in user authenticates there again, which renews the recent sign-in. A start over the rate limit, or one that cannot reach the provider, redirects to the failure path of the app with sso_error=rate_limited or sso_error=unavailable. The redirect also carries sso_flow=login or reauth. Some errors still answer problem JSON: not_found for an unknown provider or without single sign-on, with reauth=1 also unauthenticated without a session and mfa_required for a limited one, and server errors in reading the session or its user.
+         */
         get: operations["authSSOStart"];
         put?: never;
         post?: never;
@@ -374,10 +419,16 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List the user's API tokens */
+        /**
+         * List the user's API tokens
+         * @description Raw token values are not included. Revoked tokens are left out, expired ones are not. Answers not_found on a server without API tokens.
+         */
         get: operations["authListTokens"];
         put?: never;
-        /** Issue an API token */
+        /**
+         * Issue an API token
+         * @description Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. The raw token is in this response only. Answers forbidden when the caller holds none of the requested permissions, and not_found on a server without API tokens.
+         */
         post: operations["authIssueToken"];
         delete?: never;
         options?: never;
@@ -395,7 +446,10 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Revoke an API token */
+        /**
+         * Revoke an API token
+         * @description Answers not_found for a token that is not the caller's, and on a server without API tokens.
+         */
         delete: operations["authRevokeToken"];
         options?: never;
         head?: never;
@@ -1139,18 +1193,24 @@ export interface components {
             pruned_through?: number;
         };
         AuthChangePasswordRequest: {
+            /** @description Required when the account has a password (has_password). An account without one leaves it out: the recent sign-in that this operation needs stands in for it. */
             current_password?: string;
+            /** @description It must meet the password rules of the server, such as its length limits; otherwise the answer is invalid with an error for this field. */
             new_password: string;
         };
         AuthCodeRequest: {
+            /** @description The code that the authenticator app shows for the secret from authEnrollTOTP. */
             code: string;
         };
         AuthConfirmation: {
             me?: components["schemas"]["AuthMe"];
+            /** @description Codes that each work once in place of a TOTP code. They are shown in this response only. */
             recovery_codes: string[];
         };
         AuthEnrollment: {
+            /** @description The otpauth URI to show as a QR code. It holds the secret. */
             otpauth_uri: string;
+            /** @description The base32 secret to type into an authenticator app. It is in this response only. */
             secret: string;
         };
         AuthFieldError: {
@@ -1158,53 +1218,81 @@ export interface components {
             message: string;
         };
         AuthIdentityInfo: {
+            /** @description Names the link in authUnlinkIdentity. It is not the subject by which the provider knows the user. */
             id: string;
+            /** @description The OIDC issuer URL of the identity provider. */
             issuer: string;
+            /** @description The button text of the provider, empty when no configured provider matches. */
             label: string;
             /** Format: date-time */
             linked_at: string;
+            /** @description The provider ID. It can name a provider that is not configured any more, or be empty. */
             provider: string;
         };
         AuthIdentityList: {
             identities: components["schemas"]["AuthIdentityInfo"][];
         };
         AuthIssueTokenRequest: {
+            /** @description Lifetime in seconds. Left out or 0 means 2592000. At most 31536000. The token settings of the server may set narrower limits, such as a shortest lifetime; a value outside the limits answers invalid. */
             expires_in?: number;
+            /** @description A label to tell tokens apart, at most 256 bytes. */
             name: string;
+            /** @description The permissions the token may use; * as object or action matches any. Left out or empty: all the caller holds when the token is issued. Otherwise the request is capped by what the caller holds then. */
             permissions?: components["schemas"]["AuthPermission"][];
         };
         AuthIssuedToken: {
             /** Format: date-time */
             created_at: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description null for a token that never expires.
+             */
             expires_at: string | null;
+            /** @description The last characters of the raw token, to tell tokens apart. */
             hint: string;
             id: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description null for a token not used yet. It is not written on every use, so it can lag behind.
+             */
             last_used_at: string | null;
             name: string;
+            /** @description The permissions granted at issue. The token never does more than its owner can at the time it is used. */
             permissions: components["schemas"]["AuthPermission"][];
+            /** @description The raw token, to send as a Bearer token in the Authorization header. It is in this response only and cannot be read again. */
             token: string;
         };
         AuthLinkRequest: {
+            /** @description The path in the app to return to after linking. The next query parameter wins when both are given. A value that is not a local path of the app is ignored. */
             next?: string;
         };
         AuthLinkStart: {
+            /** @description The authorization URL of the identity provider. Navigate the browser to it; do not fetch it. */
             url: string;
         };
         AuthLoginRequest: {
             password: string;
+            /** @description The sign-in name. Surrounding spaces and letter case are ignored. */
             username: string;
         };
         AuthMe: {
+            /** @description false without a valid session: user is then null, and roles, permissions and csrf_token are empty. */
             authenticated: boolean;
+            /** @description Send it in the X-CSRF-Token header of unsafe requests. It changes whenever the session is replaced, so use the one of the latest response. Empty without a session. */
             csrf_token: string;
+            /** @description Whether the account has a password. Without one, leave current_password out of authChangePassword, and renew the sign-in through authSSOStart with reauth=1. */
             has_password: boolean;
+            /** @description How many single sign-on identities are linked to the user. 0 on a server without identity linking, and while the second factor is pending. */
             identities: number;
+            /** @description true while the second factor is pending. Operations that need a full sign-in answer mfa_required until then. */
             limited: boolean;
+            /** @description The same value as limited: true means that the sign-in form has to ask for the second factor. */
             mfa_required: boolean;
+            /** @description Empty while the second factor is pending. */
             permissions: components["schemas"]["AuthPermission"][];
+            /** @description The single sign-on providers to offer on the sign-in page. */
             providers: components["schemas"]["AuthProviderInfo"][];
+            /** @description Empty while the second factor is pending. */
             roles: string[];
             two_factor_enabled: boolean;
             user: components["schemas"]["AuthUserInfo"] | null;
@@ -1214,8 +1302,10 @@ export interface components {
             object: string;
         };
         AuthProblem: {
+            /** @description The problem code, one of those that the error response lists. */
             code?: string;
             detail?: string;
+            /** @description The input fields that were refused, when the problem is about fields. */
             errors?: components["schemas"]["AuthFieldError"][];
             instance?: string;
             status?: number;
@@ -1223,50 +1313,79 @@ export interface components {
             type?: string;
         };
         AuthProviderInfo: {
+            /** @description The provider ID, as used in the single sign-on URLs. */
             id: string;
+            /** @description The text for the sign-in button. */
             label: string;
         };
         AuthReauthRequest: {
+            /** @description A TOTP code. It renews the second factor. Send code or recovery_code, not both. */
             code?: string;
+            /** @description The password of the user. It renews the recent sign-in. An account without a password cannot use it. */
             password?: string;
+            /** @description A recovery code, in place of code. Each works once. */
             recovery_code?: string;
         };
         AuthRevokedSessions: {
+            /** @description How many other sessions were ended. */
             revoked: number;
         };
         AuthSecondFactorRequest: {
+            /** @description A TOTP code from the authenticator app. Send either code or recovery_code, not both. */
             code?: string;
+            /** @description A recovery code, in place of code. Each works once. */
             recovery_code?: string;
         };
         AuthSessionInfo: {
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the session was started or last replaced, as a reauthentication does.
+             */
             created_at: string;
+            /** @description true for the session that made this request. */
             current: boolean;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description When the session ends at the latest. It ends sooner after a long time without use.
+             */
             expires_at: string;
             id: string;
+            /** @description The client address recorded at sign-in. */
             ip?: string;
             /** Format: date-time */
             last_seen_at: string;
+            /** @description How the user signed in: password, or oidc for single sign-on. */
             method: string;
+            /** @description The ID of the single sign-on provider, left out for a password sign-in. Older sessions may hold the issuer URL of the provider. */
             provider?: string;
+            /** @description The button text of the provider, left out when the provider is not configured any more. */
             provider_label?: string;
+            /** @description The User-Agent header recorded at sign-in. */
             user_agent?: string;
         };
         AuthTokenInfo: {
             /** Format: date-time */
             created_at: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description null for a token that never expires.
+             */
             expires_at: string | null;
+            /** @description The last characters of the raw token, to tell tokens apart. */
             hint: string;
             id: string;
-            /** Format: date-time */
+            /**
+             * Format: date-time
+             * @description null for a token not used yet. It is not written on every use, so it can lag behind.
+             */
             last_used_at: string | null;
             name: string;
+            /** @description The permissions granted at issue. The token never does more than its owner can at the time it is used. */
             permissions: components["schemas"]["AuthPermission"][];
         };
         AuthUserInfo: {
             id: string;
+            /** @description The display name, or the username when the account has none. */
             name: string;
             username: string;
         };
@@ -1915,6 +2034,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2032,6 +2152,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2106,6 +2227,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2182,6 +2304,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2323,6 +2446,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -2408,6 +2532,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token"?: string;
             };
             path?: never;
@@ -2516,6 +2641,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2633,6 +2759,7 @@ export interface operations {
         parameters: {
             query?: never;
             header?: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token"?: string;
             };
             path?: never;
@@ -2689,6 +2816,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2803,6 +2931,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -2920,6 +3049,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -3093,6 +3223,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -3240,9 +3371,11 @@ export interface operations {
     authLinkIdentity: {
         parameters: {
             query?: {
+                /** @description The path in the app to return to after the flow. A value that is not a local path of the app is ignored. */
                 next?: string;
             };
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path: {
@@ -3361,7 +3494,9 @@ export interface operations {
     authSSOStart: {
         parameters: {
             query?: {
+                /** @description The path in the app to return to after the flow. A value that is not a local path of the app is ignored. */
                 next?: string;
+                /** @description Set to 1 to have the signed-in user authenticate again. */
                 reauth?: string;
             };
             header?: never;
@@ -3497,6 +3632,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path?: never;
@@ -3595,6 +3731,7 @@ export interface operations {
         parameters: {
             query?: never;
             header: {
+                /** @description The csrf_token of the latest session response. Needed whenever the session cookie is sent. */
                 "X-CSRF-Token": string;
             };
             path: {

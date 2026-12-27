@@ -82,8 +82,10 @@ components:
       additionalProperties: false
       properties:
         current_password:
+          description: "Required when the account has a password (has_password). An account without one leaves it out: the recent sign-in that this operation needs stands in for it."
           type: string
         new_password:
+          description: It must meet the password rules of the server, such as its length limits; otherwise the answer is invalid with an error for this field.
           type: string
       required:
         - new_password
@@ -92,6 +94,7 @@ components:
       additionalProperties: false
       properties:
         code:
+          description: The code that the authenticator app shows for the secret from authEnrollTOTP.
           type: string
       required:
         - code
@@ -101,6 +104,7 @@ components:
         me:
           $ref: "#/components/schemas/AuthMe"
         recovery_codes:
+          description: Codes that each work once in place of a TOTP code. They are shown in this response only.
           items:
             type: string
           type: array
@@ -110,8 +114,10 @@ components:
     AuthEnrollment:
       properties:
         otpauth_uri:
+          description: The otpauth URI to show as a QR code. It holds the secret.
           type: string
         secret:
+          description: The base32 secret to type into an authenticator app. It is in this response only.
           type: string
       required:
         - secret
@@ -130,15 +136,19 @@ components:
     AuthIdentityInfo:
       properties:
         id:
+          description: Names the link in authUnlinkIdentity. It is not the subject by which the provider knows the user.
           type: string
         issuer:
+          description: The OIDC issuer URL of the identity provider.
           type: string
         label:
+          description: The button text of the provider, empty when no configured provider matches.
           type: string
         linked_at:
           format: date-time
           type: string
         provider:
+          description: The provider ID. It can name a provider that is not configured any more, or be empty.
           type: string
       required:
         - id
@@ -160,10 +170,13 @@ components:
       additionalProperties: false
       properties:
         expires_in:
+          description: Lifetime in seconds. Left out or 0 means 2592000. At most 31536000. The token settings of the server may set narrower limits, such as a shortest lifetime; a value outside the limits answers invalid.
           type: integer
         name:
+          description: A label to tell tokens apart, at most 256 bytes.
           type: string
         permissions:
+          description: "The permissions the token may use; * as object or action matches any. Left out or empty: all the caller holds when the token is issued. Otherwise the request is capped by what the caller holds then."
           items:
             $ref: "#/components/schemas/AuthPermission"
           type: array
@@ -176,15 +189,18 @@ components:
           format: date-time
           type: string
         expires_at:
+          description: null for a token that never expires.
           format: date-time
           type:
             - string
             - "null"
         hint:
+          description: The last characters of the raw token, to tell tokens apart.
           type: string
         id:
           type: string
         last_used_at:
+          description: null for a token not used yet. It is not written on every use, so it can lag behind.
           format: date-time
           type:
             - string
@@ -192,10 +208,12 @@ components:
         name:
           type: string
         permissions:
+          description: The permissions granted at issue. The token never does more than its owner can at the time it is used.
           items:
             $ref: "#/components/schemas/AuthPermission"
           type: array
         token:
+          description: The raw token, to send as a Bearer token in the Authorization header. It is in this response only and cannot be read again.
           type: string
       required:
         - token
@@ -211,11 +229,13 @@ components:
       additionalProperties: false
       properties:
         next:
+          description: The path in the app to return to after linking. The next query parameter wins when both are given. A value that is not a local path of the app is ignored.
           type: string
       type: object
     AuthLinkStart:
       properties:
         url:
+          description: The authorization URL of the identity provider. Navigate the browser to it; do not fetch it.
           type: string
       required:
         - url
@@ -226,6 +246,7 @@ components:
         password:
           type: string
         username:
+          description: The sign-in name. Surrounding spaces and letter case are ignored.
           type: string
       required:
         - username
@@ -234,26 +255,35 @@ components:
     AuthMe:
       properties:
         authenticated:
+          description: "false without a valid session: user is then null, and roles, permissions and csrf_token are empty."
           type: boolean
         csrf_token:
+          description: Send it in the X-CSRF-Token header of unsafe requests. It changes whenever the session is replaced, so use the one of the latest response. Empty without a session.
           type: string
         has_password:
+          description: Whether the account has a password. Without one, leave current_password out of authChangePassword, and renew the sign-in through authSSOStart with reauth=1.
           type: boolean
         identities:
+          description: How many single sign-on identities are linked to the user. 0 on a server without identity linking, and while the second factor is pending.
           type: integer
         limited:
+          description: true while the second factor is pending. Operations that need a full sign-in answer mfa_required until then.
           type: boolean
         mfa_required:
+          description: "The same value as limited: true means that the sign-in form has to ask for the second factor."
           type: boolean
         permissions:
+          description: Empty while the second factor is pending.
           items:
             $ref: "#/components/schemas/AuthPermission"
           type: array
         providers:
+          description: The single sign-on providers to offer on the sign-in page.
           items:
             $ref: "#/components/schemas/AuthProviderInfo"
           type: array
         roles:
+          description: Empty while the second factor is pending.
           items:
             type: string
           type: array
@@ -289,10 +319,12 @@ components:
     AuthProblem:
       properties:
         code:
+          description: The problem code, one of those that the error response lists.
           type: string
         detail:
           type: string
         errors:
+          description: The input fields that were refused, when the problem is about fields.
           items:
             $ref: "#/components/schemas/AuthFieldError"
           type: array
@@ -308,8 +340,10 @@ components:
     AuthProviderInfo:
       properties:
         id:
+          description: The provider ID, as used in the single sign-on URLs.
           type: string
         label:
+          description: The text for the sign-in button.
           type: string
       required:
         - id
@@ -319,15 +353,19 @@ components:
       additionalProperties: false
       properties:
         code:
+          description: A TOTP code. It renews the second factor. Send code or recovery_code, not both.
           type: string
         password:
+          description: The password of the user. It renews the recent sign-in. An account without a password cannot use it.
           type: string
         recovery_code:
+          description: A recovery code, in place of code. Each works once.
           type: string
       type: object
     AuthRevokedSessions:
       properties:
         revoked:
+          description: How many other sessions were ended.
           type: integer
       required:
         - revoked
@@ -336,34 +374,44 @@ components:
       additionalProperties: false
       properties:
         code:
+          description: A TOTP code from the authenticator app. Send either code or recovery_code, not both.
           type: string
         recovery_code:
+          description: A recovery code, in place of code. Each works once.
           type: string
       type: object
     AuthSessionInfo:
       properties:
         created_at:
+          description: When the session was started or last replaced, as a reauthentication does.
           format: date-time
           type: string
         current:
+          description: true for the session that made this request.
           type: boolean
         expires_at:
+          description: When the session ends at the latest. It ends sooner after a long time without use.
           format: date-time
           type: string
         id:
           type: string
         ip:
+          description: The client address recorded at sign-in.
           type: string
         last_seen_at:
           format: date-time
           type: string
         method:
+          description: "How the user signed in: password, or oidc for single sign-on."
           type: string
         provider:
+          description: The ID of the single sign-on provider, left out for a password sign-in. Older sessions may hold the issuer URL of the provider.
           type: string
         provider_label:
+          description: The button text of the provider, left out when the provider is not configured any more.
           type: string
         user_agent:
+          description: The User-Agent header recorded at sign-in.
           type: string
       required:
         - id
@@ -379,15 +427,18 @@ components:
           format: date-time
           type: string
         expires_at:
+          description: null for a token that never expires.
           format: date-time
           type:
             - string
             - "null"
         hint:
+          description: The last characters of the raw token, to tell tokens apart.
           type: string
         id:
           type: string
         last_used_at:
+          description: null for a token not used yet. It is not written on every use, so it can lag behind.
           format: date-time
           type:
             - string
@@ -395,6 +446,7 @@ components:
         name:
           type: string
         permissions:
+          description: The permissions granted at issue. The token never does more than its owner can at the time it is used.
           items:
             $ref: "#/components/schemas/AuthPermission"
           type: array
@@ -412,6 +464,7 @@ components:
         id:
           type: string
         name:
+          description: The display name, or the username when the account has none.
           type: string
         username:
           type: string
@@ -1789,9 +1842,11 @@ paths:
       x-mcp-tool: verify_audit_log
   /auth/2fa/confirm:
     post:
+      description: "Needs a recent sign-in, otherwise it answers reauth_required: call authReauth and retry. The recovery codes are shown in this response only. The session is replaced: me is the new session document, so use its csrf_token. Answers conflict without a pending enrollment."
       operationId: authConfirmTOTP
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -1880,9 +1935,11 @@ paths:
         - auth
   /auth/2fa/disable:
     post:
+      description: "Needs a recent sign-in and a recent second factor, otherwise it answers reauth_required or mfa_required: call authReauth and retry. The recovery codes are deleted too. Answers conflict when two-factor is not on."
       operationId: authDisableTOTP
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -1933,9 +1990,11 @@ paths:
         - auth
   /auth/2fa/enroll:
     post:
+      description: "Needs a recent sign-in, otherwise it answers reauth_required: call authReauth and retry. Each call makes a new secret and the earlier one stops working. Two-factor is not on until authConfirmTOTP succeeds. Answers conflict when it is already on."
       operationId: authEnrollTOTP
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -1990,9 +2049,11 @@ paths:
         - auth
   /auth/2fa/recovery-codes:
     post:
+      description: "Needs a recent sign-in and a recent second factor, otherwise it answers reauth_required or mfa_required: call authReauth and retry. The new codes are shown in this response only. The old ones, used or not, stop working. Answers conflict when two-factor is not on."
       operationId: authRegenerateRecoveryCodes
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -2047,6 +2108,7 @@ paths:
         - auth
   /auth/identities:
     get:
+      description: Answers not_found on a server without identity linking.
       operationId: authListIdentities
       responses:
         "200":
@@ -2092,6 +2154,7 @@ paths:
         - auth
   /auth/identities/{id}:
     delete:
+      description: "Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. Ends the other sessions of the user that signed in through the issuer of the identity. Answers conflict when it is the only way to sign in, and not_found for an identity that the user does not have or on a server without identity linking."
       operationId: authUnlinkIdentity
       parameters:
         - in: path
@@ -2099,7 +2162,8 @@ paths:
           required: true
           schema:
             type: string
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -2156,9 +2220,11 @@ paths:
         - auth
   /auth/login:
     post:
+      description: When the user has two-factor on, the session is limited (mfa_required is true) until authLoginSecondFactor succeeds.
       operationId: authLogin
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: false
           schema:
@@ -2240,9 +2306,11 @@ paths:
         - auth
   /auth/login/2fa:
     post:
+      description: "Needs the limited session of a sign-in and exactly one of code and recovery_code. The session is replaced: use the csrf_token of this response. Answers conflict when no second factor is pending."
       operationId: authLoginSecondFactor
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -2333,7 +2401,8 @@ paths:
     post:
       operationId: authLogout
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: false
           schema:
@@ -2375,7 +2444,8 @@ paths:
     post:
       operationId: authLogoutOthers
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -2424,6 +2494,7 @@ paths:
         - auth
   /auth/me:
     get:
+      description: "Answers 200 also without a session: authenticated is then false, and providers lists what a sign-in page can offer."
       operationId: authMe
       responses:
         "200":
@@ -2458,9 +2529,11 @@ paths:
         - auth
   /auth/password:
     post:
+      description: "Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. A change ends the other sessions of the user. API tokens stay valid. The session is replaced: use the csrf_token of this response. If the request fails after the new password is stored, all sessions of the user end."
       operationId: authChangePassword
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -2549,9 +2622,11 @@ paths:
         - auth
   /auth/reauth:
     post:
+      description: "Renews what reauth_required and mfa_required ask for: a password renews the recent sign-in, a TOTP or recovery code the second factor, and both can be sent. A code also completes a limited session. An account without a password renews its sign-in through authSSOStart with reauth=1. The session is replaced: use the csrf_token of this response."
       operationId: authReauth
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -2681,6 +2756,7 @@ paths:
         - auth
   /auth/sessions/{id}:
     delete:
+      description: Ending the current session signs this browser out.
       operationId: authRevokeSession
       parameters:
         - in: path
@@ -2688,7 +2764,8 @@ paths:
           required: true
           schema:
             type: string
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -2739,6 +2816,7 @@ paths:
         - auth
   /auth/sso/{provider}/callback:
     get:
+      description: "The identity provider sends the browser here, with query parameters that it sets: a navigation, not a call for fetch. It redirects into the app, on success to the next path of the start or the success path, and on an error to the failure path of the flow with sso_error: failed (also for errors of the server itself), denied (the provider reported an error), unavailable (the provider could not be reached or did not accept the sign-in code), not_allowed (there is no account for the identity) or linked_elsewhere (the identity belongs to another user). The redirect also carries sso_flow=login, link or reauth. Problem JSON answers only on a server without single sign-on (not_found) or when the session or its user cannot be read."
       operationId: authSSOCallback
       parameters:
         - in: path
@@ -2816,6 +2894,7 @@ paths:
         - auth
   /auth/sso/{provider}/link:
     post:
+      description: "A JSON call, not a navigation: it returns the authorization URL of the identity provider, and the browser then navigates there. Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. Here rate_limited and unavailable answer problem JSON. Errors after the browser has left come from authSSOCallback, as a redirect to the failure path for linking with sso_error. The redirect also carries sso_flow=link. Answers not_found for an unknown provider and on a server without identity linking."
       operationId: authLinkIdentity
       parameters:
         - in: path
@@ -2823,12 +2902,14 @@ paths:
           required: true
           schema:
             type: string
-        - in: query
+        - description: The path in the app to return to after the flow. A value that is not a local path of the app is ignored.
+          in: query
           name: next
           required: false
           schema:
             type: string
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -2917,6 +2998,7 @@ paths:
         - auth
   /auth/sso/{provider}/start:
     get:
+      description: "A browser navigation, not a call for fetch: it redirects to the identity provider. With reauth=1 a signed-in user authenticates there again, which renews the recent sign-in. A start over the rate limit, or one that cannot reach the provider, redirects to the failure path of the app with sso_error=rate_limited or sso_error=unavailable. The redirect also carries sso_flow=login or reauth. Some errors still answer problem JSON: not_found for an unknown provider or without single sign-on, with reauth=1 also unauthenticated without a session and mfa_required for a limited one, and server errors in reading the session or its user."
       operationId: authSSOStart
       parameters:
         - in: path
@@ -2924,12 +3006,14 @@ paths:
           required: true
           schema:
             type: string
-        - in: query
+        - description: The path in the app to return to after the flow. A value that is not a local path of the app is ignored.
+          in: query
           name: next
           required: false
           schema:
             type: string
-        - in: query
+        - description: Set to 1 to have the signed-in user authenticate again.
+          in: query
           name: reauth
           required: false
           schema:
@@ -2982,6 +3066,7 @@ paths:
         - auth
   /auth/tokens:
     get:
+      description: Raw token values are not included. Revoked tokens are left out, expired ones are not. Answers not_found on a server without API tokens.
       operationId: authListTokens
       responses:
         "200":
@@ -3028,9 +3113,11 @@ paths:
       tags:
         - auth
     post:
+      description: "Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. The raw token is in this response only. Answers forbidden when the caller holds none of the requested permissions, and not_found on a server without API tokens."
       operationId: authIssueToken
       parameters:
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:
@@ -3103,6 +3190,7 @@ paths:
         - auth
   /auth/tokens/{id}:
     delete:
+      description: Answers not_found for a token that is not the caller's, and on a server without API tokens.
       operationId: authRevokeToken
       parameters:
         - in: path
@@ -3110,7 +3198,8 @@ paths:
           required: true
           schema:
             type: string
-        - in: header
+        - description: The csrf_token of the latest session response. Needed whenever the session cookie is sent.
+          in: header
           name: X-CSRF-Token
           required: true
           schema:

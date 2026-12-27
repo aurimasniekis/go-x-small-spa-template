@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/aurimasniekis/go-x/auth/rbac"
 	"github.com/aurimasniekis/go-x/auth/session"
@@ -18,6 +19,9 @@ import (
 
 // Retain runs the retention job once.
 func Retain(ctx context.Context, a *App) error { return a.retain(ctx) }
+
+// APITokenLifetimes are the lifetimes the sign-in API is configured with.
+func APITokenLifetimes() (def, most time.Duration) { return apiTokenTTL, apiTokenMaxTTL }
 
 // OfferSetup runs the start's offer of the setup token.
 func OfferSetup(a *App) error { return a.offerSetup() }

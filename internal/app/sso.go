@@ -44,7 +44,7 @@ func (a *App) ssoOptions(extra []oidc.Option) ([]webapi.Option, error) {
 	}
 	out := []webapi.Option{
 		webapi.WithOIDC(client, webapi.SSOProvider{Provider: p, Label: c.Label}),
-		webapi.WithSSOPaths("/", "/sign-in"), webapi.WithSSOFlowParam(true),
+		webapi.WithSSOPaths("/", "/sign-in"),
 		webapi.WithSSOSecondFactor(c.RequireSecondFactor),
 	}
 	if c.Mode() == config.ProvisionJIT {
