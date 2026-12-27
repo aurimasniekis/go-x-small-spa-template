@@ -1,9 +1,5 @@
 import type { Server } from './server'
-import { ADMIN, expect, goodPage, picture, signIn, startServer, test as base } from './fixtures'
-
-// example:begin
-import { csrf } from './fixtures'
-// example:end
+import { ADMIN, csrf, expect, goodPage, picture, signIn, startServer, test as base } from './fixtures'
 
 // Each test makes what it needs, so they run side by side.
 const test = base
@@ -195,6 +191,46 @@ test('a viewer sees only what a viewer may', async ({ page, browser, server }) =
   await picture(vera, 'viewer-users')
   expect((await context.request.get('/api/v1/users')).status()).toBe(403)
   await context.close()
+})
+
+test('before an account loses its API tokens, the page says so', async ({ page }) => {
+  await signIn(page)
+  const made = await page.context().request.post('/api/v1/users', { data: { username: 'tom', roles: ['viewer'], password: 'a-viewer-password' }, headers: await csrf(page) })
+  expect(made.status(), await made.text()).toBe(201)
+  // Shown as having a second factor, so that the page offers to turn it off.
+  await page.route(/\/api\/v1\/users$/, async (route) => {
+    const list = (await (await route.fetch()).json()) as { items: { username: string; two_factor_enabled: boolean }[] }
+    for (const u of list.items) if (u.username === 'tom') u.two_factor_enabled = true
+    await route.fulfill({ json: list })
+  })
+  await page.goto('/settings/users')
+  const row = page.getByRole('row', { name: /tom/ })
+  const actions = row.getByRole('button', { name: /Actions|More/ })
+
+  await row.getByRole('button', { name: 'tom', exact: true }).click()
+  const edit = page.getByRole('dialog')
+  await expect(edit.getByText('They stop working for good.')).toBeVisible()
+  await goodPage(page)
+  await picture(page, 'user-change')
+  await edit.getByRole('button', { name: 'Cancel' }).click()
+
+  const question = page.getByRole('alertdialog')
+  await actions.click()
+  await page.getByRole('menuitem', { name: 'Turn off two-factor' }).click()
+  await expect(question).toContainText('API tokens stop working for good')
+  await goodPage(page)
+  await picture(page, 'two-factor-reset')
+  await page.keyboard.press('Escape')
+  await expect(question).toBeHidden()
+
+  await actions.click()
+  await page.getByRole('menuitem', { name: 'Disable' }).click()
+  await expect(question).toContainText('API tokens stop working for good')
+  await goodPage(page)
+  await picture(page, 'user-disable')
+  await question.getByRole('button', { name: 'Disable' }).click()
+  await expect(question).toBeHidden()
+  await expect(row.getByText('Disabled')).toBeVisible()
 })
 
 test('what happened is in the audit log, and signing out ends the session', async ({ page }) => {

@@ -6,6 +6,14 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Disabling an account, and an administrator's reset of its password or
+  two-factor sign-in, revoke the account's API tokens for good, also when there
+  is no second factor to turn off. Enabling the account again brings none back:
+  automation needs a new token. Accounts disabled before this update keep their
+  tokens until they are disabled again. If a token cannot be revoked, nothing is
+  changed and the request fails. The audit entry has `access_ended` and
+  `tokens_revoked`. Changes of roles or names revoke nothing, and neither does a
+  password that people change themselves. Takes go-x `auth/token` 0.11.0.
 - Tests no longer fail on a busy machine because a write transaction waited for
   the disk: test databases do not sync. Slow work inside a transaction still
   fails them.
@@ -28,7 +36,6 @@ First version.
   Two small differences from before stay: when the throttle cannot record the
   wrong token, the answer is 403, not 500; and a right token clears the failures
   of its address even when the password is too weak.
-
 - A cleanup of the audit log confirms its caller before each batch. When their
   access ends, or the permission goes, it removes no more and answers 401 or
   403. What it removed stays removed: the answer says how many entries that
@@ -59,9 +66,8 @@ First version.
   with two-factor sign-in needs a session that passed the second factor.
 
 - Resetting a user's two-factor sign-in ends their sessions and their change
-  streams, as resetting their password or disabling the account does. API
-  tokens are not revoked. If the sessions cannot be ended, nothing changes and
-  the request fails.
+  streams, as resetting their password or disabling the account does. If the
+  sessions cannot be ended, nothing changes and the request fails.
 
 - The storage page sizes the audit log with go-x's audit chain: the length of
   each stored column, summed. The size is an estimate. It leaves out indexes
