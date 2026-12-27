@@ -15,6 +15,8 @@ First version.
     `HttpapiLoginInput` is `AuthLoginRequest`. The sign-in operations have the
     tag `auth`, the security scheme `AuthSession`, their CSRF header and each
     error status.
+  - Errors of these operations are `AuthProblem`, not `ProblemError`, and
+    their lists are no longer nullable.
   - The document lists every sign-in endpoint, also while API tokens are off or
     single sign-on is not configured. Such an endpoint answers 404.
 - Takes go-x `auth/webapi` 0.7.1:

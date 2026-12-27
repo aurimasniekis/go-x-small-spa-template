@@ -2281,6 +2281,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
+            /** @description Problem code: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
             /** @description Problem code: canceled */
             499: {
                 headers: {
@@ -3446,6 +3455,15 @@ export interface operations {
                     "application/problem+json": components["schemas"]["AuthProblem"];
                 };
             };
+            /** @description Problem code: not_found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
             /** @description Problem code: canceled */
             499: {
                 headers: {
@@ -3510,6 +3528,15 @@ export interface operations {
             };
             /** @description Problem code: csrf_failed, forbidden */
             403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["AuthProblem"];
+                };
+            };
+            /** @description Problem code: not_found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

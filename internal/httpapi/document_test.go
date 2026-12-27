@@ -26,6 +26,7 @@ func TestDocumentNameConflicts(t *testing.T) {
 		"schema":        {`{"components":{"schemas":{"Name":{"type":"integer"}}}}`, `schemas: "Name" is defined twice`},
 		"path":          {`{"paths":{"/api/v1/own":{"post":{}}}}`, `paths: "/own" is defined twice`},
 		"scheme":        {`{"components":{"securitySchemes":{"session":{"type":"apiKey"}}}}`, `securitySchemes: "session" is defined twice`},
+		"operation ID":  {`{"paths":{"/api/v1/zz":{"get":{"operationId":"own"}}}}`, `the operation ID "own" is used twice: GET /own and GET /zz`},
 		"outside":       {`{"paths":{"/elsewhere":{}}}`, "not below"},
 		"other section": {`{"components":{"responses":{}}}`, "would be left out"},
 	} {

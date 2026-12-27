@@ -23,7 +23,8 @@ type Document struct {
 }
 
 // NewDocument adds signIn, go-x's document of the sign-in API, to api's. A path,
-// schema or security scheme that both have and that differs is an error.
+// schema or security scheme that both have and that differs is an error, and so
+// is an operation ID used twice.
 func NewDocument(api huma.API, signIn []byte) (*Document, error) {
 	src := api.OpenAPI()
 	own, err := json.Marshal(src)
@@ -48,6 +49,9 @@ func NewDocument(api huma.API, signIn []byte) (*Document, error) {
 	}
 	old := &huma.OpenAPI{OpenAPI: src.OpenAPI, Info: src.Info, Components: src.Components, Extensions: rest}
 	if d.JSON30, err = old.Downgrade(); err != nil {
+		return nil, err
+	}
+	if d.JSON30, err = nullable30(d.JSON30); err != nil {
 		return nil, err
 	}
 	if d.YAML, err = toYAML(d.JSON); err != nil {
@@ -77,6 +81,35 @@ func toYAML(doc []byte) ([]byte, error) {
 	return out.Bytes(), err
 }
 
+// nullable30 rewrites what huma's Downgrade leaves as it is: go-x writes "this
+// or null" as anyOf with the type null, which 3.0 does not have.
+func nullable30(doc []byte) ([]byte, error) {
+	var v any
+	if err := json.Unmarshal(doc, &v); err != nil {
+		return nil, err
+	}
+	var walk func(any)
+	walk = func(v any) {
+		switch v := v.(type) {
+		case map[string]any:
+			of, _ := v["anyOf"].([]any)
+			if len(of) == 2 && v["allOf"] == nil && reflect.DeepEqual(of[1], map[string]any{"type": "null"}) {
+				delete(v, "anyOf")
+				v["allOf"], v["nullable"] = of[:1], true
+			}
+			for _, child := range v {
+				walk(child)
+			}
+		case []any:
+			for _, child := range v {
+				walk(child)
+			}
+		}
+	}
+	walk(v)
+	return json.Marshal(v)
+}
+
 // merge adds the paths, schemas and security schemes of go-x's document to own.
 func merge(own, signIn []byte) (object, error) {
 	var doc, components object
@@ -97,9 +130,15 @@ func merge(own, signIn []byte) (object, error) {
 		if !ok {
 			return nil, fmt.Errorf("the path %s is not below %s", path, Prefix)
 		}
-		paths[rel] = item
+		var err error
+		if paths[rel], err = addNotFound(item); err != nil {
+			return nil, err
+		}
 	}
 	if err := doc.add("paths", paths); err != nil {
+		return nil, err
+	}
+	if err := uniqueOperationIDs(doc.get("paths")); err != nil {
 		return nil, err
 	}
 	if err := json.Unmarshal(doc.get("components"), &components); err != nil {
@@ -114,6 +153,58 @@ func merge(own, signIn []byte) (object, error) {
 		}
 	}
 	return doc, doc.set("components", components)
+}
+
+// addNotFound lists the 404 of the operations that go-x does not mount while
+// API tokens are off or single sign-on is not configured. go-x describes only
+// what is mounted, so it lists no 404 for them.
+func addNotFound(item json.RawMessage) (json.RawMessage, error) {
+	var ops map[string]any
+	if err := json.Unmarshal(item, &ops); err != nil {
+		return nil, err
+	}
+	for _, v := range ops {
+		op, _ := v.(map[string]any)
+		switch op["operationId"] {
+		case "authIssueToken", "authListTokens", "authListIdentities":
+			responses, ok := op["responses"].(map[string]any)
+			if !ok {
+				return nil, fmt.Errorf("%s has no responses", op["operationId"])
+			}
+			responses["404"] = map[string]any{
+				"description": "Problem code: not_found",
+				"content": map[string]any{"application/problem+json": map[string]any{
+					"schema": map[string]any{"$ref": "#/components/schemas/AuthProblem"},
+				}},
+			}
+		}
+	}
+	return json.Marshal(ops)
+}
+
+// uniqueOperationIDs refuses an operation ID used twice: the document would be
+// invalid, and clients generated from it would not build.
+func uniqueOperationIDs(paths json.RawMessage) error {
+	var items map[string]map[string]any
+	if err := json.Unmarshal(paths, &items); err != nil {
+		return err
+	}
+	seen := map[string]string{}
+	for _, path := range slices.Sorted(maps.Keys(items)) {
+		for _, method := range slices.Sorted(maps.Keys(items[path])) {
+			op, _ := items[path][method].(map[string]any)
+			id, _ := op["operationId"].(string)
+			if id == "" {
+				continue
+			}
+			here := strings.ToUpper(method) + " " + path
+			if first, ok := seen[id]; ok {
+				return fmt.Errorf("the operation ID %q is used twice: %s and %s", id, first, here)
+			}
+			seen[id] = here
+		}
+	}
+	return nil
 }
 
 // object is a JSON object that keeps the order of its members, so that the

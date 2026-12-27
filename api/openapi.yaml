@@ -2058,6 +2058,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthProblem"
           description: "Problem code: mfa_required, unauthenticated"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AuthProblem"
+          description: "Problem code: not_found"
         "499":
           content:
             application/problem+json:
@@ -2989,6 +2995,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthProblem"
           description: "Problem code: mfa_required, unauthenticated"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AuthProblem"
+          description: "Problem code: not_found"
         "499":
           content:
             application/problem+json:
@@ -3045,6 +3057,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthProblem"
           description: "Problem code: csrf_failed, forbidden"
+        "404":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/AuthProblem"
+          description: "Problem code: not_found"
         "415":
           content:
             application/problem+json:

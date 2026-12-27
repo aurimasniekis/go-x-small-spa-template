@@ -2,9 +2,11 @@ package app_test
 
 import (
 	"bytes"
+	"encoding/json"
 	"io"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -65,8 +67,32 @@ func TestServedOpenAPI(t *testing.T) {
 			t.Errorf("%s lacks %s or the sign-in API", name, want)
 		}
 	}
-	if doc := string(get("openapi-3.0.yaml", "application/openapi+yaml")); !strings.Contains(doc, "/auth/me:") || strings.Contains(doc, `- "null"`) {
-		t.Error("openapi-3.0.yaml lacks the sign-in API or still has 3.1 null types")
+	if doc := string(get("openapi-3.0.yaml", "application/openapi+yaml")); !strings.Contains(doc, "/auth/me:") {
+		t.Error("openapi-3.0.yaml lacks the sign-in API")
+	}
+	var old any
+	if err := json.Unmarshal(get("openapi-3.0.json", "application/openapi+json"), &old); err != nil {
+		t.Fatal(err)
+	}
+	refuse31Types(t, "", old)
+}
+
+// refuse31Types walks a 3.0 document, where a type is one name and never null.
+// The YAML one is made from the same bytes.
+func refuse31Types(t *testing.T, at string, v any) {
+	t.Helper()
+	switch v := v.(type) {
+	case map[string]any:
+		if _, list := v["type"].([]any); list || v["type"] == "null" {
+			t.Errorf("%s has the 3.1 type %v", at, v["type"])
+		}
+		for name, child := range v {
+			refuse31Types(t, at+"/"+name, child)
+		}
+	case []any:
+		for i, child := range v {
+			refuse31Types(t, at+"/"+strconv.Itoa(i), child)
+		}
 	}
 }
 
@@ -75,6 +101,14 @@ func TestOpenAPIWithoutAPITokens(t *testing.T) {
 	s := apptest.New(t, func(c *config.Config) {
 		c.Features.APITokens, c.Features.MCP, c.Features.TerraLink = false, false, false
 	})
+	// What is off answers as the document says.
+	for _, path := range []string{"tokens", "identities"} {
+		res := s.Anonymous().Do(t.Context(), http.MethodGet, "/api/v1/auth/"+path, nil, nil)
+		_ = res.Body.Close()
+		if res.StatusCode != http.StatusNotFound || res.Header.Get("Content-Type") != "application/problem+json" {
+			t.Errorf("%s: %d %s", path, res.StatusCode, res.Header.Get("Content-Type"))
+		}
+	}
 	doc := string(getDocument(t, s, "openapi.yaml", "application/openapi+yaml"))
 	for _, id := range signInOperations {
 		if !strings.Contains(doc, "operationId: "+id+"\n") {
