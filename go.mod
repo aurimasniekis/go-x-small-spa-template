@@ -24,7 +24,7 @@ require (
 	github.com/aurimasniekis/go-x/httpmw v0.2.0
 	github.com/aurimasniekis/go-x/httpserver v0.3.0
 	github.com/aurimasniekis/go-x/humakit v0.4.1
-	github.com/aurimasniekis/go-x/jobs v0.2.0
+	github.com/aurimasniekis/go-x/jobs v0.3.0
 	github.com/aurimasniekis/go-x/keyring v0.2.0
 	github.com/aurimasniekis/go-x/logger v0.2.0
 	github.com/aurimasniekis/go-x/mcpserver v0.6.0

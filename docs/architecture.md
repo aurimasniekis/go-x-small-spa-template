@@ -65,14 +65,13 @@ repository.
     from the context `terralink.Allow` returns. A request whose caller cannot
     be confirmed, or for which nothing was required, cannot write.
   - The server's own work says so: `store.System` (setup, the command line,
-    start-up, scheduled jobs) or `store.Unconfirmed`. Then `store.Tx` is a
+    start-up, jobs, also those someone started) or `store.Unconfirmed`. Then `store.Tx` is a
     plain transaction. A context with neither a caller nor one of these cannot
     write, so a fresh context in a handler is refused. `store.System` does not
     take a request's caller out of the confirmation.
   - `store.Unconfirmed` is for what the server records about work already done,
-    such as a delivery attempt or a tool call, for the run of a job someone
-    started, and for writes with their own check, which includes single
-    sign-on.
+    such as a delivery attempt or a tool call, and for writes with their own
+    check, which includes single sign-on.
   - The database's own `DB.Tx` and `Write()`, which `store.Store` embeds, ask
     nothing. They are for start-up and background work only.
   - go-x removes old audit events in batches, each in a transaction of its

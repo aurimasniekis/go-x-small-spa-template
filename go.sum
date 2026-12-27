@@ -46,8 +46,8 @@ github.com/aurimasniekis/go-x/httpserver v0.3.0 h1:qXSz9+JSq6XCjW+pDmPTZUSMC9xXP
 github.com/aurimasniekis/go-x/httpserver v0.3.0/go.mod h1:APgPqOmjIYctiGmmEl4XD/3qPTnFoIToSTw7zZ1RXqM=
 github.com/aurimasniekis/go-x/humakit v0.4.1 h1:6XATZqyghVogtcqPyM6EAxbbDInDqWJfLbmZH/sRWPc=
 github.com/aurimasniekis/go-x/humakit v0.4.1/go.mod h1:sGwkjnLQ+HEPBLYg2rFXefJIaJTN//YXNhk0HJRd7gk=
-github.com/aurimasniekis/go-x/jobs v0.2.0 h1:Fl2Of2hVmIQnwWllMeG1Lj8EQzBIz8YHNz03kjuh6gc=
-github.com/aurimasniekis/go-x/jobs v0.2.0/go.mod h1:WgylIISC+Rzp4XIap6U9ydDYl4V+V1lOmUPWqk3h7UU=
+github.com/aurimasniekis/go-x/jobs v0.3.0 h1:BNTVGl/mObxbOTXICCOLE/d6KMzGGtZBTE/lPiiL0Eo=
+github.com/aurimasniekis/go-x/jobs v0.3.0/go.mod h1:G0+Cd2D9fyRtt2CVeqrAhSThzeKuiXUp0RFzTfZewdY=
 github.com/aurimasniekis/go-x/keyring v0.2.0 h1:R4ehVbzmQqxPLjYrsOC25VgI+XynR+9R/lfAZnxHwHc=
 github.com/aurimasniekis/go-x/keyring v0.2.0/go.mod h1:AdOQZhLwggJNkQHWGShMeSXnMIkIlxT0ys8ns8/wiXc=
 github.com/aurimasniekis/go-x/logger v0.2.0 h1:ztcKvNDZa5yXFTBjBOLb52KY1XFZ3XrzGZuGNeBTq+A=

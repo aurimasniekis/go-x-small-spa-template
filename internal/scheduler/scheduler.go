@@ -1,6 +1,6 @@
-// Package scheduler runs the server's recurring work and remembers how it
-// went. The timing is go-x jobs.Periodic; this adds a status people can read
-// and a way to start a job by hand.
+// Package scheduler runs the server's recurring work. The timing, the state and
+// the one run at a time are go-x jobs.Scheduler; this names the job as the one
+// who writes, counts its runs and records who started it by hand.
 package scheduler
 
 import (
@@ -45,181 +45,141 @@ type Status struct {
 // ErrRunning is returned by Trigger while the job runs.
 var ErrRunning = apperr.New(apperr.CodeConflict, "the job is already running")
 
-type entry struct {
-	job    Job
-	status Status
+var errUnrecorded = errors.New("the job did not run: who started it could not be recorded")
+
+// start holds back a run started by hand until its audit entry is stored.
+type start struct {
+	mu         sync.Mutex
+	unrecorded bool // the entry of the run that was just started was lost
+}
+
+func (s *start) lost() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	lost := s.unrecorded
+	s.unrecorded = false
+	return lost
 }
 
 // Scheduler runs jobs. Create it with New.
 type Scheduler struct {
-	st  *store.Store
-	log *slog.Logger
+	st     *store.Store
+	core   *jobs.Scheduler
+	starts map[string]*start
 
-	// Observe, when set before Start, hears of every finished run.
+	// Observe, when set before Run, hears of every finished run.
 	Observe func(name string, started time.Time, err error)
-
-	mu      sync.Mutex
-	entries []*entry
-	ctx     context.Context // of Start; nil before it and after it ends
-	wg      sync.WaitGroup
 }
 
 // New returns a scheduler of the given jobs. Their names must differ.
 func New(st *store.Store, log *slog.Logger, list ...Job) (*Scheduler, error) {
-	s := &Scheduler{st: st, log: log}
+	s := &Scheduler{st: st, starts: map[string]*start{}}
+	tasks := make([]jobs.Task, 0, len(list))
 	for _, j := range list {
-		if j.Name == "" || j.Every <= 0 || j.Run == nil || s.find(j.Name) != nil {
-			return nil, fmt.Errorf("scheduler: job %q is incomplete or listed twice", j.Name)
+		if j.Run == nil {
+			return nil, fmt.Errorf("scheduler: job %q has nothing to run", j.Name)
 		}
-		s.entries = append(s.entries, &entry{job: j, status: Status{Name: j.Name, Description: j.Description, IntervalSeconds: int64(j.Every.Seconds())}})
+		held := &start{}
+		s.starts[j.Name] = held
+		tasks = append(tasks, jobs.Task{Name: j.Name, Description: j.Description, Every: j.Every, Run: s.wrap(j, held)})
+	}
+	var err error
+	if s.core, err = jobs.NewScheduler(tasks, jobs.WithSchedulerLogger(log)); err != nil {
+		return nil, fmt.Errorf("scheduler: %w", err)
 	}
 	return s, nil
 }
 
-func (s *Scheduler) find(name string) *entry {
-	i := slices.IndexFunc(s.entries, func(e *entry) bool { return e.job.Name == name })
-	if i < 0 {
-		return nil
-	}
-	return s.entries[i]
-}
-
-// Start runs every job at its interval until ctx ends. Wait waits for the
-// runs in progress then.
-func (s *Scheduler) Start(ctx context.Context) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.ctx = ctx
-	for _, e := range s.entries {
-		e.status.NextRunAt = time.Now().Add(e.job.Every)
-		s.wg.Go(func() {
-			_ = jobs.Periodic(ctx, e.job.Name, e.job.Every, func(ctx context.Context) error {
-				if s.begin(e) {
-					s.run(store.System(ctx, e.job.Name), e)
-				}
-				s.mu.Lock()
-				defer s.mu.Unlock()
-				e.status.NextRunAt = time.Now().Add(e.job.Every)
-				return nil
-			})
-		})
-	}
-}
-
-// Wait returns when no job runs any more; call it after the context of Start
-// ended.
-func (s *Scheduler) Wait() {
-	s.mu.Lock()
-	s.ctx = nil
-	s.mu.Unlock()
-	s.wg.Wait()
-}
-
-func (s *Scheduler) begin(e *entry) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if e.status.Running {
-		return false
-	}
-	e.status.Running, e.status.LastRunAt = true, time.Now()
-	return true
-}
-
-func (s *Scheduler) run(ctx context.Context, e *entry) {
-	start := time.Now()
-	err := protect(ctx, e.job.Run)
-	s.mu.Lock()
-	e.status.Running, e.status.LastDurationMS, e.status.LastError = false, time.Since(start).Milliseconds(), ""
-	e.status.Runs++
-	if err != nil {
-		e.status.Failures++
-		e.status.LastError = err.Error()
-	}
-	s.mu.Unlock()
-	if s.Observe != nil {
-		s.Observe(e.job.Name, start, err)
-	}
-	if err != nil && ctx.Err() == nil {
-		s.log.ErrorContext(ctx, "job failed", "job", e.job.Name, "error", err)
-	}
-}
-
-func protect(ctx context.Context, f func(context.Context) error) (err error) {
-	defer func() {
-		if v := recover(); v != nil {
-			err = fmt.Errorf("panic: %v", v)
+// wrap makes j the actor of what it writes, also when someone started it, and
+// reports the run. A panic goes on to go-x, which counts and logs it.
+func (s *Scheduler) wrap(j Job, held *start) func(context.Context) error {
+	return func(ctx context.Context) error {
+		if held.lost() {
+			return errUnrecorded
 		}
-	}()
-	return f(ctx)
+		started, outcome := time.Now(), jobs.ErrPanic // unless Run returns
+		defer func() {
+			if s.Observe != nil {
+				s.Observe(j.Name, started, outcome)
+			}
+		}()
+		outcome = j.Run(store.System(ctx, j.Name))
+		return outcome
+	}
+}
+
+// Run runs every job at its interval until ctx ends, and returns once the runs
+// in progress then have.
+func (s *Scheduler) Run(ctx context.Context) error { return s.core.Run(ctx) }
+
+// Ready returns once Run, which another goroutine calls, has scheduled every
+// job, or ctx has ended. Until then Trigger answers that the server is starting.
+func (s *Scheduler) Ready(ctx context.Context) {
+	idle := func(t jobs.TaskStatus) bool { return t.NextRun.IsZero() && !t.Running }
+	for ctx.Err() == nil && slices.ContainsFunc(s.core.Status(), idle) {
+		time.Sleep(time.Millisecond)
+	}
 }
 
 // List returns every job, in the order they were given to New.
 func (s *Scheduler) List() []Status {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := make([]Status, 0, len(s.entries))
-	for _, e := range s.entries {
-		out = append(out, e.view())
+	list := s.core.Status()
+	out := make([]Status, 0, len(list))
+	for _, t := range list {
+		out = append(out, view(t))
 	}
 	return out
 }
 
-func (e *entry) view() Status {
-	v := e.status
-	if v.Running {
-		v.NextRunAt = time.Time{}
-	}
-	return v
+func view(t jobs.TaskStatus) Status {
+	return Status{Name: t.Name, Description: t.Description, IntervalSeconds: int64(t.Every.Seconds()), Running: t.Running,
+		LastRunAt: t.LastRun, LastDurationMS: t.Duration.Milliseconds(), LastError: t.LastError, NextRunAt: t.NextRun,
+		Runs: int64(t.Runs), Failures: int64(t.Failures)}
 }
 
 // Trigger starts a job now, in the background, and returns its status. The
-// job runs as the caller in the audit log. Its schedule does not change.
+// audit log has the caller as the one who started it; what the run writes is
+// recorded as the job. The next scheduled run is one interval after it.
 func (s *Scheduler) Trigger(ctx context.Context, name string) (Status, error) {
-	e := s.find(name)
-	if e == nil {
+	held := s.starts[name]
+	if held == nil {
 		return Status{}, apperr.New(apperr.CodeNotFound, "no such job")
 	}
-	s.mu.Lock()
-	base := s.ctx
-	s.mu.Unlock()
-	if base == nil || base.Err() != nil {
-		return Status{}, apperr.New(apperr.CodeUnavailable, "the server is starting or stopping")
-	}
-	if !s.begin(e) {
-		return Status{}, ErrRunning
-	}
-	if err := s.st.Tx(ctx, "job.run", func(tx *sqlitedb.Tx) error {
-		return s.st.Audit.RecordTx(ctx, tx, audit.Event{Action: "job.run", Target: audit.Target{Kind: "job", ID: name, Name: name}})
-	}); err != nil {
-		s.mu.Lock()
-		e.status.Running = false
-		s.mu.Unlock()
+	// The run waits for this lock, so it does nothing before its entry is stored.
+	held.mu.Lock()
+	defer held.mu.Unlock()
+	var started time.Time
+	err := s.st.Tx(ctx, "job.run", func(tx *sqlitedb.Tx) error {
+		if err := s.st.Audit.RecordTx(ctx, tx, audit.Event{Action: "job.run", Target: audit.Target{Kind: "job", ID: name, Name: name}}); err != nil {
+			return err
+		}
+		if !started.IsZero() {
+			return nil // the transaction runs again after a busy database
+		}
+		// Last, so that a failed audit write starts nothing.
+		at := time.Now().UTC()
+		switch err := s.core.Start(name); {
+		case errors.Is(err, jobs.ErrRunning):
+			return ErrRunning
+		case errors.Is(err, jobs.ErrNotRunning):
+			return apperr.New(apperr.CodeUnavailable, "the server is starting or stopping")
+		case err != nil:
+			return err
+		}
+		started = at
+		return nil
+	})
+	if err != nil {
+		if !started.IsZero() {
+			held.unrecorded = true // the run takes it back; no other start can set it meanwhile
+		}
 		return Status{}, err
 	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.ctx == nil { // Wait may have returned already
-		e.status.Running = false
-		return Status{}, apperr.New(apperr.CodeUnavailable, "the server is stopping")
+	all := s.List()
+	out := all[slices.IndexFunc(all, func(j Status) bool { return j.Name == name })]
+	// go-x sets the time when the run begins, which may not have happened yet.
+	if out.LastRunAt.Before(started) {
+		out.LastRunAt = started
 	}
-	// The run outlives the request, but not the server. It is the job's own
-	// work once started, so what it writes does not depend on the caller.
-	runCtx, cancel := context.WithCancel(store.Unconfirmed(context.WithoutCancel(ctx)))
-	stop := context.AfterFunc(base, cancel)
-	s.wg.Go(func() {
-		defer cancel()
-		defer stop()
-		s.run(runCtx, e)
-		if err := s.notify(runCtx, name); err != nil && !errors.Is(err, context.Canceled) {
-			s.log.ErrorContext(runCtx, "announce a finished job", "job", name, "error", err)
-		}
-	})
-	return e.view(), nil
-}
-
-// notify tells watching browsers that a job someone started has finished.
-func (s *Scheduler) notify(ctx context.Context, name string) error {
-	return s.st.Tx(ctx, "job.finished", func(tx *sqlitedb.Tx) error {
-		return s.st.Notify(ctx, tx, store.Change{Kind: "job", Action: "update", ID: name})
-	})
+	return out, nil
 }
