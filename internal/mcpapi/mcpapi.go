@@ -47,8 +47,9 @@ func New(st *store.Store, log *slog.Logger) *Server { return &Server{st: st, log
 
 // Build makes the tools from the OpenAPI document and returns the handler. It
 // goes behind middleware that accepts API tokens only. api is the API's
-// handler with authentication.
-func (s *Server) Build(openapi any, api http.Handler, version string) (http.Handler, error) {
+// handler with authentication. whileValid cancels a request when its token
+// ends.
+func (s *Server) Build(openapi any, api http.Handler, version string, whileValid func(http.Handler) http.Handler) (http.Handler, error) {
 	doc, err := json.Marshal(openapi)
 	if err != nil {
 		return nil, err
@@ -75,6 +76,8 @@ func (s *Server) Build(openapi any, api http.Handler, version string) (http.Hand
 			return ok && p.FromToken()
 		},
 	})
+	s.srv.MCP().AddReceivingMiddleware(endListenWithToken)
+	h = listenWhileValid(whileValid, h)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		m := audit.MetaFrom(r.Context())
 		m.Via = "mcp"

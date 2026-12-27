@@ -89,6 +89,19 @@ func (s *Users) Get(ctx context.Context, id string) (User, error) {
 	return getUser(ctx, s.store.db.Read(), id)
 }
 
+// RolesNow returns the roles an account holds as they are stored: none while it
+// is disabled, or when it does not exist. An open change stream follows them by
+// the "user" entries of the change feed, so whatever changes the roles or the
+// state of an existing account records one in the same transaction.
+func (s *Users) RolesNow(ctx context.Context, id string) ([]rbac.Role, error) {
+	rows, err := s.store.db.Read().QueryContext(ctx, `SELECT r.role FROM user_roles r JOIN users u ON u.id = r.user_id
+		WHERE u.id = ? AND u.disabled = 0`, id)
+	return store.Collect(rows, err, func(r *sql.Rows) (role rbac.Role, err error) {
+		err = r.Scan(&role)
+		return role, err
+	})
+}
+
 type querier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
@@ -192,6 +205,12 @@ func (s *Users) record(ctx context.Context, tx *sqlitedb.Tx, action string, u Us
 		Event: map[string]any{"id": u.ID, "username": u.Username, "roles": u.Roles, "disabled": u.Disabled}})
 }
 
+// reload puts the stored roles in force for requests, once a change to them is
+// committed: a caller that has hung up by then must not leave the old ones.
+func (s *Users) reload(ctx context.Context) error {
+	return s.engine.Reload(context.WithoutCancel(ctx))
+}
+
 // ErrSetUp is returned by CreateFirst when an account exists.
 var ErrSetUp = apperr.New(apperr.CodeNotFound, "the server is already set up")
 
@@ -243,7 +262,7 @@ func (s *Users) create(ctx context.Context, in UserInput, allowed func(*sqlitedb
 	if err != nil {
 		return User{}, err
 	}
-	return u, s.engine.Reload(ctx)
+	return u, s.reload(ctx)
 }
 
 // Update replaces what an administrator controls on an account. A new
@@ -291,7 +310,7 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 	if err != nil {
 		return User{}, err
 	}
-	return u, s.engine.Reload(ctx)
+	return u, s.reload(ctx)
 }
 
 // ResetTwoFactor turns a user's second factor off, for a lost device, and ends
@@ -347,5 +366,5 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	return s.engine.Reload(ctx)
+	return s.reload(ctx)
 }

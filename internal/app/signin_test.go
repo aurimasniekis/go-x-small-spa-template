@@ -2,6 +2,7 @@ package app_test
 
 import (
 	"bufio"
+	"context"
 	"io"
 	"net/http"
 	"slices"
@@ -172,17 +173,19 @@ func TestRevokedTokenEndsStream(t *testing.T) {
 	closed(t, events)
 }
 
-// A client that subscribed to the MCP server does not hold up shutdown.
-func TestShutdownEndsListen(t *testing.T) {
-	s, stop := apptest.Serve(t)
-	token := s.Admin().Token("*:*")
+// listen subscribes to the MCP server and returns the rest of the answer, once
+// the server has said that it listens.
+func listen(t *testing.T, s *apptest.Server, token string) *bufio.Reader {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	t.Cleanup(cancel)
 	const version = "2026-07-28" // of the protocol, one that has subscriptions/listen
-	res := s.WithToken(token).Send(t.Context(), "POST", "/mcp", strings.NewReader(
+	res := s.WithToken(token).Send(ctx, "POST", "/mcp", strings.NewReader(
 		`{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen","params":{"notifications":{"toolsListChanged":true},`+
 			`"_meta":{"io.modelcontextprotocol/protocolVersion":"`+version+`","io.modelcontextprotocol/clientCapabilities":{}}}}`),
 		http.Header{"Content-Type": {"application/json"}, "Accept": {"application/json, text/event-stream"},
 			"Mcp-Protocol-Version": {version}, "Mcp-Method": {"subscriptions/listen"}})
-	defer func() { _ = res.Body.Close() }()
+	t.Cleanup(func() { _ = res.Body.Close() })
 	stream := bufio.NewReader(res.Body)
 	for {
 		line, err := stream.ReadString('\n')
@@ -190,11 +193,45 @@ func TestShutdownEndsListen(t *testing.T) {
 			t.Fatalf("%s: not subscribed: %q: %v", res.Status, line, err)
 		}
 		if strings.Contains(line, "notifications/subscriptions/acknowledged") {
-			break
+			return stream
 		}
 	}
+}
+
+// A client that subscribed to the MCP server does not hold up shutdown.
+func TestShutdownEndsListen(t *testing.T) {
+	s, stop := apptest.Serve(t)
+	stream := listen(t, s, s.Admin().Token("*:*"))
 	stopped(t, stopping(stop))
 	if rest, err := io.ReadAll(stream); err != nil || !strings.Contains(string(rest), `"result"`) {
 		t.Errorf("the subscription ended with %q, %v", rest, err)
+	}
+}
+
+func TestRevokedTokenEndsListen(t *testing.T) {
+	const recheck = 50 * time.Millisecond
+	s := apptest.NewWith(t, func(o *app.Options) { o.StreamRecheck = recheck })
+	admin := s.Admin()
+	issued := issue(t, admin, "*", "*")
+	stream := listen(t, s, issued.Token)
+	ended := make(chan struct{})
+	var rest []byte
+	go func() {
+		defer close(ended)
+		rest, _ = io.ReadAll(stream)
+	}()
+	select { // a good token stays through its checks
+	case <-ended:
+		t.Fatal("the subscription ended by itself")
+	case <-time.After(4 * recheck):
+	}
+	admin.Want(http.StatusNoContent, "DELETE", "/api/v1/auth/tokens/"+issued.ID, nil, nil)
+	select {
+	case <-ended:
+		if !strings.Contains(string(rest), `"result"`) {
+			t.Errorf("the subscription ended with %q", rest)
+		}
+	case <-time.After(soon):
+		t.Error("the subscription stayed open")
 	}
 }
