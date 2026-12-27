@@ -29,8 +29,9 @@ import (
 //
 // The database is opened read-only and without the single-writer lock, so it
 // is safe beside a running server: the copy holds every transaction committed
-// when it started, and writers are not blocked. A copy that does not pass
-// verification is removed again, and then nothing else is deleted. Files
+// when it started, and writers are not blocked. A copy that does not pass the
+// integrity check gets no manifest. It is removed again, as is one that does
+// not match its manifest, and then nothing else is deleted. Files
 // without a manifest, such as copies made by older versions, stay.
 func Backup(ctx context.Context, dbPath, dir string, keep int, now time.Time, log *slog.Logger) (string, error) {
 	if _, err := os.Stat(dbPath); err != nil {
@@ -57,11 +58,12 @@ func backupFrom(ctx context.Context, src sqlbackup.Source, dir string, keep int,
 	if err != nil {
 		return "", err
 	}
-	b, err := m.CreateIn(ctx, src, dir, config.Name, nil)
+	b, err := m.CreateIn(ctx, checked{src}, dir, config.Name, nil)
 	if err != nil {
 		return "", err
 	}
-	if _, err := m.Verify(ctx, b.Path); err != nil {
+	// What was published is what was checked.
+	if err := checkManifest(ctx, b.Path); err != nil {
 		// The manifest goes first: without it the copy is not taken for a
 		// finished backup.
 		return "", errors.Join(fmt.Errorf("the new backup did not pass verification and was removed: %w", err),
@@ -87,6 +89,45 @@ func backupFrom(ctx context.Context, src sqlbackup.Source, dir string, keep int,
 	}
 	_, err = m.Prune(ctx, filepath.Dir(b.Path), sqlbackup.Retention{Prefix: config.Name, KeepLast: keep})
 	return b.Path, err
+}
+
+// checked is a source that checks the integrity of its copy. go-x writes the
+// manifest after Snapshot, so also a run that is killed leaves no manifest
+// next to a copy that was not checked.
+type checked struct{ sqlbackup.Source }
+
+// Snapshot implements sqlbackup.Source.
+func (c checked) Snapshot(ctx context.Context, dst string) (err error) {
+	if err := c.Source.Snapshot(ctx, dst); err != nil {
+		return err
+	}
+	db, err := openCopy(dst)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, db.Close()) }()
+	if err := integrity(ctx, db); err != nil {
+		return fmt.Errorf("the new backup did not pass verification: %w", err)
+	}
+	return nil
+}
+
+// openCopy opens a database file that nothing else writes to. immutable keeps
+// SQLite from creating -wal and -shm files next to it.
+func openCopy(path string) (*sql.DB, error) { return openURI(path, "mode=ro&immutable=1") }
+
+func integrity(ctx context.Context, db *sql.DB) error {
+	var res string
+	err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&res)
+	switch {
+	case sqlitedb.IsCorrupt(err):
+		return fmt.Errorf("%w: %w", sqlbackup.ErrIntegrity, err)
+	case err != nil:
+		return fmt.Errorf("check backup: %w", err)
+	case res != "ok":
+		return fmt.Errorf("%w: %s", sqlbackup.ErrIntegrity, res)
+	}
+	return nil
 }
 
 func removeIfThere(path string) error {
@@ -217,7 +258,7 @@ func checkCopy(ctx context.Context, path string) (err error) {
 	if err := checkHeader(path); err != nil {
 		return err
 	}
-	db, err := openURI(path, "mode=ro&immutable=1")
+	db, err := openCopy(path)
 	if err != nil {
 		return err
 	}
@@ -232,12 +273,5 @@ func checkCopy(ctx context.Context, path string) (err error) {
 	if ours == 0 {
 		return sqlbackup.ErrIntegrity
 	}
-	var res string
-	if err := db.QueryRowContext(ctx, "PRAGMA integrity_check").Scan(&res); err != nil {
-		return fmt.Errorf("check backup: %w", err)
-	}
-	if res != "ok" {
-		return fmt.Errorf("%w: %s", sqlbackup.ErrIntegrity, res)
-	}
-	return nil
+	return integrity(ctx, db)
 }

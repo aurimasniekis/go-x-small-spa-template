@@ -30,11 +30,11 @@ First version.
     clock sets, is sent at once.
   - **Applications with modules of their own:** add the events of each module to
     `eventNames` in `internal/app/modules.go` before the first start. Otherwise
-    old filters that match only those events match no event, and the webhook is
-    disabled. Columns you added to `webhook_deliveries` are not kept, and a core
-    migration of your own with version 3 collides with the move. After the start,
-    the log lines that begin with `webhooks:` name each webhook that was changed
-    or disabled.
+    old filters in other forms, such as `*.created`, lose the events of your
+    modules, and a webhook that has no other events is disabled. Columns you
+    added to `webhook_deliveries` are not kept, and a core migration of your own
+    with version 3 collides with the move. After the start, the log lines that
+    begin with `webhooks:` name each webhook that was changed or disabled.
 - From now on events that wait for a webhook when it is disabled stay, and are
   sent when it is enabled again. The webhooks page and `waiting` in the API say
   how many wait.
@@ -48,8 +48,8 @@ First version.
     `go-x-webhook`. Receivers that check the `User-Agent` have to accept it. The
     signature and the other headers are as before.
   - Errors are short, such as `status 500`, `timeout` or `connection failed`.
-  - A receiver whose last answer took 2.5 seconds or more gets one request at a
-    time; the others no longer wait for it.
+  - A receiver whose last answer took 2.5 seconds or more, or timed out, gets
+    one request at a time. It holds up the others much less than before.
   - The address of a webhook is checked when it changes or the webhook is
     enabled. One that the settings forbid by now can still be renamed and
     disabled. The API takes addresses of up to 2048 bytes.
@@ -85,12 +85,13 @@ First version.
     trust, delete the old ones yourself or clean them up on the storage page.
     Also delete `starter-*.partial` files left by an interrupted backup: they
     are not removed any more.
-- The backup command verifies the new copy against its manifest and checks its
-  integrity. A copy that fails is removed, the command fails and no older backup
-  is deleted. It also deletes no older backup when `--keep` or more of them are
-  dated later than the new one, which happens after the clock went back. What
-  an interrupted backup leaves in a `.partial-*` directory is removed by a later
-  run after 24 hours. The command prints the full path of the copy.
+- The backup command checks the integrity of the new copy before it writes the
+  manifest, and then verifies the copy against it. A copy that fails is removed,
+  the command fails and no older backup is deleted. It also deletes no older
+  backup when `--keep` or more of them are dated later than the new one, which
+  happens after the clock went back. What an interrupted backup leaves in a
+  `.partial-*` directory is removed by a later run after 24 hours. The command
+  prints the full path of the copy.
 - The backup command works with a relative data directory, such as the default
   `data`. It failed with `invalid uri authority`.
 - A cleanup of backups on the storage page removes each copy with its manifest,
@@ -101,7 +102,10 @@ First version.
   the same. Both read whole backups, so they take longer for a large database.
   When a backup cannot be read, nothing is removed, and the answer says which
   one and why.
-- The documentation says how to restore a backup, also with the container image.
+- When the folder of the backups cannot be read, the storage page and
+  `GET /storage` say why. They answered only `internal error`.
+- The documentation says how to restore a backup and how to undo that, also with
+  the container image.
 - Background jobs run on go-x `jobs` 0.3.0. What behaves differently:
   - After a job is started by hand, its next scheduled run is one full interval
     after that run. Before, the schedule did not move.
