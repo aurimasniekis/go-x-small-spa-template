@@ -191,6 +191,8 @@ First version.
   refused change stores nothing, answers 401 (linking an identity redirects
   with `sso_error=failed`) and is audited with the reason `account_changed`. Linking an identity to an account
   with two-factor sign-in needs a session that passed the second factor.
+- Single sign-on of a disabled account, with provisioning on, returns to the
+  sign-in page. It answered 500.
 
 - Resetting a user's two-factor sign-in ends their sessions and their change
   streams, as resetting their password or disabling the account does. If the

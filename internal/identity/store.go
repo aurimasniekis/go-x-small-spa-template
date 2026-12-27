@@ -91,7 +91,13 @@ func (st *Store) CreateFederated(ctx context.Context, c oidc.Claims) (webapi.Use
 	if err != nil {
 		return webapi.User{}, err
 	}
-	return st.UserByID(ctx, id)
+	u, err := st.UserByID(ctx, id)
+	if errors.Is(err, webapi.ErrNotFound) {
+		// The identity is linked to a disabled account, which the lookup by
+		// identity does not see: a refusal, not a failure.
+		return webapi.User{}, webapi.ErrNotAllowed
+	}
+	return u, err
 }
 
 func (st *Store) swap(ctx context.Context, name, query string, args ...any) (bool, error) {
