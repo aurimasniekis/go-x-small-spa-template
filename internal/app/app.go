@@ -300,13 +300,11 @@ func (a *App) wirePublishing(ctx context.Context) error {
 	types := collect(a.modules, func(m modules.Module) []publish.EventType { return m.Events })
 	pub := publish.NewPublisher(a.Store, types)
 	if a.features["pulse"] {
-		a.Pulse = publish.NewPulse(a.Store, a.log)
-		var err error
-		if a.relay, err = outbox.NewRelay(a.Store.Write(), a.Pulse, outbox.WithLogger(a.log), outbox.WithMaxAge(7*24*time.Hour)); err != nil {
+		p, err := publish.NewPulse(a.Store, a.log)
+		if err != nil {
 			return err
 		}
-		a.Pulse.SetRelay(a.relay)
-		pub.Relay = a.relay
+		a.Pulse, a.relay, pub.Relay = p, p.Relay(), p.Relay()
 	}
 	hooks, err := publish.NewWebhooks(ctx, a.Store, types, a.log)
 	if err != nil {

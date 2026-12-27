@@ -3,7 +3,8 @@ module github.com/aurimasniekis/go-x-small-spa-template
 go 1.27.5
 
 require (
-	github.com/aurimasniekis/go-pulse v0.2.2
+	github.com/aurimasniekis/go-pulse v0.2.4
+	github.com/aurimasniekis/go-pulse/pkg/pulse/pulseoutbox v0.1.0
 	github.com/aurimasniekis/go-x/apperr v0.4.0
 	github.com/aurimasniekis/go-x/audit v0.3.0
 	github.com/aurimasniekis/go-x/auditchain v0.9.0
@@ -30,10 +31,12 @@ require (
 	github.com/aurimasniekis/go-x/logger v0.2.0
 	github.com/aurimasniekis/go-x/mcpserver v0.6.0
 	github.com/aurimasniekis/go-x/metrics v0.2.0
+	github.com/aurimasniekis/go-x/natsoutbox v0.2.0
 	github.com/aurimasniekis/go-x/netpolicy v0.3.2
-	github.com/aurimasniekis/go-x/outbox v0.2.0
+	github.com/aurimasniekis/go-x/outbox v0.4.0
 	github.com/aurimasniekis/go-x/pubsub v0.1.0
 	github.com/aurimasniekis/go-x/ratelimit v0.3.0
+	github.com/aurimasniekis/go-x/redact v0.1.2
 	github.com/aurimasniekis/go-x/spa v0.2.1
 	github.com/aurimasniekis/go-x/sqlbackup v0.1.1
 	github.com/aurimasniekis/go-x/sqlitedb v0.3.1
@@ -45,8 +48,8 @@ require (
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/modelcontextprotocol/go-sdk v1.9.1
 	github.com/nats-io/jwt/v2 v2.9.1
-	github.com/nats-io/nats-server/v2 v2.15.3
-	github.com/nats-io/nats.go v1.55.0
+	github.com/nats-io/nats-server/v2 v2.15.4
+	github.com/nats-io/nats.go v1.56.0
 	github.com/nats-io/nkeys v0.5.1
 	github.com/prometheus/client_golang v1.25.0
 	modernc.org/sqlite v1.64.0
@@ -56,7 +59,6 @@ require (
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
 	github.com/aurimasniekis/go-x/clock v0.1.1 // indirect
 	github.com/aurimasniekis/go-x/fsguard v0.1.0 // indirect
-	github.com/aurimasniekis/go-x/redact v0.1.2 // indirect
 	github.com/aurimasniekis/go-x/sse v0.1.0 // indirect
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/bmatcuk/doublestar/v4 v4.6.1 // indirect
@@ -68,7 +70,7 @@ require (
 	github.com/google/go-tpm v0.9.8 // indirect
 	github.com/google/jsonschema-go v0.4.4 // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/klauspost/compress v1.20.4 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/minio/highwayhash v1.0.4 // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
