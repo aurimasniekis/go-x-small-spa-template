@@ -129,6 +129,37 @@ func (a *account) get(u *url.URL) (status int, to string) {
 	return res.StatusCode, res.Header.Get("Location")
 }
 
+// A session that never passed the second factor links no identity to an
+// account that has one.
+func TestLinkNeedsSecondFactorOfSession(t *testing.T) {
+	idp := oidctest.New(t)
+	s := apptest.NewWith(t, func(o *app.Options) {
+		o.OIDC = []oidc.Option{oidc.WithNetPolicy(idp.NetPolicy())}
+	}, func(c *config.Config) {
+		c.Auth.OIDC = config.OIDC{Issuer: idp.Issuer(), ClientID: idp.ClientID(), ClientSecret: gxconfig.NewSecret(idp.ClientSecret()), Label: "Company", AllowPrivateNetwork: true}
+	})
+	admin := s.Admin()
+	var bob user
+	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), &bob)
+	a := &account{t: t, s: s, idp: idp, id: bob.ID, browser: s.SignIn("bob", apptest.AdminPassword)}
+	back := a.startLink()
+	other := &account{t: t, s: s, id: bob.ID, browser: s.SignIn("bob", apptest.AdminPassword)}
+	other.enable()
+	before := storedAccount(t, s, bob.ID)
+
+	status, to := a.get(back)
+	loc, err := url.Parse(to)
+	if err != nil || status != http.StatusSeeOther || loc.Query().Get("sso_error") != "failed" {
+		t.Errorf("answered %d to %q", status, to)
+	}
+	if got := storedAccount(t, s, bob.ID); got != before {
+		t.Errorf("stored %s, was %s", got, before)
+	}
+	if e := lastEvent(t, admin, "identity.link"); e.Outcome != "failure" || e.Reason != "account_changed" {
+		t.Errorf("recorded %q %q", e.Outcome, e.Reason)
+	}
+}
+
 // A session that ends while its request is being handled changes nothing: the
 // store asks again in the transaction of the write.
 func TestAccountChangeChecksSessionInWrite(t *testing.T) {
