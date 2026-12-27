@@ -9,6 +9,7 @@ import (
 	"github.com/aurimasniekis/go-x/auth/session"
 	"github.com/aurimasniekis/go-x/auth/webapi"
 
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/httpapi"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/modules"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/scheduler"
@@ -77,6 +78,9 @@ func AddWorker(a *App, id string, work func(context.Context)) {
 
 // WrapUsers puts wrap between the sign-in API and the user store.
 func WrapUsers(o *Options, wrap func(*identity.Store) webapi.UserStore) { o.wrapUsers = wrap }
+
+// AddOperations declares more of the API as the server starts.
+func AddOperations(o *Options, add func(*httpapi.Operations)) { o.addOperations = add }
 
 // OnlyAuthenticate signs a request in and nothing more.
 func OnlyAuthenticate(a *App) func(http.Handler) http.Handler { return a.auth.Authenticate() }

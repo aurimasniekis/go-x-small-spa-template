@@ -11,13 +11,11 @@ import (
 	"log/slog"
 	"net/http"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/aurimasniekis/go-x/audit"
-	"github.com/aurimasniekis/go-x/auth/rbac"
 	"github.com/aurimasniekis/go-x/auth/webapi"
 	"github.com/aurimasniekis/go-x/mcpserver"
 	"github.com/aurimasniekis/go-x/sqlitedb"
@@ -92,15 +90,7 @@ func enabled(v settings.MCPValues, t mcpserver.Tool) bool {
 // permitted offers a signed-in caller the tools its token has the permission
 // for, and those that need none. It also runs before every call.
 func permitted(ctx context.Context, permission string) bool {
-	p, ok := webapi.PrincipalFrom(ctx)
-	if !ok {
-		return false
-	}
-	if permission == "" {
-		return true
-	}
-	object, action, ok := strings.Cut(permission, ":")
-	return ok && p.Can(rbac.Permission{Object: object, Action: action})
+	return httpapi.Authorize(ctx, permission) == nil
 }
 
 // offered narrows that to what the settings leave on.
