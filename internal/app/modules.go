@@ -145,7 +145,19 @@ func (a *App) auditStorage() storage.Category {
 		if err != nil {
 			return due, err
 		}
+		all := due.Count
 		due.Count, err = a.Store.Chain.Prune(ctx, before)
+		if err != nil {
+			// Stopped between two batches: the size is that of what went. Prune
+			// cuts from the oldest, so what was due and stayed comes first now.
+			var stayed int64
+			serr := a.Store.Read().QueryRowContext(context.WithoutCancel(ctx), "SELECT coalesce(sum(size), 0) FROM (SELECT "+
+				auditBytes()+" AS size FROM audit_events ORDER BY seq LIMIT ?)", all-due.Count).Scan(&stayed)
+			if due.Bytes -= stayed; serr != nil {
+				due.Bytes = 0 // unknown, so claim nothing
+			}
+			err = errors.Join(err, serr)
+		}
 		return due, err
 	}
 	return c

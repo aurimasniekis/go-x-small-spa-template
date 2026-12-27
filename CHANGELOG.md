@@ -8,7 +8,8 @@ First version.
 
 - A write has to say whose it is. `store.Tx` refuses a context that names
   neither the caller of a request nor, with `store.System` or
-  `store.Unconfirmed`, the server's own work. Before, it wrote.
+  `store.Unconfirmed`, the server's own work. The context of a job or a
+  module's worker says so already.
 - A storage cleanup is recorded in the audit log also when the caller hangs up,
   and when a removal fails halfway: the entry says what was removed and has
   `incomplete`.

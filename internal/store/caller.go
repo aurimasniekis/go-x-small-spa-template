@@ -32,6 +32,10 @@ type (
 	unconfirmedKey struct{}
 )
 
+// publicAdvice is for the one place where following the rest of the refusal
+// does not help: a public operation has a rule and still requires nothing.
+const publicAdvice = "in a public operation, which confirms nobody, check what is allowed yourself and mark the context with store.Unconfirmed"
+
 // WithConfirm returns ctx with the way to confirm its caller. Whatever
 // authenticates a request adds it.
 func WithConfirm(ctx context.Context, c Confirm) context.Context {
@@ -80,13 +84,14 @@ func (s *Store) Tx(ctx context.Context, name string, fn func(*sqlitedb.Tx) error
 			return s.DB.Tx(ctx, name, fn)
 		}
 		return fmt.Errorf("store: %s: the context does not say who writes: in a request, pass on the context of the operation "+
-			"(httpapi.Add) or the one terralink.Allow returns; for the server's own work, mark it with store.System or store.Unconfirmed", name)
+			"(httpapi.Add) or the one terralink.Allow returns; for the server's own work, mark it with store.System or store.Unconfirmed; "+
+			publicAdvice, name)
 	}
 	confirm, _ := ctx.Value(confirmKey{}).(Confirm)
 	need, required := ctx.Value(requireKey{}).([]rbac.Permission)
 	if confirm == nil || !required {
 		return fmt.Errorf("store: %s: no way to tell whether the caller may make this change: declare the operation with "+
-			"httpapi.Add and a rule, or in a TerraLink handler go on with the context terralink.Allow returns", name)
+			"httpapi.Add and a rule, or in a TerraLink handler go on with the context terralink.Allow returns; "+publicAdvice, name)
 	}
 	err := s.DB.Tx(ctx, name, func(tx *sqlitedb.Tx) error {
 		if err := confirm(ctx, tx, need); err != nil {

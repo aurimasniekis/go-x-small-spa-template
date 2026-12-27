@@ -41,7 +41,7 @@ func TestTxNeedsToKnowWhoWrites(t *testing.T) {
 			if tc.allowed {
 				return
 			}
-			for _, name := range []string{"httpapi.Add", "terralink.Allow", "store.System", "store.Unconfirmed"} {
+			for _, name := range []string{"httpapi.Add", "terralink.Allow", "store.System", "store.Unconfirmed", "public operation"} {
 				if !strings.Contains(err.Error(), name) {
 					t.Errorf("%q does not name %s", err, name)
 				}
