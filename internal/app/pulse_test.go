@@ -412,7 +412,10 @@ func TestPulseSubjectPrefix(t *testing.T) {
 	p.admin.Want(http.StatusOK, "POST", "/api/v1/pulse/test", nil, nil)
 	p.event("carol")
 	p.until("the event to be given up", func(st publish.PulseStatus) bool { return st.Dead == 1 })
-	p.admin.Put(http.StatusOK, path, body("evt."+config.Name), nil)
+	// Only the prefix: new credentials would connect anew.
+	corrected := body("evt." + config.Name)
+	delete(corrected, "credentials")
+	p.admin.Put(http.StatusOK, path, corrected, nil)
 	p.until("the error to go", func(st publish.PulseStatus) bool { return st.State == publish.PulseConnected && st.Error == "" })
 }
 
