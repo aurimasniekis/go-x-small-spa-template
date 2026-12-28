@@ -70,6 +70,17 @@ test('a time is typed, shown and kept as the same instant in another zone than t
   await save()
   expect(await stored()).toBe('2030-10-27T01:30:00Z')
 
+  // Partly filled is neither sent nor taken as empty: the dialog says so.
+  await open()
+  await field.focus()
+  await field.press('Delete')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(field).toHaveAttribute('aria-invalid', 'true')
+  await expect(dialog).toBeVisible()
+  expect(await stored()).toBe('2030-10-27T01:30:00Z')
+  await dialog.getByRole('button', { name: 'Cancel' }).click()
+  await page.getByRole('alertdialog').or(dialog).waitFor({ state: 'hidden' })
+
   // Emptied is no time.
   await open()
   await dialog.getByRole('button', { name: 'Clear date and time' }).click()

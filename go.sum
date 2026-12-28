@@ -32,8 +32,8 @@ github.com/aurimasniekis/go-x/backoff v0.2.0 h1:yXrxMitNe1Lm8tPmDYpLQiqJZIkCzcKJ
 github.com/aurimasniekis/go-x/backoff v0.2.0/go.mod h1:pN8cPaAjmcUgV96HxFhB/tXgDGfi00NQ2KQbvHKs18c=
 github.com/aurimasniekis/go-x/buildinfo v0.1.0 h1:9Iao6zqPo7pBTqsJHmkcP39mtFeZYSFsitxf2ZxhzHw=
 github.com/aurimasniekis/go-x/buildinfo v0.1.0/go.mod h1:Ckx8dvktYao3wGaj0vuY5weQliZ79XKXOfuW4xUbHGc=
-github.com/aurimasniekis/go-x/changefeed v0.3.0 h1:Z6TH4XMaxFILWE9jAnUSRftiI189zRDk/J9aWjSdBtE=
-github.com/aurimasniekis/go-x/changefeed v0.3.0/go.mod h1:H/qVoSOXgqVR+jhb60ySklyyyM+mQBhj16ci9PItDeY=
+github.com/aurimasniekis/go-x/changefeed v0.4.0 h1:d6a3elQrCefNZcjcjx+DMeRpU08slogJOAT42CZlc+k=
+github.com/aurimasniekis/go-x/changefeed v0.4.0/go.mod h1:WEc04iJXVyBPR6EoHgVR/vw/yOhcBB1Q+AeP73AvFpg=
 github.com/aurimasniekis/go-x/cli v0.2.0 h1:NzQXoRlavl3HBlK2S2hhAl8qrv30ERN2lFnvD01iqMo=
 github.com/aurimasniekis/go-x/cli v0.2.0/go.mod h1:ePjw+13yVQcSeEGKTMU0sBNwIPKrPCHnVaf6Rt+IKbU=
 github.com/aurimasniekis/go-x/clock v0.1.1 h1:HVF7jt4fr1pIG0m5IPcZpwvBShqr/v56zviOgPkmui4=
@@ -82,8 +82,8 @@ github.com/aurimasniekis/go-x/sqlkeystore v0.2.0 h1:n/6AJlJD6P+N8gOUI6O7seeG9x2k
 github.com/aurimasniekis/go-x/sqlkeystore v0.2.0/go.mod h1:CHpv5ZXpIVkL7N99rF05uxrMuOT4Lwh4UVq5omXnGVU=
 github.com/aurimasniekis/go-x/sqlmigrate v0.3.0 h1:cCUamZ5iuxHlTuL8gpnoAk1dLOVieTh3MlTQ1UKZ6Lw=
 github.com/aurimasniekis/go-x/sqlmigrate v0.3.0/go.mod h1:MIiTncBTUhU5dbMXa3rKdCMe+M2BDwwMiEzUTucBtB0=
-github.com/aurimasniekis/go-x/sse v0.1.0 h1:lbS4c3GM2hzE0Qr7eCyQUlIzzoKEYhaHU9HKvW5rgd0=
-github.com/aurimasniekis/go-x/sse v0.1.0/go.mod h1:vA+zW3eYIT+R3fPyp0tE36KbmxDN7hTdqOzcfI+rbE8=
+github.com/aurimasniekis/go-x/sse v0.1.1 h1:CH+gXOa0+TnerwaCOnQvezIgY/pe9Cj4aW9LsPVJUxo=
+github.com/aurimasniekis/go-x/sse v0.1.1/go.mod h1:OTWece5gEfOCbithBya1h2pFZOorcHHQ6ZMc+OadhHo=
 github.com/aurimasniekis/go-x/ulid v0.3.0 h1:hSEjGXZudPB0/HEwufEMtfFFecrnSivKnp/f3HF79MU=
 github.com/aurimasniekis/go-x/ulid v0.3.0/go.mod h1:H4cYmZBfLasMW2SiXcs8coroj5xrpennzc1MJ+sKqGg=
 github.com/aurimasniekis/go-x/webhook v0.2.0 h1:sTvcs6mYdl716yk75iEvtamr8gaOdPsqBHZKwvOcEq8=

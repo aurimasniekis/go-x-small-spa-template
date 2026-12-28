@@ -6,6 +6,22 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Takes ts-x-ui 0.5.0 and go-x `changefeed` v0.4.0. A page now asks for the
+  changes of the last seconds when it loads, instead of missing them. The
+  `position` of such a stream also has `latest`, so the interface knows which
+  changes are replayed. A partly filled date or time field is no longer sent as
+  an empty one: the form says so at the field. **An application made from the
+  template has to:**
+  - Set `@aurimasniekis/ts-x-ui` to 0.5.0 in `web/package.json` and in
+    `minimumReleaseAgeExclude` of `web/pnpm-workspace.yaml`, and install.
+  - Raise `github.com/aurimasniekis/go-x/changefeed` to v0.4.0.
+  - In its own code, call `holdIncomplete(form)` before it sends from a form of
+    its own with a date, time or number in it. It is for a form that does not use
+    `FormRoot` or `SectionForm`. Check `replayed` before a toast or a sound for a
+    live change.
+  - Read the changelog of ts-x-ui 0.5.0 for the rest. Toasts are drawn into the
+    body now, so CSS that reaches them through an element around `<Toaster />`
+    no longer matches.
 - **Changes of the last seconds.** `GET /changes?live=1&within=S` also sends
   the changes of the last S seconds before the live ones, so a change made
   between a page's data request and its stream is not missed. See live changes
