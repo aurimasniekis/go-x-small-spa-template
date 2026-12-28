@@ -12,7 +12,7 @@ First version.
   `GET /features` has `stops_webhooks`. A migration fills in the creators that
   the audit log still has; see webhooks and accounts in
   `docs/integration-contracts.md`. Check the other webhooks by hand, and those of
-  accounts that are disabled already. The interface shows the new fields once
+  accounts that are disabled or deleted already. The interface shows the new fields once
   ts-x-ui does. **An application made from the template has to:**
   - If it disables or deletes accounts in code of its own, do it through
     `identity.Users`.

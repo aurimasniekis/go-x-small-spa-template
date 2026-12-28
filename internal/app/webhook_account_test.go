@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/publish"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
 const deadURL = "http://127.0.0.1:9/hook"
@@ -148,6 +150,49 @@ func TestWebhooksStayWhenAccountKeepsAccess(t *testing.T) {
 	state(t, admin, unknown, true, "")
 }
 
+func TestLaterChangesOfADisabledAccountsWebhook(t *testing.T) {
+	s := apptest.New(t)
+	admin := s.Admin()
+	bob, asBob := adminNamed(s, admin, "bob")
+	mine := named(t, asBob, "Bob's", nil)
+
+	setAccount(admin, bob, map[string]any{"disabled": true})
+	// A form opened before must not save over the change.
+	if got := hookNow(t, admin, mine.ID); got.Version <= mine.Version {
+		t.Errorf("version %d, was %d", got.Version, mine.Version)
+	}
+	put(admin, mine, false)
+	state(t, admin, mine, false, "account_disabled")
+	// Saving the disabled account again is not another end of its access.
+	put(admin, mine, true)
+	setAccount(admin, bob, map[string]any{"disabled": true})
+	state(t, admin, mine, true, "")
+}
+
+func TestWebhooksFollowTheirAccountWhileModuleIsOff(t *testing.T) {
+	s := apptest.New(t)
+	admin := s.Admin()
+	bob, asBob := adminNamed(s, admin, "bob")
+	mine := named(t, asBob, "Bob's", nil)
+
+	s.Reconfigure(func(c *config.Config) { c.Features.Webhooks = false })
+	setAccount(s.Admin(), bob, map[string]any{"disabled": true})
+	s.Reconfigure(func(c *config.Config) { c.Features.Webhooks = true })
+	state(t, s.Admin(), mine, false, "account_disabled")
+}
+
+func TestOnlyAUserIsAWebhooksCreator(t *testing.T) {
+	s := apptest.New(t)
+	named(t, s.Admin(), "Admin's", nil) // lets the server send to deadURL
+	h, _, err := s.Webhooks.Create(store.System(t.Context(), "test"), publish.WebhookInput{Name: "The server's", URL: deadURL, Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if by := hookNow(t, s.Admin(), h.ID).CreatedBy; by != nil {
+		t.Errorf("created by %+v, want unknown", by)
+	}
+}
+
 func TestAccountStaysWhenWebhookEntryFails(t *testing.T) {
 	s := apptest.New(t)
 	admin := s.Admin()
@@ -178,6 +223,10 @@ func TestWebhookCreatorsFromAuditLog(t *testing.T) {
 	bob, asBob := adminNamed(s, admin, "bob")
 	known := named(t, asBob, "Known", nil)
 	lost := named(t, asBob, "Lost", nil)
+	bySystem := named(t, asBob, "By the system", nil)
+	refused := named(t, asBob, "Refused", nil)
+	exec(t, s, "UPDATE audit_events SET actor_kind = 'system' WHERE action = 'webhook.create' AND target_name = 'By the system'")
+	exec(t, s, "UPDATE audit_events SET outcome = 'denied' WHERE action = 'webhook.create' AND target_name = 'Refused'")
 	exec(t, s, "DELETE FROM audit_events WHERE action = 'webhook.create' AND target_name = 'Lost'")
 	for _, column := range []string{"created_by", "created_by_name", "disabled_reason"} {
 		exec(t, s, "ALTER TABLE webhooks DROP COLUMN "+column)
@@ -191,6 +240,11 @@ func TestWebhookCreatorsFromAuditLog(t *testing.T) {
 	}
 	if by := hookNow(t, admin, lost.ID).CreatedBy; by != nil {
 		t.Errorf("lost: created by %+v", by)
+	}
+	for _, w := range []publish.Webhook{bySystem, refused} {
+		if by := hookNow(t, admin, w.ID).CreatedBy; by != nil {
+			t.Errorf("%s: created by %+v, want unknown", w.Name, by)
+		}
 	}
 	state(t, admin, known, true, "")
 	setAccount(admin, bob, map[string]any{"disabled": true})

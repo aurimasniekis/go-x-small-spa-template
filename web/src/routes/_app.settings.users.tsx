@@ -42,7 +42,7 @@ function Users() {
         open={asked?.kind === 'disable'}
         onOpenChange={close}
         title={`Disable ${name}?`}
-        description="They are signed out and their API tokens stop working for good. After you enable the account again, they need new tokens."
+        description="They are signed out and their API tokens stop working for good. The webhooks they added are turned off. After you enable the account again, they need new tokens, and the webhooks stay off until somebody turns them on."
         confirmLabel="Disable"
         onConfirm={() => setDisabled.mutateAsync({ id: asked!.user.id, disabled: true })}
       />

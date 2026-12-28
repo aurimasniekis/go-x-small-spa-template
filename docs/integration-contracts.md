@@ -150,12 +150,13 @@ the reason. Losing the permission for webhooks, a password reset and a two-facto
 reset change nothing. `GET /features` has `stops_webhooks: true`.
 
 With Terraform, a webhook turned off like this shows as drift, and applying a
-configuration that has `enabled = true` turns it on again. Look at the plan.
+configuration turns it on again unless it has `enabled = false`. Look at the plan.
 
 Webhooks from before this was kept have their creator from the audit log, as far
 as it still had the entry. Those without one are never turned off like this, and
-neither are those of an account that was already disabled at the upgrade, until it
-is deleted. Check them by hand.
+neither are those of an account that was already deleted at the upgrade. Those of
+an account that was already disabled then stay on until it is deleted. Check them
+by hand.
 
 ### Webhook deliveries
 
