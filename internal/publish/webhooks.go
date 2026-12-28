@@ -350,15 +350,14 @@ func (w *Webhooks) Create(ctx context.Context, in WebhookInput) (h Webhook, secr
 	return h, secret, err
 }
 
-// redactURL keeps the origin and path of a URL for the audit log, not its
-// query, which may hold a token.
+// redactURL keeps only the scheme and host of an address for the audit log:
+// a credential may be in its path, its query or its user info.
 func redactURL(s string) string {
 	u, err := url.Parse(s)
 	if err != nil {
 		return ""
 	}
-	u.RawQuery, u.Fragment, u.User = "", "", nil
-	return u.String()
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 }
 
 // Update changes a webhook that check, which may be nil, accepts.

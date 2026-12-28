@@ -12,6 +12,7 @@ First version.
   removed nothing. **An application made from the template has to** use
   `store.Change.Stopped` where it set `Refused`; it now records any error
   there, not only a refusal.
+- The audit log names only the scheme and host of a webhook's address.
 - Takes ts-x-ui 0.5.0 and go-x `changefeed` v0.4.0. A page now asks for the
   changes of the last seconds when it loads, instead of missing them. The
   `position` of such a stream also has `latest`, so the interface knows which

@@ -3,7 +3,6 @@ package app_test
 import (
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -64,8 +63,8 @@ func TestWebhookSendingIsAudited(t *testing.T) {
 		if ev.Outcome != "success" || ev.Target.ID != w.ID || ev.Details["delivery_id"] != d.ID || ev.Details["event_id"] != d.EventID {
 			t.Errorf("%s: %+v", action, ev)
 		}
-		if url, _ := ev.Details["url"].(string); !strings.HasSuffix(url, "/hook") {
-			t.Errorf("%s: url %q", action, url)
+		if url, _ := ev.Details["url"].(string); url != target.URL {
+			t.Errorf("%s: url %q, want only the scheme and host %q", action, url, target.URL)
 		}
 	}
 	if calls.Load() != 2 {
