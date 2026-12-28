@@ -33,6 +33,12 @@ prints an example file, and all variables are in the
 Set `STARTER_HTTP_EXTERNAL_URL` to the address people open when the server is
 behind a reverse proxy.
 
+A proxy that compresses answers must keep their ETag, or saving fails with 428.
+A proxy may change the tag, to a weak one or with a coding, and saving still
+works. Envoy removes a strong ETag when it compresses an answer. Set
+`weaken_etag_on_compress` to true in the compressor's `response_direction_config`
+to keep it, as a weak tag.
+
 ## Back it up
 
 ```sh
