@@ -124,6 +124,10 @@ the caller may not go on; both then have `incomplete`. A caller refused before
 anything went has a `denied` `storage.cleanup` without details. A start with no
 result means that the server stopped, or could not write the result.
 
+A cleanup of the audit log keeps the newest event, which is then its own start.
+The event that was newest before goes too when it is old enough, and a dry run
+counts it.
+
 ### Webhook deliveries
 
 go-x `webhook` sends them, within the limits and network rules of the webhook
