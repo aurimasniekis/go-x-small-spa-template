@@ -6,6 +6,23 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Takes ts-x-ui 0.4.0. Read its changelog from 0.2.0 on for what behaves
+  differently. **An application made from the template has to:**
+  - **Check its time zone.** With a zone under Settings, General, every time is
+    now shown in it, and times typed into date and time fields are read in it.
+    Values already stored are not changed. Without a zone nothing differs. See
+    [Time zone](docs/getting-started.md#time-zone).
+  - Set `@aurimasniekis/ts-x-ui` to 0.4.0 in `web/package.json` and in
+    `minimumReleaseAgeExclude` of `web/pnpm-workspace.yaml`, and install.
+  - In its own code, follow the breaking changes of the library: `timeZones()`
+    takes the values you have, date and time inputs have no `defaultValue` and
+    count `step` from zero, an `overflow` of its own belongs on `<body>`, and
+    there are changes for adapters and guards of its own.
+  - A stored table layout can now have `spareWidth`. The preferences of the
+    server take it as they are.
+  - The server already accepts zones under their current names, also in the
+    image. CI now checks the image for it.
+  - Signing in again after a session ended leaves no "sign in" error.
 - An open resource form saves with the version it was opened with. Before, on
   the page of a resource, a change made elsewhere in the meantime was
   overwritten without a word. Now the save is refused, the form says so and
