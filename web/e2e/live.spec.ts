@@ -3,6 +3,10 @@ import { expect, signIn, test } from './fixtures'
 // The change stream opens after the page asked for its data. It asks for the
 // changes in between with `within`, so nothing is fetched a second time. The
 // server is its own: a change of a moment ago is fetched again, as it should.
+// The server records its first administrator as a `user` change seconds before,
+// and the stream replays it. So the test holds only while the first page shows
+// no accounts. An application whose first page lists users has to open another
+// page here.
 test.use({ serverName: 'live' })
 test('a page load asks for recent changes and fetches nothing twice', async ({ page }) => {
   await signIn(page)
