@@ -107,6 +107,8 @@ type Pulse struct {
 	// turn is held from reading the settings until they are applied, so that
 	// older settings never replace newer ones.
 	turn chan struct{}
+	// again is held while an event is queued again.
+	again sync.Mutex
 
 	mu       sync.Mutex
 	enabled  bool
@@ -206,6 +208,11 @@ func (s sender) send(ctx context.Context, m outbox.Message) error {
 	err := s.p.sw.Publish(ctx, m)
 	s.p.mu.Lock()
 	defer s.p.mu.Unlock()
+	// A publish that is not permitted only times out; the server's report says
+	// why.
+	if err != nil && denies(s.p.denied, m.Subject) {
+		err = fmt.Errorf("%s: %w", s.p.denied, err)
+	}
 	// An event whose subject is not valid says nothing about the connection or
 	// the settings as they are now. A stored prefix that is wrong is named by
 	// Status.
@@ -240,8 +247,12 @@ func (s sender) send(ctx context.Context, m outbox.Message) error {
 // Pulse that is out of reach looks the same.
 func answered(err error, denied, subject string) bool {
 	var api *jetstream.APIError
-	return errors.Is(err, jetstream.ErrNoStreamResponse) || errors.As(err, &api) ||
-		strings.Contains(denied, `Publish to "`+subject+`"`)
+	return errors.Is(err, jetstream.ErrNoStreamResponse) || errors.As(err, &api) || denies(denied, subject)
+}
+
+// denies says whether a permission violation is about publishing this subject.
+func denies(violation, subject string) bool {
+	return strings.Contains(violation, `Publish to "`+subject+`"`)
 }
 
 // cut shortens an error as the outbox does before it stores one, so that the

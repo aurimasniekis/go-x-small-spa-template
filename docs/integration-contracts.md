@@ -83,7 +83,9 @@ Pulse is on. A change made while it is off is never published.
   event's ID and subject (`outbox: publish failed, will retry`). Best change
   what Pulse refuses it for, such as a stream that does not cover the subject,
   or credentials that may not publish it. It is then sent at its next attempt
-  and the others follow. If that cannot be done, give the event up.
+  and the others follow. If that cannot be done, give the event up. A refusal
+  can also pass by itself, such as a full stream or a short restart, so wait
+  first when it may.
 - **The refused event.** `refused` in the status names the first waiting event
   while Pulse is connected and refuses it: an answer that says no, such as no
   stream, a full stream or a missing permission. Silence is not a refusal,
@@ -104,9 +106,10 @@ Pulse is on. A change made while it is off is never published.
   the audit log, queues it anew, as long as the retention has not removed it.
   It takes its old place, so it is normally first again and **holds back the
   others until it is sent or given up**. Pulse drops repeats by ID for two
-  minutes only. The audit log has `pulse_event.send_again`; this entry is
-  written first, so after a stop at that moment the event can still be given
-  up: ask again.
+  minutes only. While it waits, `last_error` still starts with `given up:` until
+  the next attempt. The audit log has `pulse_event.send_again`. This entry says
+  that it was asked for: it is written first, so after a stop or a failure at
+  that moment the event is still given up. Ask again.
 - **Size.** The outbox has no limit of attempts, age or size for waiting events:
   it grows with the changes made while they cannot be sent.
 

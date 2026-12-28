@@ -129,6 +129,9 @@ func TestPulseGiveUp(t *testing.T) {
 		st.Error != r.Error || st.LastError != r.Error || st.Pending != 3 || st.Dead != 0 {
 		t.Fatalf("status of a refused event: %+v %+v", st, r)
 	}
+	if !strings.Contains(r.Error, "permissions violation") {
+		t.Errorf("the error does not say why: %q", r.Error)
+	}
 	p.retryNow()
 	if again := p.refused().Refused; !again.Since.Equal(r.Since) {
 		t.Errorf("since moved from %s to %s", r.Since, again.Since)
@@ -201,7 +204,27 @@ WHEN NEW.action = 'pulse_event.give_up' BEGIN SELECT RAISE(ABORT, 'full'); END`)
 	// Sent again, it is the first one and refused as before.
 	reader.Want(http.StatusForbidden, "POST", eventURL(blockedID, "send-again"), nil, nil)
 	p.admin.Want(http.StatusNotFound, "POST", eventURL("evt_unknown", "send-again"), nil, nil)
-	p.admin.Want(http.StatusOK, "POST", eventURL(blockedID, "send-again"), nil, nil)
+	// Two at once: one of them queues it. The writer is held so that both have
+	// arrived before either writes.
+	var asked sync.WaitGroup
+	if err := p.s.Store.DB.Tx(t.Context(), "test.hold", func(*sqlitedb.Tx) error {
+		for i, c := range admins {
+			asked.Go(func() {
+				res := c.Do(context.Background(), "POST", eventURL(blockedID, "send-again"), nil, nil)
+				_ = res.Body.Close()
+				codes[i] = res.StatusCode
+			})
+		}
+		time.Sleep(500 * time.Millisecond)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	asked.Wait()
+	slices.Sort(codes)
+	if !slices.Equal(codes, []int{http.StatusOK, http.StatusNotFound}) {
+		t.Fatalf("sent again twice at once: %v", codes)
+	}
 	if st := p.refused(); st.Refused.ID != blockedID || st.Pending != 1 || st.Dead != 0 {
 		t.Fatalf("sent again: %+v", st)
 	}
@@ -213,6 +236,78 @@ WHEN NEW.action = 'pulse_event.give_up' BEGIN SELECT RAISE(ABORT, 'full'); END`)
 	if len(log.Items) != 1 {
 		t.Fatalf("audit log of sending again: %+v", log.Items)
 	}
+}
+
+// postpone keeps the relay from trying the waiting events again.
+func (p *pulseTest) postpone() {
+	p.t.Helper()
+	if _, err := p.s.Store.Write().ExecContext(p.t.Context(), `UPDATE event_outbox SET next_attempt_at = ?
+WHERE published_at IS NULL AND dead_at IS NULL`, int64(1)<<62); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+// With nothing behind it, no later event clears what was noted about the one
+// that is given up.
+func TestPulseGiveUpOnlyEvent(t *testing.T) {
+	p := newPulseTest(t)
+	p.put(true, p.restricted())
+	p.s.Work()
+	p.state(publish.PulseConnected)
+	p.block()
+	before := p.refused().Refused.Since
+	var st publish.PulseStatus
+	p.admin.Want(http.StatusOK, "POST", eventURL(blockedID, "give-up"), nil, &st)
+	if st.State != publish.PulseConnected || st.Error != "" || st.LastError != "" || st.Refused != nil {
+		t.Fatalf("after giving up the only event: %+v", st)
+	}
+	p.admin.Want(http.StatusOK, "POST", eventURL(blockedID, "send-again"), nil, nil)
+	if since := p.refused().Refused.Since; !since.After(before) {
+		t.Errorf("since is %s: the refusals before giving up still count", since)
+	}
+}
+
+// What one user was refused says nothing about another.
+func TestPulseGiveUpAfterNewCredentials(t *testing.T) {
+	p := blocked(t)
+	p.postpone()
+	p.put(true, p.restricted())
+	st := p.until("the new connection", func(st publish.PulseStatus) bool { return st.State == publish.PulseConnected })
+	if st.Refused != nil {
+		t.Fatalf("with new credentials: %+v", st.Refused)
+	}
+	p.admin.Want(http.StatusServiceUnavailable, "POST", eventURL(blockedID, "give-up"), nil, nil)
+}
+
+// A refusal from before a lost connection is not offered after it.
+func TestPulseGiveUpAfterLostConnection(t *testing.T) {
+	p := blocked(t)
+	p.postpone()
+	p.link.down()
+	p.until("the loss", func(st publish.PulseStatus) bool { return strings.Contains(st.Error, "is lost") })
+	p.link.up()
+	st := p.until("the connection", func(st publish.PulseStatus) bool {
+		return st.State == publish.PulseConnected || strings.HasPrefix(st.Error, "nats: permissions violation")
+	})
+	if st.Refused != nil {
+		t.Fatalf("after a lost connection: %+v", st.Refused)
+	}
+	p.admin.Want(http.StatusServiceUnavailable, "POST", eventURL(blockedID, "give-up"), nil, nil)
+}
+
+// An older event, such as one sent again, goes ahead of the refused one.
+func TestPulseGiveUpNotFirstAnyMore(t *testing.T) {
+	p := blocked(t)
+	p.postpone()
+	if _, err := p.s.Store.Write().ExecContext(t.Context(), `UPDATE event_outbox SET created_at = 1
+WHERE id = (SELECT id FROM event_outbox WHERE id <> ? AND published_at IS NULL ORDER BY created_at, rowid LIMIT 1)`,
+		blockedID); err != nil {
+		t.Fatal(err)
+	}
+	if st := p.status(); st.Refused != nil {
+		t.Fatalf("offered although another event is first: %+v", st.Refused)
+	}
+	p.admin.Want(http.StatusConflict, "POST", eventURL(blockedID, "give-up"), nil, nil)
 }
 
 // Silence is no refusal: the event stays, and the answer does not say that it

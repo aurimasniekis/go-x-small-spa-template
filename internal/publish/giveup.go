@@ -103,21 +103,26 @@ func (p *Pulse) gone(id string) {
 // oldest then, so the later ones wait for it again.
 //
 // The outbox cannot do this inside a transaction. The request is recorded
-// first: after a stop in between, the log has it, the event is still given up,
-// and asking again works.
+// first: after a stop or a failure in between, the log has it, the event is
+// still given up, and asking again works.
 func (p *Pulse) SendAgain(ctx context.Context, id string) (PulseStatus, error) {
+	// One at a time: the second of two must no longer find the event, and
+	// record nothing.
+	p.again.Lock()
+	defer p.again.Unlock()
 	missing := apperr.New(apperr.CodeNotFound, "no given up event has this ID; it may be waiting again, or removed by the retention")
-	var subject string
-	err := p.st.Read().QueryRowContext(ctx, `SELECT subject FROM event_outbox WHERE id = ? AND dead_at IS NOT NULL`, id).Scan(&subject)
-	if errors.Is(err, sql.ErrNoRows) {
-		return PulseStatus{}, missing
-	}
-	if err != nil {
-		return PulseStatus{}, err
-	}
-	if err := p.st.Tx(ctx, eventKind+".send_again", func(tx *sqlitedb.Tx) error {
+	err := p.st.Tx(ctx, eventKind+".send_again", func(tx *sqlitedb.Tx) error {
+		var subject string
+		err := tx.QueryRowContext(ctx, `SELECT subject FROM event_outbox WHERE id = ? AND dead_at IS NOT NULL`, id).Scan(&subject)
+		if errors.Is(err, sql.ErrNoRows) {
+			return missing
+		}
+		if err != nil {
+			return err
+		}
 		return p.st.Record(ctx, tx, store.Change{Kind: eventKind, Action: "send_again", ID: id, Name: subject})
-	}); err != nil {
+	})
+	if err != nil {
 		return PulseStatus{}, err
 	}
 	// Recorded, so it is done also for a caller who has left.

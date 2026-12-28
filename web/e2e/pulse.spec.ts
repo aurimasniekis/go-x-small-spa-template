@@ -8,9 +8,11 @@ test.use({ serverName: 'pulse', refusals: /status of 503/ })
 test('an event that Pulse refuses is given up after a question', async ({ page }) => {
   const refused = { id: 'evt_1', subject: 'evt.starter.user.created', error: 'no response from stream', since: new Date().toISOString() }
   const status = { state: 'connected', url: 'tls://pulse.example.com:4222', pending: 3, published: 5, dead: 0 }
+  // While Pulse refuses, the server has the same text in three places.
+  const refusing = { ...status, state: 'error', error: refused.error, last_error: refused.error, refused }
   let waits = true
   let connected = false
-  await page.route('**/api/v1/pulse/status', (route) => route.fulfill({ json: waits ? { ...status, refused } : { ...status, pending: 2, dead: 1 } }))
+  await page.route('**/api/v1/pulse/status', (route) => route.fulfill({ json: waits ? refusing : { ...status, pending: 2, dead: 1 } }))
   await page.route('**/api/v1/pulse/events/evt_1/give-up', async (route) => {
     expect(route.request().method()).toBe('POST')
     expect(route.request().headers()['x-csrf-token']).toBeTruthy()
@@ -27,6 +29,7 @@ test('an event that Pulse refuses is given up after a question', async ({ page }
   await page.goto('/settings/pulse')
   const give = page.getByRole('button', { name: 'Give up this event' })
   await expect(page.getByText('2 events wait behind it.')).toBeVisible()
+  await expect(page.getByText(refused.error)).toHaveCount(1)
   await goodPage(page)
   await picture(page, 'pulse-refused')
   await give.click()
