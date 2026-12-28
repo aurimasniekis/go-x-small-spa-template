@@ -11,7 +11,7 @@ First version.
   - **Check its time zone.** With a zone under Settings, General, every time is
     now shown in it, and times typed into date and time fields are read in it.
     Values already stored are not changed. Without a zone nothing differs. See
-    [Time zone](docs/getting-started.md#time-zone).
+    Time zone in `docs/getting-started.md`.
   - Set `@aurimasniekis/ts-x-ui` to 0.4.0 in `web/package.json` and in
     `minimumReleaseAgeExclude` of `web/pnpm-workspace.yaml`, and install.
   - In its own code, follow the breaking changes of the library: `timeZones()`
