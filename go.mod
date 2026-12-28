@@ -33,7 +33,7 @@ require (
 	github.com/aurimasniekis/go-x/metrics v0.2.0
 	github.com/aurimasniekis/go-x/natsoutbox v0.2.0
 	github.com/aurimasniekis/go-x/netpolicy v0.3.2
-	github.com/aurimasniekis/go-x/outbox v0.4.0
+	github.com/aurimasniekis/go-x/outbox v0.5.0
 	github.com/aurimasniekis/go-x/pubsub v0.1.0
 	github.com/aurimasniekis/go-x/ratelimit v0.3.0
 	github.com/aurimasniekis/go-x/redact v0.1.2

@@ -196,4 +196,19 @@ func AddPulse(ops *Operations, p *publish.Pulse) {
 	Add(ops, huma.Operation{OperationID: "test-pulse", Method: http.MethodPost, Path: "/pulse/test", Summary: "Connect to Pulse again with the stored settings",
 		Description: "Publishes nothing.", Tags: tags}, Can(identity.SettingsManage),
 		func(ctx context.Context, _ *struct{}) (*Body[publish.PulseStatus], error) { return BodyOf(p.Test(ctx)) })
+	Add(ops, huma.Operation{OperationID: "give-up-pulse-event", Method: http.MethodPost, Path: "/pulse/events/{id}/give-up", Summary: "Give up the event that Pulse refuses",
+		Description: "Takes only the event that the status names in `refused`; the ones behind it are then sent. " +
+			"409 when another event is first in the queue; 503 while this one is first and not refused, such as while Pulse is out of reach. " +
+			"An earlier attempt may have reached Pulse, so a given up event may have been delivered.",
+		Tags: tags, Extensions: map[string]any{"x-mcp-class": "destructive"}}, Can(identity.SettingsManage),
+		func(ctx context.Context, in *ByID) (*Body[publish.PulseStatus], error) {
+			return BodyOf(p.GiveUp(ctx, in.ID))
+		})
+	Add(ops, huma.Operation{OperationID: "send-pulse-event-again", Method: http.MethodPost, Path: "/pulse/events/{id}/send-again", Summary: "Queue a given up event again",
+		Description: "The ID is in the audit log. The event is normally first in the queue again, " +
+			"and holds back the others until it is sent or given up. 404 when no given up event has the ID.",
+		Tags: tags}, Can(identity.SettingsManage),
+		func(ctx context.Context, in *ByID) (*Body[publish.PulseStatus], error) {
+			return BodyOf(p.SendAgain(ctx, in.ID))
+		})
 }

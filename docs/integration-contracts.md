@@ -34,7 +34,7 @@ what is stable and why. Everything is below `/api/v1`.
 | `GET /jobs`, `POST /jobs/{name}/run` | jobs | `{name, description, interval_seconds, running, last_run_at, last_duration_ms, last_error, next_run_at, runs, failures}`; run answers 202 at once, 409 while the job is running and 503 while the server starts or stops. The next scheduled run is one interval after it. The audit log has the caller in `job.run` and what the run writes as the job. Jobs are not in the change stream: ask again while one runs |
 | `GET /storage`, `POST /storage/{category}/cleanup` | storage | `{database: {size_bytes, wal_bytes}, disk: {total_bytes, free_bytes}, categories: [{id,label,description,count,bytes,oldest_at,cleanable}], checked_at}`; cleanup takes `{older_than_days, dry_run}`, both required, and answers `{count, bytes, dry_run}` |
 | `GET /mcp-tools`, `GET /mcp-activity`, `POST /mcp` (at the root, not below the prefix) | mcp | tools come from the OpenAPI document; `POST /mcp` accepts API tokens only, never the session cookie. A `subscriptions/listen` ends with its token, checked every 30 s; a tool call already running finishes and is answered |
-| `GET /pulse/status`, `POST /pulse/test` | pulse | `{state, error, url, client_id, since, pending, published, dead, last_error}`; see [Pulse events](#pulse-events) |
+| `GET /pulse/status`, `POST /pulse/test`, `POST /pulse/events/{id}/give-up`, `POST /pulse/events/{id}/send-again` | pulse | `{state, error, url, client_id, since, pending, published, dead, last_error, refused}`, with `refused` as `{id, subject, error, since}`; all but the first need `settings:manage`; see [Pulse events](#pulse-events) |
 | `/webhooks`, `/webhooks/{id}`, `/webhooks/{id}/test`, `/webhooks/{id}/rotate-secret`, `/webhook-deliveries`, `/webhook-deliveries/{id}/retry`, `/event-types` | webhooks | versioned; create and rotate-secret answer with `secret`, which is shown only then. `event_types` of a new or changed webhook takes event names (`user.created`), the start of names followed by `.*` (`user.*`) and `*`; an empty list means every event. A change may keep names that the webhook already has and no event has now. At most 100 filters, with names of at most 255 bytes; a new or changed `url` has at most 2048 bytes and no `#fragment`. `waiting` is how many events wait to be sent or tried again; see [webhook deliveries](#webhook-deliveries) |
 | `GET /terralink` | terralink | what the Link serves, its resource types and their attributes |
 | `/resources`, `/resources/{id}` | example | the removable example: server-side `q`, `tag`, `enabled`, `sort`, `limit`, `cursor` |
@@ -79,16 +79,37 @@ Pulse is on. A change made while it is off is never published.
   up at once. `dead` counts both; they are removed after the retention time of
   finished events.
 - **One event that is refused every time**, while Pulse would take others, holds
-  back all later ones until it is given up, so for at least 7 days. The events
-  behind it wait and go out after it. The one that is refused is lost when it is
-  given up. A restart or a new connection starts the 7 days afresh, so with one
-  of these more often than that it is never given up and nothing after it is
-  sent. The status shows the error, and the server log names the event's ID and
-  subject (`outbox: publish failed, will retry`). Change what Pulse refuses it
-  for, such as a stream that does not cover the subject, or credentials that may
-  not publish it. It is then sent at its next attempt and the others follow. If
-  you wait for the 7 days instead, do not restart the server or test the
-  connection meanwhile. The application has no way to drop one waiting event.
+  back all later ones. The status shows the error, and the server log names the
+  event's ID and subject (`outbox: publish failed, will retry`). Best change
+  what Pulse refuses it for, such as a stream that does not cover the subject,
+  or credentials that may not publish it. It is then sent at its next attempt
+  and the others follow. If that cannot be done, give the event up. A refusal
+  can also pass by itself, such as a full stream or a short restart, so wait
+  first when it may.
+- **The refused event.** `refused` in the status names the first waiting event
+  while Pulse is connected and refuses it: an answer that says no, such as no
+  stream, a full stream or a missing permission. Silence is not a refusal,
+  because a Pulse that is out of reach looks the same. A missing stream is also
+  silence while something else subscribes to the subject. `refused` is not
+  stored. `since` is the first refusal of this event, and starts anew after a
+  restart or a lost connection. Until the next attempt, up to 5 minutes later,
+  the status has no `refused` then.
+- **Giving up.** `POST /pulse/events/{id}/give-up` (`settings:manage`, the
+  button on the Pulse page) takes only the event in `refused`. It is counted in
+  `dead`, the ones behind it are sent in their order, and the audit log has
+  `pulse_event.give_up` with its ID and subject. It answers 409 when the event
+  is not the first one that waits any more, and 503 while it is first and not
+  refused, or is being sent for longer than a few seconds: it still waits then.
+  **A given up event may have been delivered**: an earlier attempt that got no
+  answer may have reached Pulse.
+- **Sending it again.** `POST /pulse/events/{id}/send-again`, with the ID from
+  the audit log, queues it anew, as long as the retention has not removed it.
+  It takes its old place, so it is normally first again and **holds back the
+  others until it is sent or given up**. Pulse drops repeats by ID for two
+  minutes only. While it waits, `last_error` still starts with `given up:` until
+  the next attempt. The audit log has `pulse_event.send_again`. This entry says
+  that it was asked for: it is written first, so after a stop or a failure at
+  that moment the event is still given up. Ask again.
 - **Size.** The outbox has no limit of attempts, age or size for waiting events:
   it grows with the changes made while they cannot be sent.
 

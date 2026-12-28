@@ -133,6 +133,7 @@ type pulseTest struct {
 	account nkeys.KeyPair
 	link    *link
 	sent    chan *nats.Msg
+	watch   *nats.Subscription // fills sent
 	log     *logBuffer
 }
 
@@ -175,7 +176,7 @@ func newPulseTest(t *testing.T) *pulseTest {
 		t.Fatal(err)
 	}
 	t.Cleanup(nc.Close)
-	if _, err := nc.ChanSubscribe("evt.>", p.sent); err != nil {
+	if p.watch, err = nc.ChanSubscribe("evt.>", p.sent); err != nil {
 		t.Fatal(err)
 	}
 	if err := nc.Flush(); err != nil {

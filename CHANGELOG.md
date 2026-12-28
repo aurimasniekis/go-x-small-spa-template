@@ -6,6 +6,14 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- **Give up one event that Pulse refuses.** When the first waiting event is
+  refused while Pulse is connected, the Pulse page shows it, and who may manage
+  the settings can give it up, so that the ones behind it are sent. Two new
+  operations, `POST /pulse/events/{id}/give-up` and `.../send-again`, and
+  `refused` in the status; see Pulse events in `docs/integration-contracts.md`.
+  A given up event may have been delivered. **An application made from the
+  template has to** raise `github.com/aurimasniekis/go-x/outbox` to v0.5.0.
+- Stored Pulse addresses are shown more exactly.
 - Takes ts-x-ui 0.4.0. Read its changelog from 0.2.0 on for what behaves
   differently. **An application made from the template has to:**
   - **Check its time zone.** With a zone under Settings, General, every time is

@@ -9,7 +9,10 @@ export { ADMIN, expect, startServer }
  * test gives every file a server of its own, and fails on any error in the
  * console. That includes what the Content-Security-Policy refuses.
  */
-export const test = base.extend<{ noErrors: void }, { server: Server; serverName: string }>({
+export const test = base.extend<{ noErrors: void; refusals: RegExp }, { server: Server; serverName: string }>({
+  // What the browser itself logs for a refused request, such as a wrong
+  // password. A test that expects another status says so.
+  refusals: [/status of 4\d\d/, { option: true }],
   serverName: ['', { option: true, scope: 'worker' }],
   server: [
     async ({ serverName }, use, info) => {
@@ -21,11 +24,10 @@ export const test = base.extend<{ noErrors: void }, { server: Server; serverName
   ],
   baseURL: async ({ server }, use) => use(server.url),
   noErrors: [
-    async ({ page }, use) => {
+    async ({ page, refusals }, use) => {
       const errors: string[] = []
       page.on('pageerror', (e) => errors.push(e.message))
-      // The browser itself logs refused requests, such as a wrong password.
-      page.on('console', (m) => m.type() === 'error' && !/status of 4\d\d/.test(m.text()) && errors.push(m.text()))
+      page.on('console', (m) => m.type() === 'error' && !refusals.test(m.text()) && errors.push(m.text()))
       await use()
       expect(errors, 'errors in the browser').toEqual([])
     },

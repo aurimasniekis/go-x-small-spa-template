@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -154,10 +155,26 @@ func shownAddress(list string) string {
 	// From a text that is not a server up to the next "@", nothing is shown.
 	hidden := false
 	for _, part := range parts {
-		if userEnd(part) >= 0 {
+		at := userEnd(part)
+		cut := at >= 0
+		// An encoded "@" can be a part of a user name, so only after a real one
+		// is a path known to be a path.
+		plain := cut && part[at] == '@' && readAsServer(part, at)
+		if cut {
+			// Showing what follows would name another server. When it cannot be
+			// read, the next parts may go on from it.
+			if inPath(part) {
+				hidden = hidden || slices.ContainsFunc(strings.Split(dropUser(part), ","),
+					func(a string) bool { return !showable(a, withUser) })
+				continue
+			}
 			part, hidden = dropUser(part), false
 		}
-		for _, a := range strings.Split(part, ",") {
+		for i, a := range strings.Split(part, ",") {
+			// What follows the user information is a server.
+			if plain && i == 0 {
+				a = dropPath(a)
+			}
 			if hidden = hidden || !showable(a, withUser); !hidden {
 				shown = append(shown, a)
 			}
@@ -178,6 +195,55 @@ func dropUser(address string) string {
 		return scheme + "://" + rest
 	}
 	return rest
+}
+
+// inPath says whether the last "%40" of a text comes after a "/" of the same
+// address, where it may be a part of the path and not the end of a user name.
+func inPath(address string) bool {
+	at := userEnd(address)
+	if !strings.HasPrefix(address[at:], "%40") {
+		return false
+	}
+	before := address[:at]
+	if _, rest, ok := strings.Cut(before, "://"); ok {
+		before = rest
+	}
+	before = before[strings.LastIndex(before, "@")+1:]
+	return strings.Contains(before[strings.LastIndex(before, ",")+1:], "/")
+}
+
+// readAsServer says whether nats.go reads the text before the "@" as an address
+// whose host is the text after it: only then is a path known to be a path.
+func readAsServer(part string, at int) bool {
+	a := part[strings.LastIndex(part[:at], ",")+1:]
+	a, _, _ = strings.Cut(a, ",")
+	a = strings.TrimSpace(a)
+	if !strings.Contains(a, "://") {
+		a = "nats://" + a
+	}
+	u, err := url.Parse(a)
+	host, _, _ := strings.Cut(part[at+1:], ",")
+	host, _, _ = strings.Cut(host, "/")
+	return err == nil && u.Host != "" && u.Host == strings.TrimSpace(host)
+}
+
+// dropPath drops the path of a server that is not a WebSocket one: nats.go
+// does not use it.
+func dropPath(address string) string {
+	scheme, rest, ok := strings.Cut(address, "://")
+	if !ok {
+		scheme, rest = "", address
+	}
+	switch strings.ToLower(strings.TrimSpace(scheme)) {
+	case "ws", "wss":
+		return address
+	}
+	host, path, _ := strings.Cut(rest, "/")
+	// Without a host before it, the text is not a server: showable says so.
+	if path == "" || host == "" {
+		return address
+	}
+	return address[:len(address)-len(rest)] + host
 }
 
 // showable says whether nats.go would read an address as a server. In a list
