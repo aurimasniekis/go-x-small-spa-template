@@ -617,6 +617,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/pulse/events/{id}/give-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give up the event that Pulse refuses
+         * @description Takes only the event that the status names in `refused`; the ones behind it are then sent. 409 when another event is first in the queue; 503 while this one is first and not refused, such as while Pulse is out of reach. An earlier attempt may have reached Pulse, so a given up event may have been delivered.
+         *
+         *     Requires `settings:manage`.
+         */
+        post: operations["give-up-pulse-event"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/pulse/events/{id}/send-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Queue a given up event again
+         * @description The ID is in the audit log. The event is normally first in the queue again, and holds back the others until it is sent or given up. 404 when no given up event has the ID.
+         *
+         *     Requires `settings:manage`.
+         */
+        post: operations["send-pulse-event-again"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/pulse/status": {
         parameters: {
             query?: never;
@@ -1732,6 +1776,17 @@ export interface components {
             /** @description Name used in webhook filters, such as user.created */
             name: string;
         };
+        PublishPulseRefused: {
+            /** @description Error of the latest attempt */
+            error: string;
+            id: string;
+            /**
+             * Format: date-time
+             * @description First refusal of this event; starts anew after a restart or a lost connection
+             */
+            since: string;
+            subject: string;
+        };
         PublishPulseStatus: {
             /** @description Pulse client named by the credentials */
             client_id?: string;
@@ -1750,6 +1805,8 @@ export interface components {
             pending: number;
             /** Format: int64 */
             published: number;
+            /** @description The first waiting event, while Pulse is connected and refuses it. All later ones wait behind it */
+            refused?: components["schemas"]["PublishPulseRefused"];
             /** Format: date-time */
             since?: string;
             /** @enum {string} */
@@ -4076,6 +4133,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HttpapiPreferences"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "give-up-pulse-event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishPulseStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemError"];
+                };
+            };
+        };
+    };
+    "send-pulse-event-again": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublishPulseStatus"];
                 };
             };
             /** @description Error */

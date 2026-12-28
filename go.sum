@@ -66,6 +66,8 @@ github.com/aurimasniekis/go-x/netpolicy v0.3.2 h1:zylQ+nZ65USdnKx39jCNPZm2cQpF34
 github.com/aurimasniekis/go-x/netpolicy v0.3.2/go.mod h1:f/ocE4rRGdmg6OxsrIHOAuC883PJt46qpDqPT63hRVo=
 github.com/aurimasniekis/go-x/outbox v0.4.0 h1:Cth+V94rQAQu2/Vou5u/efSflKHbU5MdZUFHFbefBvk=
 github.com/aurimasniekis/go-x/outbox v0.4.0/go.mod h1:MNLbLWPEd+DUb6gucWQwOwP/+HTn+kXeefVRADOpGlg=
+github.com/aurimasniekis/go-x/outbox v0.5.0 h1:dNxja/e/dRZuD7BvZHw4xmySClaOAYoysdYq9aBDuek=
+github.com/aurimasniekis/go-x/outbox v0.5.0/go.mod h1:MNLbLWPEd+DUb6gucWQwOwP/+HTn+kXeefVRADOpGlg=
 github.com/aurimasniekis/go-x/pubsub v0.1.0 h1:CGjDJB4ayyCAoWLULAW+E203Vt6WuvRiY5gxr2JOhvs=
 github.com/aurimasniekis/go-x/pubsub v0.1.0/go.mod h1:7F4qO0Uahdb+/mpKeajH+YCAX5nykvlW7LddjpyrXsQ=
 github.com/aurimasniekis/go-x/ratelimit v0.3.0 h1:fak/OCbh7EwCtMWRGPR0TqDlIo131fOOKsMDLZQVMsA=

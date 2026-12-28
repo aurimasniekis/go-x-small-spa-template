@@ -22,6 +22,7 @@ get-terralink get_terralink read -
 get-user get_user read users:manage
 get-version get_version read -
 get-webhook get_webhook read webhooks:read
+give-up-pulse-event give_up_pulse_event destructive settings:manage
 list-audit-events list_audit_events read audit:read
 list-event-types list_event_types read webhooks:read
 list-jobs list_jobs read jobs:read
@@ -34,6 +35,7 @@ reset-user-two-factor reset_user_two_factor write users:manage
 retry-webhook-delivery retry_webhook_delivery write webhooks:manage
 rotate-webhook-secret rotate_webhook_secret write webhooks:manage
 run-job run_job write jobs:run
+send-pulse-event-again send_pulse_event_again write settings:manage
 test-pulse test_pulse write settings:manage
 test-webhook test_webhook write webhooks:manage
 update-preferences - excluded -

@@ -1296,6 +1296,26 @@ components:
         - name
         - description
       type: object
+    PublishPulseRefused:
+      additionalProperties: false
+      properties:
+        error:
+          description: Error of the latest attempt
+          type: string
+        id:
+          type: string
+        since:
+          description: First refusal of this event; starts anew after a restart or a lost connection
+          format: date-time
+          type: string
+        subject:
+          type: string
+      required:
+        - id
+        - subject
+        - error
+        - since
+      type: object
     PublishPulseStatus:
       additionalProperties: false
       properties:
@@ -1318,6 +1338,9 @@ components:
         published:
           format: int64
           type: integer
+        refused:
+          $ref: "#/components/schemas/PublishPulseRefused"
+          description: The first waiting event, while Pulse is connected and refuses it. All later ones wait behind it
         since:
           format: date-time
           type: string
@@ -3538,6 +3561,76 @@ paths:
         - Preferences
       x-mcp-class: excluded
       x-mcp-tool: update_preferences
+  /pulse/events/{id}/give-up:
+    post:
+      description: |-
+        Takes only the event that the status names in `refused`; the ones behind it are then sent. 409 when another event is first in the queue; 503 while this one is first and not refused, such as while Pulse is out of reach. An earlier attempt may have reached Pulse, so a given up event may have been delivered.
+
+        Requires `settings:manage`.
+      operationId: give-up-pulse-event
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishPulseStatus"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Give up the event that Pulse refuses
+      tags:
+        - Pulse
+      x-mcp-class: destructive
+      x-mcp-permission: settings:manage
+      x-mcp-tool: give_up_pulse_event
+  /pulse/events/{id}/send-again:
+    post:
+      description: |-
+        The ID is in the audit log. The event is normally first in the queue again, and holds back the others until it is sent or given up. 404 when no given up event has the ID.
+
+        Requires `settings:manage`.
+      operationId: send-pulse-event-again
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublishPulseStatus"
+          description: OK
+        default:
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemError"
+          description: Error
+      security:
+        - session: []
+        - token: []
+      summary: Queue a given up event again
+      tags:
+        - Pulse
+      x-mcp-class: write
+      x-mcp-permission: settings:manage
+      x-mcp-tool: send_pulse_event_again
   /pulse/status:
     get:
       description: Requires `settings:read`.

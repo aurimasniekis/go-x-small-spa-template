@@ -9,13 +9,16 @@ import (
 	"log/slog"
 	"maps"
 	"math"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/aurimasniekis/go-pulse/pkg/pulse"
 	"github.com/aurimasniekis/go-pulse/pkg/pulse/envelope"
 	"github.com/aurimasniekis/go-pulse/pkg/pulse/pulseoutbox"
 	"github.com/nats-io/nats.go"
+	"github.com/nats-io/nats.go/jetstream"
 
 	"github.com/aurimasniekis/go-x/backoff"
 	"github.com/aurimasniekis/go-x/natsoutbox"
@@ -67,6 +70,16 @@ type PulseStatus struct {
 	Published int64     `json:"published"`
 	Dead      int64     `json:"dead" doc:"Events given up after repeated failures"`
 	LastError string    `json:"last_error,omitempty" doc:"Error of the latest failed publish"`
+	// Refused is what GiveUp takes.
+	Refused *PulseRefused `json:"refused,omitempty" doc:"The first waiting event, while Pulse is connected and refuses it. All later ones wait behind it"`
+}
+
+// PulseRefused is an event that Pulse refuses.
+type PulseRefused struct {
+	ID      string    `json:"id"`
+	Subject string    `json:"subject"`
+	Error   string    `json:"error" doc:"Error of the latest attempt"`
+	Since   time.Time `json:"since" doc:"First refusal of this event; starts anew after a restart or a lost connection"`
 }
 
 // target is what a connection is made with, and the prefix of the events.
@@ -100,6 +113,9 @@ type Pulse struct {
 	applied  [sha256.Size]byte // key of the connection in use
 	applyErr string            // why the stored settings are not in use
 	sendErr  string            // of the latest publish, if it failed
+	sendID   string            // the event of that publish
+	denied   string            // the latest permission violation the server reported
+	head     *PulseRefused     // the event Pulse answered with a refusal; not stored
 	state    string
 	err      string
 	since    time.Time
@@ -132,6 +148,12 @@ func (p *Pulse) dial(ctx context.Context, t target) (natsoutbox.Conn, error) {
 		nats.Timeout(dialTimeout/2), nats.MaxReconnects(-1), nats.DrainTimeout(drainTimeout),
 		// Without a handler nats.go prints to stderr.
 		nats.ErrorHandler(func(_ *nats.Conn, _ *nats.Subscription, err error) {
+			// A publish that is not permitted gets no answer of its own.
+			if errors.Is(err, nats.ErrPermissionViolation) {
+				p.mu.Lock()
+				p.denied = err.Error()
+				p.mu.Unlock()
+			}
 			p.log.Warn("Pulse connection", "error", redact.New().Text(err.Error()))
 		}))}
 	if t.creds != "" {
@@ -178,17 +200,20 @@ func (s sender) Publish(ctx context.Context, m outbox.Message) error {
 func (s sender) send(ctx context.Context, m outbox.Message) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), publishTimeout)
 	defer cancel()
+	s.p.mu.Lock()
+	s.p.denied = ""
+	s.p.mu.Unlock()
 	err := s.p.sw.Publish(ctx, m)
 	s.p.mu.Lock()
 	defer s.p.mu.Unlock()
 	// An event whose subject is not valid says nothing about the connection or
 	// the settings as they are now. A stored prefix that is wrong is named by
 	// Status.
-	if s.p.sendErr = ""; err != nil && envelope.ValidateSubject(m.Subject) == nil {
-		s.p.sendErr = err.Error()
+	if s.p.sendErr, s.p.sendID = "", m.ID; err != nil && envelope.ValidateSubject(m.Subject) == nil {
+		s.p.sendErr = cut(err.Error())
 	}
 	if err == nil || errors.Is(err, natsoutbox.ErrNotConnected) || natsoutbox.IsPermanent(err) {
-		s.p.refused = time.Time{}
+		s.p.refused, s.p.head = time.Time{}, nil
 		return err
 	}
 	now := s.p.now()
@@ -197,9 +222,40 @@ func (s sender) send(ctx context.Context, m outbox.Message) error {
 	}
 	made, perr := time.Parse(time.RFC3339Nano, m.Headers["ce-time"])
 	if perr == nil && now.Sub(made) >= refusalLimit && now.Sub(s.p.refused) >= refusalLimit {
+		s.p.head = nil
 		return backoff.Permanent(err) // the relay gives the event up
 	}
+	switch {
+	case !answered(err, s.p.denied, m.Subject):
+		s.p.head = nil
+	case s.p.head == nil || s.p.head.ID != m.ID:
+		s.p.head = &PulseRefused{ID: m.ID, Subject: m.Subject, Error: s.p.sendErr, Since: now}
+	default:
+		s.p.head.Error = s.p.sendErr
+	}
 	return err
+}
+
+// answered says whether Pulse itself refused the publish. Silence does not: a
+// Pulse that is out of reach looks the same.
+func answered(err error, denied, subject string) bool {
+	var api *jetstream.APIError
+	return errors.Is(err, jetstream.ErrNoStreamResponse) || errors.As(err, &api) ||
+		strings.Contains(denied, `Publish to "`+subject+`"`)
+}
+
+// cut shortens an error as the outbox does before it stores one, so that the
+// status has the same text wherever it shows it.
+func cut(s string) string {
+	s = strings.ToValidUTF8(s, string(utf8.RuneError))
+	if len(s) <= 500 {
+		return s
+	}
+	n := 500
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 func (p *Pulse) target(ctx context.Context) (target, error) {
@@ -283,13 +339,18 @@ func (p *Pulse) failed(why string) {
 func (p *Pulse) disconnected() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	p.refused = time.Time{}
+	p.refused, p.head = time.Time{}, nil
 }
 
 // set notes a new connection, or none.
 func (p *Pulse) set(applied [sha256.Size]byte) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	// What another server or user was refused says nothing. A connection test
+	// keeps it: the next attempt can be minutes away.
+	if p.applied != applied {
+		p.head = nil
+	}
 	p.applied, p.applyErr, p.sendErr, p.refused = applied, "", "", time.Time{}
 }
 
@@ -452,7 +513,36 @@ func (p *Pulse) Status(ctx context.Context) (PulseStatus, error) {
 			break
 		}
 	}
+	if s.State != PulseDisabled && settings.ValidPrefix(t.prefix) {
+		r := p.refusedNow()
+		if r == nil {
+			return s, nil
+		}
+		// Another event can have gone ahead, such as one sent again.
+		first, err := p.first(ctx)
+		if err != nil {
+			return s, err
+		}
+		if first == r.ID {
+			s.Refused = r
+		}
+	}
 	return s, nil
+}
+
+// refusedNow is the event that Pulse refuses on the connection that is up, or
+// nil.
+func (p *Pulse) refusedNow() *PulseRefused {
+	if p.sw.Status().State != natsoutbox.StateConnected {
+		return nil
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.enabled || p.head == nil {
+		return nil
+	}
+	r := *p.head
+	return &r
 }
 
 // Close closes the connection for good. Stop Run first.
