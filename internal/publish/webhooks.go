@@ -16,7 +16,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/danielgtaylor/huma/v2"
+
 	"github.com/aurimasniekis/go-x/apperr"
+	"github.com/aurimasniekis/go-x/audit"
 	"github.com/aurimasniekis/go-x/backoff"
 	"github.com/aurimasniekis/go-x/netpolicy"
 	"github.com/aurimasniekis/go-x/sqlitedb"
@@ -61,7 +64,30 @@ type Webhook struct {
 	CreatedAt      time.Time `json:"created_at"`
 	UpdatedAt      time.Time `json:"updated_at"`
 	Version        int64     `json:"version"`
+	CreatedBy      *Creator  `json:"created_by" doc:"Who added it, with the name they had then; null: not known"`
+	DisabledReason string    `json:"disabled_reason,omitempty" enum:"account_disabled,account_deleted" doc:"Why the server turned it off; left out otherwise. Turning it on clears it"`
 }
+
+// Creator is the account that added a webhook. Its name is kept with the
+// webhook, so that it is still there when the account is deleted.
+type Creator struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// TransformSchema says in the API document that created_by can be null, which
+// huma cannot tell from a pointer to an object.
+func (Webhook) TransformSchema(_ huma.Registry, s *huma.Schema) *huma.Schema {
+	p := s.Properties["created_by"]
+	s.Properties["created_by"] = &huma.Schema{Description: p.Description, AnyOf: []*huma.Schema{{Ref: p.Ref}, {Type: "null"}}}
+	return s
+}
+
+// Why the server turned a webhook off.
+const (
+	reasonAccountDisabled = "account_disabled"
+	reasonAccountDeleted  = "account_deleted"
+)
 
 // VersionOf is the ETag source: a delivery does not change what an edit is
 // based on.
@@ -181,15 +207,20 @@ func (w *Webhooks) Run(ctx context.Context) { _ = w.hooks.Run(ctx) } // it only 
 
 const selectWebhooks = `SELECT w.id, w.name, e.url, e.disabled_at = 0, CASE WHEN w.every_event THEN '[]' ELSE e.events END, w.secret_hint,
 	e.timeout_ms / 1000, e.max_attempts, (SELECT count(*) FROM webhook_deliveries d WHERE d.endpoint_id = e.id AND d.state = 'pending'),
-	w.last_status, w.last_delivery_at, e.created_at, e.updated_at, e.version FROM webhooks w JOIN webhook_endpoints e ON e.id = w.id`
+	w.last_status, w.last_delivery_at, e.created_at, e.updated_at, e.version, w.created_by, w.created_by_name, w.disabled_reason FROM webhooks w JOIN webhook_endpoints e ON e.id = w.id`
 
 func scanWebhook(scan func(...any) error) (Webhook, error) {
 	var h Webhook
 	var types string
+	var by Creator
 	var last, created, updated int64
 	if err := scan(&h.ID, &h.Name, &h.URL, &h.Enabled, &types, &h.SecretHint, &h.TimeoutSeconds, &h.MaxAttempts, &h.Waiting, &h.LastStatus,
-		&last, &created, &updated, &h.Version); err != nil {
+		&last, &created, &updated, &h.Version,
+		&by.ID, &by.Name, &h.DisabledReason); err != nil {
 		return h, err
+	}
+	if by.ID != "" {
+		h.CreatedBy = &by
 	}
 	if last > 0 {
 		h.LastDeliveryAt = sqlitedb.FromMillis(last)
@@ -338,8 +369,12 @@ func (w *Webhooks) Create(ctx context.Context, in WebhookInput) (h Webhook, secr
 			return err
 		}
 		secret = s.Reveal()
-		if _, err := tx.ExecContext(ctx, `INSERT INTO webhooks (id, name, secret_hint, every_event) VALUES (?, ?, ?, ?)`,
-			e.ID, in.Name, hint(secret), len(in.EventTypes) == 0); err != nil {
+		var by Creator
+		if actor, ok := audit.ActorFrom(ctx); ok && actor.Kind == audit.KindUser {
+			by = Creator{ID: actor.ID, Name: actor.Name}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO webhooks (id, name, secret_hint, every_event, created_by, created_by_name) VALUES (?, ?, ?, ?, ?, ?)`,
+			e.ID, in.Name, hint(secret), len(in.EventTypes) == 0, by.ID, by.Name); err != nil {
 			return taken(err, in.Name)
 		}
 		if h, err = getWebhook(ctx, tx, e.ID); err != nil {
@@ -384,7 +419,8 @@ func (w *Webhooks) Update(ctx context.Context, id string, in WebhookInput, check
 		if _, err := w.hooks.UpdateEndpoint(ctx, tx, id, change, cur.Version); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE webhooks SET name = ?, every_event = ? WHERE id = ?`, in.Name, len(in.EventTypes) == 0, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE webhooks SET name = ?, every_event = ?, disabled_reason = CASE WHEN ? THEN '' ELSE disabled_reason END WHERE id = ?`,
+			in.Name, len(in.EventTypes) == 0, in.Enabled, id); err != nil {
 			return taken(err, in.Name)
 		}
 		if h, err = getWebhook(ctx, tx, id); err != nil {
@@ -436,6 +472,46 @@ func (w *Webhooks) Delete(ctx context.Context, id string) error {
 		}
 		return w.record(ctx, tx, "delete", h)
 	})
+}
+
+// AccountEnded turns off the webhooks that an account added, in the transaction
+// that disables or deletes it, each with an audit entry that says why. Enabling
+// the account again leaves them off.
+func (w *Webhooks) AccountEnded(ctx context.Context, tx *sqlitedb.Tx, accountID string, deleted bool) error {
+	reason := reasonAccountDisabled
+	if deleted {
+		reason = reasonAccountDeleted
+	}
+	// Those turned off when the account was disabled get the new reason when it
+	// is deleted. Those a person turned off stay as they are.
+	rows, err := tx.QueryContext(ctx, `SELECT w.id FROM webhooks w JOIN webhook_endpoints e ON e.id = w.id
+		WHERE w.created_by = ? AND (e.disabled_at = 0 OR ? AND w.disabled_reason = ?) ORDER BY w.name`, accountID, deleted, reasonAccountDisabled)
+	ids, err := store.Collect(rows, err, func(r *sql.Rows) (id string, err error) {
+		err = r.Scan(&id)
+		return id, err
+	})
+	if err != nil {
+		return err
+	}
+	for _, id := range ids {
+		// Not through go-x: it checks the whole webhook again, and a stored one
+		// that it no longer accepts must not keep the account as it is.
+		if _, err := tx.ExecContext(ctx, `UPDATE webhook_endpoints SET disabled_at = CASE disabled_at WHEN 0 THEN ?1 ELSE disabled_at END,
+			updated_at = ?1, version = version + 1 WHERE id = ?2`, tx.NowMillis(), id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE webhooks SET disabled_reason = ? WHERE id = ?`, reason, id); err != nil {
+			return err
+		}
+		h, err := getWebhook(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if err := w.record(ctx, tx, "disable", h, map[string]any{"reason": reason, "account_id": accountID}); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // queue adds a delivery of an event for every webhook that wants it.

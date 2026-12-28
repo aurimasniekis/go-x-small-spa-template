@@ -40,6 +40,18 @@ works. Envoy removes a strong ETag when it compresses an answer. Set
 `response_direction_config` to keep it, as a weak tag. Older versions refuse the
 setting.
 
+## Remove somebody's access
+
+Disable or delete their account under Settings, Users. Either one signs them out,
+revokes their API tokens and turns off the webhooks they added. Enabling the
+account again brings back neither: see [webhooks and
+accounts](integration-contracts.md#webhooks-and-accounts).
+
+For an account that signs in with single sign-on, **disable it instead of
+deleting it**, above all with `provisioning: jit`. A deleted account leaves
+nothing behind, so the person gets a new one at their next sign-in if they may
+still sign in at the provider.
+
 ## Time zone
 
 The server keeps every instant in UTC. An application shows times, and reads the

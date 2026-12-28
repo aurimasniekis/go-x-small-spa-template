@@ -172,7 +172,9 @@ func masterKey(cfg config.Config, log *slog.Logger) (keyring.KeyWrapper, error) 
 }
 
 func (a *App) wire(ctx context.Context, o Options) error {
-	a.modules, a.features = []modules.Module{a.core()}, map[string]bool{}
+	// stops_webhooks is no module: it tells the interface that disabling or
+	// deleting an account turns off the webhooks it added.
+	a.modules, a.features = []modules.Module{a.core()}, map[string]bool{"stops_webhooks": true}
 	for _, m := range a.optional() {
 		if a.features[m.id] = m.on; m.on {
 			a.modules = append(a.modules, m.build())
@@ -343,6 +345,8 @@ func (a *App) wirePublishing(ctx context.Context) error {
 		return err
 	}
 	a.purgeDeliveries = hooks.Purge
+	// Also while the module is off: its webhooks send again when it is back on.
+	a.Users.OnAccountEnd(hooks.AccountEnded)
 	if a.features["webhooks"] {
 		a.Webhooks, pub.Webhooks = hooks, hooks
 	}
