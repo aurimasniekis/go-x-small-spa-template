@@ -301,6 +301,22 @@ test('before an account loses its API tokens, the page says so', async ({ page }
   await expect(row.getByText('Disabled')).toBeVisible()
 })
 
+test.describe('a sign-out the server could not do', () => {
+  test.use({ refusals: /status of (4\d\d|500)/ })
+
+  test('is shown as an error, and the user stays signed in', async ({ page }) => {
+    await signIn(page)
+    await page.route('**/api/v1/auth/logout', (route) =>
+      route.fulfill({ status: 500, contentType: 'application/problem+json', body: JSON.stringify({ status: 500, code: 'internal', detail: 'something went wrong' }) }),
+    )
+    await page.getByRole('button', { name: /admin/ }).last().click()
+    await page.getByRole('menuitem', { name: 'Sign out' }).click()
+    await expect(page.getByText('you may still be signed in')).toBeVisible()
+    await expect(page).not.toHaveURL(/\/sign-in/)
+    await expect(page.getByRole('heading', { level: 1, name: 'Home' })).toBeVisible()
+  })
+})
+
 test('what happened is in the audit log, and signing out ends the session', async ({ page }) => {
   await signIn(page)
   await page.goto('/settings/audit')
