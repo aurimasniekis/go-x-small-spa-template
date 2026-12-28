@@ -67,7 +67,7 @@ function ResourcePage() {
               </div>
             )}
           </Card>
-          {editing && <ResourceDialog resource={r} etag={etag} onClose={() => setEditing(false)} />}
+          {editing && <ResourceDialog key={r.id} resource={r} etag={etag} onClose={() => setEditing(false)} />}
         </DetailLayout>
       )}
     </QueryBoundary>

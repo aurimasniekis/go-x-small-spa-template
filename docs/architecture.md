@@ -39,7 +39,9 @@ repository.
   MCP tool. Two different things of one name, or one operation ID used twice,
   stop the start.
 - **Optimistic versions.** Things that are edited have an ETag. A change based
-  on an old version answers 412 and the form keeps what was typed.
+  on an old version answers 412 and the form keeps what was typed. A form
+  takes the values and the ETag together, when it opens: a later ETag with
+  earlier values would overwrite the change in between.
 - **Secrets are never returned.** The API says that one is stored. Leaving it
   out keeps it; removing it is explicit. They are sealed with the master key.
 - **Live updates name, they do not carry.** The stream says "user 42 changed"

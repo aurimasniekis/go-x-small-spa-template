@@ -137,6 +137,43 @@ test('a change based on an old version is refused, and the form keeps what was t
   await expect(dialog.getByLabel('Name')).toHaveValue('Mine')
   expect((await request.get('/api/v1/resources')).status()).toBe(401)
 })
+
+// The live update is waited for, so that it always arrives between opening and saving.
+for (const from of ['page', 'list'] as const) {
+  test(`a form opened from the ${from} saves with the version it was opened with`, async ({ page }) => {
+    await signIn(page)
+    const api = page.context().request
+    const name = `Held on the ${from}`
+    const made = await api.post('/api/v1/resources', { data: { name, description: '', tags: [], enabled: true }, headers: await csrf(page) })
+    expect(made.status(), await made.text()).toBe(201)
+    const one = `/api/v1/resources/${((await made.json()) as { id: string }).id}`
+
+    // The stream must be connected before the other change, or the update is not seen.
+    const live = page.waitForResponse(/\/api\/v1\/changes/)
+    await page.goto('/resources')
+    await live
+    if (from === 'page') {
+      await page.getByText(name, { exact: true }).click()
+      await page.getByRole('button', { name: 'Edit' }).click()
+    } else {
+      await page.getByRole('row', { name }).getByRole('button', { name: /Actions|More/ }).click()
+      await page.getByRole('menuitem', { name: 'Edit' }).click()
+    }
+    const dialog = page.getByRole('dialog')
+    await dialog.getByLabel('Name').fill('Mine')
+
+    const theirs = `Theirs, ${name}`
+    const saved = await api.put(one, { data: { name: theirs, description: '', tags: [], enabled: true }, headers: { ...(await csrf(page)), 'If-Match': (await api.get(one)).headers().etag! } })
+    expect(saved.status(), await saved.text()).toBe(200)
+    // Behind the dialog, so not found by role.
+    await expect(page.locator(from === 'page' ? 'h1' : 'table').getByText(theirs)).toBeVisible()
+
+    await dialog.getByRole('button', { name: 'Save' }).click()
+    await expect(dialog.getByRole('alert')).toContainText('Someone else changed this resource after you opened it. Copy what you want to keep, then close the dialog and open it again to see their version.')
+    await expect(dialog.getByLabel('Name')).toHaveValue('Mine')
+    expect(await (await api.get(one)).json()).toMatchObject({ name: theirs })
+  })
+}
 // example:end
 
 test('storage is cleaned up after a preview', async ({ page }) => {

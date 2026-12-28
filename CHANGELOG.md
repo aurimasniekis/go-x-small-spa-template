@@ -6,6 +6,10 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- An open resource form saves with the version it was opened with. Before, on
+  the page of a resource, a change made elsewhere in the meantime was
+  overwritten without a word. Now the save is refused, the form says so and
+  keeps what was typed.
 - Operations and their rules are registered with go-x `humakit` 0.4.1. Who may
   call what is the same, and so are the MCP tools, their names, classes and
   permissions, also for operations of your own.
