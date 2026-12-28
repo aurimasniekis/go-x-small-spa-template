@@ -508,6 +508,10 @@ components:
           maxLength: 100
           minLength: 1
           type: string
+        review_at:
+          description: When to look at it again; leave out for none
+          format: date-time
+          type: string
         tags:
           description: Lower-case letters, digits and dashes
           items:
@@ -536,6 +540,10 @@ components:
         id:
           type: string
         name:
+          type: string
+        review_at:
+          description: When to look at it again, in UTC
+          format: date-time
           type: string
         tags:
           items:

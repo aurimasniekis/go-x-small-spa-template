@@ -23,6 +23,12 @@ First version.
   - The server already accepts zones under their current names, also in the
     image. CI now checks the image for it.
   - Signing in again after a session ended leaves no "sign in" error.
+<!-- example:begin -->
+- A resource of the example has an optional time, `review_at`, to show how a
+  typed time is stored. An application that keeps the example and has data gets
+  the column at its next start (`internal/example/migrations/0002`). One that
+  builds on the example's table copies the migration with it.
+<!-- example:end -->
 - An open resource form saves with the version it was opened with. Before, on
   the page of a resource, a change made elsewhere in the meantime was
   overwritten without a word. Now the save is refused, the form says so and

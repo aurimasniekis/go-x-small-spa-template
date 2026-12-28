@@ -1,6 +1,6 @@
 // example:file
 import * as React from 'react'
-import { Badge, Button, Card, Chip, KVList, RelativeTime, Text, tintFor } from '@aurimasniekis/ts-x-ui'
+import { Badge, Button, Card, Chip, KVList, RelativeTime, Text, TimeZoneNote, Timestamp, tintFor } from '@aurimasniekis/ts-x-ui'
 import { QueryBoundary } from '@aurimasniekis/ts-x-ui/api'
 import { DetailLayout, Page } from '@aurimasniekis/ts-x-ui/layouts'
 import { useCan } from '@aurimasniekis/ts-x-ui/permissions'
@@ -45,11 +45,14 @@ function ResourcePage() {
               <KVList
                 items={[
                   { label: 'State', value: <Badge tone={r.enabled ? 'success' : 'neutral'}>{r.enabled ? 'Enabled' : 'Disabled'}</Badge> },
+                  { label: 'Review at', value: r.review_at ? <Timestamp value={r.review_at} /> : 'Not set' },
                   { label: 'Created', value: <RelativeTime value={r.created_at} /> },
                   { label: 'Changed', value: <RelativeTime value={r.updated_at} /> },
                   { label: 'Identifier', value: r.id, mono: true },
                 ]}
               />
+              {/* Says the zone where no tooltip can, as on a phone. */}
+              <TimeZoneNote />
             </Card>
           }
         >

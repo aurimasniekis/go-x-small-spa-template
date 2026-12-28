@@ -26,12 +26,13 @@ export function ResourceDialog({ onClose, onSaved, ...given }: { resource?: Reso
     onError: (e) => void (isConflict(e) && queryClient.invalidateQueries({ queryKey: ['resources'] })),
   })
   const form = useAppForm({
-    defaultValues: { name: resource?.name ?? '', description: resource?.description ?? '', tags: resource?.tags ?? [], enabled: resource?.enabled ?? true },
-    ...serverSubmit(async (values: { name: string; description: string; tags: string[]; enabled: boolean }) => {
-      const saved = await save.mutateAsync(values)
+    defaultValues: { name: resource?.name ?? '', description: resource?.description ?? '', tags: resource?.tags ?? [], enabled: resource?.enabled ?? true, review_at: resource?.review_at },
+    ...serverSubmit(async (values: { name: string; description: string; tags: string[]; enabled: boolean; review_at?: string }) => {
+      // An emptied field is no time, which the server takes as one left out.
+      const saved = await save.mutateAsync({ ...values, review_at: values.review_at || undefined })
       onSaved?.(saved)
       onClose()
-    }, ['name', 'description', 'tags', 'enabled']),
+    }, ['name', 'description', 'tags', 'enabled', 'review_at']),
   })
   const dirty = useStore(form.store, (s) => !s.isDefaultValue && !s.isSubmitting && !s.isSubmitted)
   const conflict = isConflict(save.error)
@@ -55,6 +56,7 @@ export function ResourceDialog({ onClose, onSaved, ...given }: { resource?: Reso
             <form.AppField name="name">{(f) => <f.TextField label="Name" required maxLength={100} />}</form.AppField>
             <form.AppField name="description">{(f) => <f.TextareaField label="Description" maxLength={2000} />}</form.AppField>
             <form.AppField name="tags">{(f) => <f.TagsField label="Tags" hint="Lower-case letters, digits and dashes" />}</form.AppField>
+            <form.AppField name="review_at">{(f) => <f.DateTimeField label="Review at" hint="When to look at it again" clearable />}</form.AppField>
             <form.AppField name="enabled">{(f) => <f.SwitchField label="Enabled" />}</form.AppField>
           </form.FormRoot>
         </form.AppForm>

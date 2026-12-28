@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
@@ -150,6 +151,45 @@ func TestDisabled(t *testing.T) {
 	// Its data stays for when it is on again.
 	s.Reconfigure(func(c *config.Config) { c.Features.Example = true })
 	s.Admin().Want(http.StatusOK, "GET", path, nil, nil)
+}
+
+// The review time is an instant: stored and answered in UTC, absent when there
+// is none.
+func TestReviewAt(t *testing.T) {
+	s := apptest.New(t)
+	admin := s.Admin()
+	want := time.Date(2030, 3, 15, 4, 0, 0, 0, time.UTC)
+
+	var r example.Resource
+	etag := admin.Want(http.StatusCreated, "POST", path, map[string]any{"name": "Printer", "enabled": true, "review_at": "2030-03-15T09:30:00+05:30"}, &r).Get("ETag")
+	one := path + "/" + r.ID
+	raw := map[string]any{}
+	admin.Want(http.StatusOK, "GET", one, nil, &raw)
+	if raw["review_at"] != "2030-03-15T04:00:00Z" || !r.ReviewAt.Equal(want) {
+		t.Fatalf("created with %v", raw["review_at"])
+	}
+
+	// Terraform has no field for it, so its change leaves it.
+	link := "/terralink/v1/links/" + s.Link().ID() + "/resources/resource/update"
+	state := map[string]any{"id": r.ID, "name": "Printer", "description": "", "enabled": true}
+	planned := map[string]any{"id": r.ID, "name": "Scanner", "description": "", "enabled": true}
+	s.WithToken(admin.Token("terralink:manage", "resources:read", "resources:write")).Want(http.StatusOK, "POST", link,
+		map[string]any{"protocol": "1", "contract": s.Link().Contract(), "prior": state, "planned": planned}, nil)
+	etag = admin.Want(http.StatusOK, "GET", one, nil, &r).Get("ETag")
+	if r.Name != "Scanner" || !r.ReviewAt.Equal(want) {
+		t.Fatalf("after Terraform: %q, %v", r.Name, r.ReviewAt)
+	}
+
+	admin.Want(http.StatusUnprocessableEntity, "PUT", one, map[string]any{"name": "Scanner", "enabled": true, "review_at": "9999-12-31T23:00:00-05:00"}, nil, http.Header{"If-Match": {etag}})
+	admin.Want(http.StatusUnprocessableEntity, "PUT", one, map[string]any{"name": "Scanner", "enabled": true, "review_at": "2030-03-15T09:30"}, nil, http.Header{"If-Match": {etag}})
+
+	// A replacement without it removes it, as it does every optional field.
+	admin.Want(http.StatusOK, "PUT", one, map[string]any{"name": "Scanner", "enabled": true}, nil, http.Header{"If-Match": {etag}})
+	raw = map[string]any{}
+	admin.Want(http.StatusOK, "GET", one, nil, &raw)
+	if v, there := raw["review_at"]; there {
+		t.Errorf("left out, still %v", v)
+	}
 }
 
 func TestIfMatch(t *testing.T) {
