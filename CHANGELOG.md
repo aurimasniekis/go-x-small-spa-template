@@ -6,6 +6,11 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- **Changes of the last seconds.** `GET /changes?live=1&within=S` also sends
+  the changes of the last S seconds before the live ones, so a change made
+  between a page's data request and its stream is not missed. See live changes
+  in `docs/integration-contracts.md`. Takes go-x `changefeed` v0.3.0; the
+  database does not change.
 - **Give up one event that Pulse refuses.** When the first waiting event is
   refused while Pulse is connected, the Pulse page shows it, and who may manage
   the settings can give it up, so that the ones behind it are sent. Two new
