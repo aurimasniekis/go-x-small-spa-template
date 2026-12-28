@@ -24,7 +24,8 @@ race:
 
 # Without -race a store test's write transaction may hold the write lock for
 # 100ms; with -race the limit is 500ms. Work of 100 to 500ms passes "make race"
-# and fails here. The packages are those that open stores in tests.
+# and fails here. The packages are those whose tests use storetest.Open; add a
+# package here when its tests start to use it.
 .PHONY: test-store-limit
 test-store-limit:
 	$(GO) test -count=1 -timeout 20m ./internal/identity ./internal/storage ./internal/scheduler ./internal/store ./internal/storetest
