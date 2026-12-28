@@ -3,12 +3,14 @@ package app_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/aurimasniekis/go-x/buildinfo"
 
@@ -93,6 +95,30 @@ func refuse31Types(t *testing.T, at string, v any) {
 		for i, child := range v {
 			refuse31Types(t, at+"/"+strconv.Itoa(i), child)
 		}
+	}
+}
+
+// The served document states the token lifetimes the sign-in API is
+// configured with, so a client does not expect other ones.
+func TestTokenLifetimeInDocument(t *testing.T) {
+	s := apptest.New(t)
+	def, most := app.APITokenLifetimes()
+	var doc struct {
+		Components struct {
+			Schemas map[string]struct {
+				Properties map[string]struct {
+					Description string `json:"description"`
+				} `json:"properties"`
+			} `json:"schemas"`
+		} `json:"components"`
+	}
+	if err := json.Unmarshal(getDocument(t, s, "openapi.json", "application/openapi+json"), &doc); err != nil {
+		t.Fatal(err)
+	}
+	field := doc.Components.Schemas["AuthIssueTokenRequest"].Properties["expires_in"]
+	want := fmt.Sprintf("Left out or 0 means %d. At most %d.", int64(def/time.Second), int64(most/time.Second))
+	if !strings.Contains(field.Description, want) {
+		t.Errorf("expires_in describes %q, want %q", field.Description, want)
 	}
 }
 

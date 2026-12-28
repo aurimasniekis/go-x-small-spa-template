@@ -130,10 +130,7 @@ func merge(own, signIn []byte) (object, error) {
 		if !ok {
 			return nil, fmt.Errorf("the path %s is not below %s", path, Prefix)
 		}
-		var err error
-		if paths[rel], err = addNotFound(item); err != nil {
-			return nil, err
-		}
+		paths[rel] = item
 	}
 	if err := doc.add("paths", paths); err != nil {
 		return nil, err
@@ -153,33 +150,6 @@ func merge(own, signIn []byte) (object, error) {
 		}
 	}
 	return doc, doc.set("components", components)
-}
-
-// addNotFound lists the 404 of the operations that go-x does not mount while
-// API tokens are off or single sign-on is not configured. go-x describes only
-// what is mounted, so it lists no 404 for them.
-func addNotFound(item json.RawMessage) (json.RawMessage, error) {
-	var ops map[string]any
-	if err := json.Unmarshal(item, &ops); err != nil {
-		return nil, err
-	}
-	for _, v := range ops {
-		op, _ := v.(map[string]any)
-		switch op["operationId"] {
-		case "authIssueToken", "authListTokens", "authListIdentities":
-			responses, ok := op["responses"].(map[string]any)
-			if !ok {
-				return nil, fmt.Errorf("%s has no responses", op["operationId"])
-			}
-			responses["404"] = map[string]any{
-				"description": "Problem code: not_found",
-				"content": map[string]any{"application/problem+json": map[string]any{
-					"schema": map[string]any{"$ref": "#/components/schemas/AuthProblem"},
-				}},
-			}
-		}
-	}
-	return json.Marshal(ops)
 }
 
 // uniqueOperationIDs refuses an operation ID used twice: the document would be

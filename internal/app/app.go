@@ -59,6 +59,11 @@ const (
 	changesKept     = 50_000
 	sessionLifetime = 30 * 24 * time.Hour
 	sessionIdle     = 7 * 24 * time.Hour
+	// apiTokenTTL is the lifetime of a token issued without one, apiTokenMaxTTL
+	// the longest a client may ask for. The description of the sign-in API
+	// states both, so they are set on it as well.
+	apiTokenTTL    = 30 * 24 * time.Hour
+	apiTokenMaxTTL = 365 * 24 * time.Hour
 )
 
 // App is the wired server.
@@ -281,7 +286,7 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 		webapi.WithCookie(a.cookie),
 		webapi.WithClientIP(func(r *http.Request) netip.Addr { return httpmw.ClientIPFrom(r.Context()) }),
 		webapi.WithLoopbackAlias(true), // localhost and 127.0.0.1 are the same installation
-	}, sso...)...)
+	}, append(signInOptions(), sso...)...)...)
 	if err != nil {
 		return err
 	}
@@ -289,14 +294,20 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 	// document must not depend on it, so it comes from one with every part on,
 	// which serves nothing.
 	conf.Users, conf.Tokens = users, tokens
-	all, err := webapi.New(conf, webapi.WithPrefix(httpapi.Prefix+"/auth"),
+	all, err := webapi.New(conf, append(signInOptions(), webapi.WithPrefix(httpapi.Prefix+"/auth"),
 		webapi.WithCookie(session.Cookie{Name: httpapi.CookieName}), // without the prefix of https
-		webapi.WithOIDC(oidc.NewClient(nil)))                        // linking is listed with single sign-on only
+		webapi.WithOIDC(oidc.NewClient(nil)))...)                    // linking is listed with single sign-on only
 	if err != nil {
 		return err
 	}
 	a.signInDoc, err = all.OpenAPI()
 	return err
+}
+
+// signInOptions are set on the served sign-in API and on the one that
+// describes it, so that the document states the values the server uses.
+func signInOptions() []webapi.Option {
+	return []webapi.Option{webapi.WithTokenTTL(apiTokenTTL, apiTokenMaxTTL), webapi.WithSSOFlowParam(true)}
 }
 
 // bootstrap creates the first administrator from the configuration.

@@ -31,7 +31,10 @@ First version.
     their lists are no longer nullable.
   - The document lists every sign-in endpoint, also while API tokens are off or
     single sign-on is not configured. Such an endpoint answers 404.
-- Takes go-x `auth/webapi` 0.7.1:
+- Takes go-x `auth/webapi` 0.8.0:
+  - The operations and fields of the sign-in API are described. The token
+    lifetimes name the default (30 days) and the longest (365 days) a token may
+    have, and single sign-on redirects name the `sso_flow` parameter.
   - A single sign-on callback that fails goes back to the sign-in page with
     `sso_error`, also when the server itself failed. It answered an error
     document.
