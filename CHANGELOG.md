@@ -392,3 +392,4 @@ First version.
   may hold the write lock for 100ms rather than 500ms. Work of 100 to 500ms
   inside a transaction now fails that step too. `make test-store-limit` runs
   the same tests locally, and applications made from the template have it.
+- A settings change that is tried again names each field once in the audit log.
