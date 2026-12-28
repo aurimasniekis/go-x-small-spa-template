@@ -130,7 +130,12 @@ func (w *Webhooks) Test(ctx context.Context, webhookID string) (Delivery, error)
 			return err
 		}
 		w.expect(id, told)
-		return nil
+		// With the delivery, which is sent only once both are committed.
+		cur, err := getWebhook(ctx, tx, h.ID) // the address as it is now
+		if err != nil {
+			return err
+		}
+		return w.record(ctx, tx, "test", cur, map[string]any{"delivery_id": id, "event_id": eventID})
 	}); err != nil {
 		return Delivery{}, err
 	}
@@ -166,7 +171,11 @@ func (w *Webhooks) Retry(ctx context.Context, id string) (Delivery, error) {
 		if _, err := tx.ExecContext(ctx, `UPDATE webhook_deliveries SET attempts = 0 WHERE id = ? AND state = 'pending'`, id); err != nil {
 			return err
 		}
-		return w.hooks.Retry(ctx, tx, id)
+		if err := w.hooks.Retry(ctx, tx, id); err != nil {
+			return err
+		}
+		// With the change, so that nothing is sent without its entry.
+		return w.record(ctx, tx, "retry", h, map[string]any{"delivery_id": id, "event_id": d.EventID})
 	})
 	if err != nil {
 		return Delivery{}, err

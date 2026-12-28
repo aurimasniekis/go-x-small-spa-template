@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -315,9 +316,14 @@ func taken(err error, name string) error {
 	return err
 }
 
-func (w *Webhooks) record(ctx context.Context, tx *sqlitedb.Tx, action string, h Webhook) error {
-	return w.st.Record(ctx, tx, store.Change{Kind: "webhook", Action: action, ID: h.ID, Name: h.Name, Version: h.Version,
-		Details: map[string]any{"url": redactURL(h.URL), "enabled": h.Enabled, "event_types": h.EventTypes}})
+// record writes the entry of a change or a sending, with more added to its
+// details.
+func (w *Webhooks) record(ctx context.Context, tx *sqlitedb.Tx, action string, h Webhook, more ...map[string]any) error {
+	details := map[string]any{"url": redactURL(h.URL), "enabled": h.Enabled, "event_types": h.EventTypes}
+	for _, m := range more {
+		maps.Copy(details, m)
+	}
+	return w.st.Record(ctx, tx, store.Change{Kind: "webhook", Action: action, ID: h.ID, Name: h.Name, Version: h.Version, Details: details})
 }
 
 // Create adds a webhook and returns its signing secret, shown only now.
@@ -344,15 +350,14 @@ func (w *Webhooks) Create(ctx context.Context, in WebhookInput) (h Webhook, secr
 	return h, secret, err
 }
 
-// redactURL keeps the origin and path of a URL for the audit log, not its
-// query, which may hold a token.
+// redactURL keeps only the scheme and host of an address for the audit log:
+// a credential may be in its path, its query or its user info.
 func redactURL(s string) string {
 	u, err := url.Parse(s)
 	if err != nil {
 		return ""
 	}
-	u.RawQuery, u.Fragment, u.User = "", "", nil
-	return u.String()
+	return (&url.URL{Scheme: u.Scheme, Host: u.Host}).String()
 }
 
 // Update changes a webhook that check, which may be nil, accepts.

@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aurimasniekis/go-x/audit"
 	"github.com/aurimasniekis/go-x/auditchain"
 	"github.com/aurimasniekis/go-x/sqlitedb"
 
@@ -32,6 +33,7 @@ type entry struct {
 	Count      int64 `json:"count"`
 	Bytes      int64 `json:"bytes"`
 	Incomplete bool  `json:"incomplete"`
+	Outcome    audit.Outcome
 }
 
 // recorded are the cleanups in the audit log.
@@ -51,6 +53,7 @@ func recorded(t *testing.T, st *store.Store) []entry {
 		if err != nil {
 			t.Fatal(err)
 		}
+		e.Outcome = r.Event.Outcome
 		out = append(out, e)
 	}
 	return out
@@ -78,7 +81,7 @@ func TestCleanupIsRecordedAfterHangUp(t *testing.T) {
 		}
 		// The answer goes to nobody, so its error does not matter.
 		_, _ = storage.New(st, dir, []storage.Category{c}).Cleanup(ctx, c.ID, 7, false)
-		want := []entry{{Count: 1, Bytes: 3}, {Count: 2, Bytes: 7}}[:i+1]
+		want := []entry{{Count: 1, Bytes: 3, Outcome: audit.OutcomeSuccess}, {Count: 2, Bytes: 7, Outcome: audit.OutcomeSuccess}}[:i+1]
 		if got := recorded(t, st); len(got) != len(want) || got[i] != want[i] {
 			t.Fatalf("%s: recorded %+v, want %+v", c.ID, got, want)
 		}
@@ -109,16 +112,17 @@ func TestCleanupIsRecordedWhenItFailsHalfway(t *testing.T) {
 	if _, err := svc.Cleanup(ctx, "files", 7, false); err == nil {
 		t.Fatal("the failed removal is not reported")
 	}
-	want := entry{Count: 1, Bytes: 3, Incomplete: true}
+	want := entry{Count: 1, Bytes: 3, Incomplete: true, Outcome: audit.OutcomeFailure}
 	if got := recorded(t, st); len(got) != 1 || got[0] != want {
 		t.Fatalf("recorded %+v, want %+v", got, want)
 	}
-	// One that removes nothing has nothing to record.
+	// One that removes nothing fails all the same, and the log says so.
 	if _, err := svc.Cleanup(ctx, "files", 7, false); err == nil {
 		t.Fatal("the failed removal is not reported")
 	}
-	if got := recorded(t, st); len(got) != 1 {
-		t.Errorf("recorded %+v", got)
+	want = entry{Incomplete: true, Outcome: audit.OutcomeFailure}
+	if got := recorded(t, st); len(got) != 2 || got[1] != want {
+		t.Errorf("recorded %+v, want then %+v", got, want)
 	}
 }
 
@@ -146,7 +150,53 @@ func TestFailedTableCleanupRemovedNothing(t *testing.T) {
 	if err == nil || res.Count != 0 {
 		t.Errorf("removed %+v, error %v", res, err)
 	}
-	if got := recorded(t, st); len(got) != 0 {
-		t.Errorf("recorded %+v", got)
+	want := entry{Incomplete: true, Outcome: audit.OutcomeFailure}
+	if got := recorded(t, st); len(got) != 1 || got[0] != want {
+		t.Errorf("recorded %+v, want %+v", got, want)
+	}
+}
+
+// The start is in the log before anything goes. When it cannot be written,
+// nothing is removed.
+func TestCleanupStartIsRecordedFirst(t *testing.T) {
+	st := storetest.Open(t)
+	ctx := store.System(t.Context(), "test")
+	dir := t.TempDir()
+	old(t, filepath.Join(dir, "a.db"), 3, 30)
+	old(t, filepath.Join(dir, "b.db"), 5, 1)
+	files := storage.Files(dir, ".db", "files", "Files", "")
+	rows := storage.Table{Name: "audit_events", Time: "at", Bytes: "1"}.Category(st, "rows", "Rows", "")
+
+	var started []string // the targets of the entries of a start, when Clean ran
+	for _, c := range []*storage.Category{&files, &rows} {
+		c.Clean = func(context.Context, time.Time) (storage.Amount, error) {
+			page, err := st.Chain.List(t.Context(), auditchain.ListOptions{Action: "storage.cleanup_start"})
+			for _, r := range page.Records {
+				started = append(started, r.Event.Target.ID+" by "+r.Event.Actor.ID)
+			}
+			return storage.Amount{}, err
+		}
+	}
+	svc := storage.New(st, dir, []storage.Category{files, rows})
+	if _, err := svc.Cleanup(ctx, "files", 7, false); err != nil {
+		t.Fatal(err)
+	}
+	if len(started) != 1 || started[0] != "files by test" {
+		t.Fatalf("started: %q", started)
+	}
+
+	err := st.Tx(ctx, "test.setup", func(tx *sqlitedb.Tx) error {
+		_, err := tx.ExecContext(ctx, `CREATE TRIGGER no_start BEFORE INSERT ON audit_events
+			WHEN new.action = 'storage.cleanup_start' BEGIN SELECT RAISE(ABORT, 'no entry'); END`)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	started = nil
+	for _, id := range []string{"files", "rows"} {
+		if _, err := svc.Cleanup(ctx, id, 7, false); err == nil || started != nil {
+			t.Errorf("%s: cleaned without an entry: %q, %v", id, started, err)
+		}
 	}
 }

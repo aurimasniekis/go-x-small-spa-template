@@ -146,7 +146,18 @@ func (a *App) auditModule() modules.Module {
 // oldest part off the chain; what remains still verifies.
 func (a *App) auditStorage() storage.Category {
 	due := func(ctx context.Context, before time.Time) (storage.Amount, error) {
-		events, bytes, err := a.Store.Chain.PrunePreview(ctx, before)
+		// A cleanup writes its start first, so the event that is the newest now
+		// goes too when it is old enough: then everything does.
+		var newest int64
+		err := a.Store.Read().QueryRowContext(ctx, "SELECT coalesce((SELECT at FROM audit_events ORDER BY seq DESC LIMIT 1), 0)").Scan(&newest)
+		if err != nil {
+			return storage.Amount{}, err
+		}
+		measure := func(ctx context.Context) (int64, int64, error) { return a.Store.Chain.PrunePreview(ctx, before) }
+		if newest < before.UnixMilli() {
+			measure = a.Store.Chain.Size
+		}
+		events, bytes, err := measure(ctx)
 		return storage.Amount{Count: events, Bytes: bytes}, err
 	}
 	return storage.Category{

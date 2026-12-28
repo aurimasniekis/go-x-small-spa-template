@@ -28,7 +28,13 @@ First version.
       to call `webapi.ChangeRecordFrom` the same way and pass the context on.
     - Change whatever reads `sessions_revoked` or `sessions_ended` from the
       audit log to read the new entries.
-
+- The audit log has a `storage.cleanup_start` entry before a cleanup removes
+  anything, and `webhook.test` and `webhook.retry` before a test or a delivery
+  sent again. A cleanup that fails has the outcome `failure`, also when it
+  removed nothing. **An application made from the template has to** use
+  `store.Change.Stopped` where it set `Refused`; it now records any error
+  there, not only a refusal.
+- The audit log names only the scheme and host of a webhook's address.
 - Takes ts-x-ui 0.5.0 and go-x `changefeed` v0.4.0. A page now asks for the
   changes of the last seconds when it loads, instead of missing them. The
   `position` of such a stream also has `latest`, so the interface knows which

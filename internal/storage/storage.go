@@ -124,36 +124,48 @@ func (s *Service) Cleanup(ctx context.Context, id string, olderThan int, dryRun 
 		res.Amount, err = c.Due(ctx, before)
 		return res, err
 	}
-	ran := false
-	var failed error // of Clean, which may have removed a part by then
-	clean := func() {
-		ran = true
-		res.Amount, failed = c.Clean(ctx, before)
+	// The start is recorded, and committed, before anything goes: without this
+	// entry nothing is removed. It stays also when the cleanup fails.
+	err = s.st.Tx(ctx, "storage.cleanup", func(tx *sqlitedb.Tx) error {
+		return s.st.Record(ctx, tx, store.Change{Kind: "storage", Action: "cleanup_start", ID: c.ID, Name: c.Label,
+			Details: map[string]any{"older_than_days": olderThan}})
+	})
+	if err != nil {
+		return res, err
 	}
+	var failed error // of the cleanup, which may have removed a part by then
+	clean := func() { res.Amount, failed = c.Clean(ctx, before) }
 	// A category that removes files does so while the caller is confirmed. One
 	// that removes rows has a transaction of its own and is asked again there.
-	err = s.st.Tx(ctx, "storage.cleanup", func(*sqlitedb.Tx) error {
-		if c.files {
+	if c.files {
+		ran := false
+		err = s.st.Tx(ctx, "storage.cleanup", func(*sqlitedb.Tx) error {
+			ran = true
 			clean()
+			return nil
+		})
+		// The transaction writes nothing: once the files are gone, how it ends
+		// says nothing about the cleanup, as when the caller hangs up.
+		if !ran {
+			failed = err
 		}
-		return nil
-	})
-	if err == nil && !c.files {
+	} else {
 		clean()
 	}
-	if !ran || failed != nil && res.Count == 0 {
-		return res, errors.Join(err, failed)
+	// A refusal that stopped it before anything went is in the log already.
+	if res.Count == 0 && (errors.Is(failed, store.ErrAccessEnded) || errors.Is(failed, store.ErrNotAllowed)) {
+		return res, failed
 	}
 	// What was removed is gone, so it is recorded also when the caller has hung
-	// up or their access has ended, and when a removal failed halfway.
+	// up or their access has ended, and when a removal failed.
 	details := map[string]any{"older_than_days": olderThan, "count": res.Count, "bytes": res.Bytes}
 	if failed != nil {
 		details["incomplete"] = true
 	}
 	recorded := s.st.Tx(store.Unconfirmed(context.WithoutCancel(ctx)), "storage.cleanup", func(tx *sqlitedb.Tx) error {
-		return s.st.Record(context.WithoutCancel(ctx), tx, store.Change{Kind: "storage", Action: "cleanup", ID: c.ID, Name: c.Label, Details: details, Refused: failed})
+		return s.st.Record(context.WithoutCancel(ctx), tx, store.Change{Kind: "storage", Action: "cleanup", ID: c.ID, Name: c.Label, Details: details, Stopped: failed})
 	})
-	return res, errors.Join(stoppedAt(failed, res.Count), err, recorded)
+	return res, errors.Join(stoppedAt(failed, res.Count), recorded)
 }
 
 // stoppedAt adds to a refusal that stopped a cleanup how much it had removed by
