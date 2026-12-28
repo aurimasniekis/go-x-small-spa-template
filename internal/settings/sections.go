@@ -159,7 +159,7 @@ func shownAddress(list string) string {
 		cut := at >= 0
 		// An encoded "@" can be a part of a user name, so only after a real one
 		// is a path known to be a path.
-		plain := cut && part[at] == '@'
+		plain := cut && part[at] == '@' && readAsServer(part, at)
 		if cut {
 			// Showing what follows would name another server. When it cannot be
 			// read, the next parts may go on from it.
@@ -210,6 +210,21 @@ func inPath(address string) bool {
 	}
 	before = before[strings.LastIndex(before, "@")+1:]
 	return strings.Contains(before[strings.LastIndex(before, ",")+1:], "/")
+}
+
+// readAsServer says whether nats.go reads the text before the "@" as an address
+// whose host is the text after it: only then is a path known to be a path.
+func readAsServer(part string, at int) bool {
+	a := part[strings.LastIndex(part[:at], ",")+1:]
+	a, _, _ = strings.Cut(a, ",")
+	a = strings.TrimSpace(a)
+	if !strings.Contains(a, "://") {
+		a = "nats://" + a
+	}
+	u, err := url.Parse(a)
+	host, _, _ := strings.Cut(part[at+1:], ",")
+	host, _, _ = strings.Cut(host, "/")
+	return err == nil && u.Host != "" && u.Host == strings.TrimSpace(host)
 }
 
 // dropPath drops the path of a server that is not a WebSocket one: nats.go
