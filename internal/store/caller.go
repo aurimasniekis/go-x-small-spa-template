@@ -139,7 +139,7 @@ func refusal(err error) string {
 
 // Refused records a change that stored nothing because its caller may not make
 // it, after its transaction was rolled back. It does nothing for another err.
-// A change that was made in part is recorded with Change.Refused instead.
+// A change that was made in part is recorded with Change.Stopped instead.
 func (s *Store) Refused(ctx context.Context, action string, err error) {
 	reason := refusal(err)
 	if reason == "" {
