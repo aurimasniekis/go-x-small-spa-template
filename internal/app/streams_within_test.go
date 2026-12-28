@@ -3,6 +3,7 @@ package app_test
 import (
 	"bufio"
 	"context"
+	"encoding/json"
 	"net/http"
 	"strings"
 	"testing"
@@ -61,17 +62,25 @@ func TestChangeStreamWithin(t *testing.T) {
 	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("vera", "viewer"), &vera)
 
 	// Opened right after the change, the stream replays it.
-	r := openChanges(t, admin, "live=1&within=10")
-	if e := r.next(); e.name != "position" || !strings.Contains(e.data, `"within":10`) {
-		t.Fatalf("first event %+v, want a position with within", e)
+	r := openChanges(t, admin, "live=1&within=60")
+	first := r.next()
+	var pos struct{ Within, Latest int64 }
+	if err := json.Unmarshal([]byte(first.data), &pos); err != nil || first.name != "position" || pos.Within != 60 {
+		t.Fatalf("first event %+v (%v), want a position with within", first, err)
 	}
-	for e := r.next(); e.name != "change" || !strings.Contains(e.data, vera.ID); e = r.next() {
+	e := r.next()
+	for e.name != "change" || !strings.Contains(e.data, vera.ID) {
+		e = r.next()
+	}
+	var replayed struct{ Seq int64 }
+	if err := json.Unmarshal([]byte(e.data), &replayed); err != nil || replayed.Seq > pos.Latest {
+		t.Fatalf("replayed change %+v (%v), want a number up to latest %d", e, err, pos.Latest)
 	}
 
 	// Without within the position has none, and the change made before it is not sent.
 	plain := openChanges(t, admin, "live=1")
-	if e := plain.next(); e.name != "position" || strings.Contains(e.data, "within") {
-		t.Fatalf("first event %+v, want a position without within", e)
+	if e := plain.next(); e.name != "position" || strings.Contains(e.data, "within") || strings.Contains(e.data, "latest") {
+		t.Fatalf("first event %+v, want a position without within and latest", e)
 	}
 	var bob user
 	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), &bob)
