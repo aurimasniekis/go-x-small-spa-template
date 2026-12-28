@@ -161,7 +161,7 @@ func TestReviewAt(t *testing.T) {
 	want := time.Date(2030, 3, 15, 4, 0, 0, 0, time.UTC)
 
 	var r example.Resource
-	etag := admin.Want(http.StatusCreated, "POST", path, map[string]any{"name": "Printer", "enabled": true, "review_at": "2030-03-15T09:30:00+05:30"}, &r).Get("ETag")
+	admin.Want(http.StatusCreated, "POST", path, map[string]any{"name": "Printer", "enabled": true, "review_at": "2030-03-15T09:30:00+05:30"}, &r)
 	one := path + "/" + r.ID
 	raw := map[string]any{}
 	admin.Want(http.StatusOK, "GET", one, nil, &raw)
@@ -175,7 +175,7 @@ func TestReviewAt(t *testing.T) {
 	planned := map[string]any{"id": r.ID, "name": "Scanner", "description": "", "enabled": true}
 	s.WithToken(admin.Token("terralink:manage", "resources:read", "resources:write")).Want(http.StatusOK, "POST", link,
 		map[string]any{"protocol": "1", "contract": s.Link().Contract(), "prior": state, "planned": planned}, nil)
-	etag = admin.Want(http.StatusOK, "GET", one, nil, &r).Get("ETag")
+	etag := admin.Want(http.StatusOK, "GET", one, nil, &r).Get("ETag")
 	if r.Name != "Scanner" || !r.ReviewAt.Equal(want) {
 		t.Fatalf("after Terraform: %q, %v", r.Name, r.ReviewAt)
 	}
