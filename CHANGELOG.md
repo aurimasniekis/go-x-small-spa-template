@@ -6,6 +6,29 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- **An account is not changed without its audit entry.** Takes go-x
+  `auth/webapi` v0.9.0 with `WithStrictAudit`. A password change, two-factor
+  changes, a used recovery code, linking and unlinking an identity, the account
+  of a first single sign-on and revoking an API token are stored together with
+  their entry, or not at all. A sign-in or a new token fails when it cannot be
+  recorded. Signing out and ending sessions never wait for the audit log. The
+  database does not change.
+  - How many sessions a password change or an unlink ended moved to new
+    entries, `password.change_sessions` and `identity.unlink_sessions`.
+  - `POST /auth/logout` answers 500 when the session cannot be ended, instead
+    of reporting success. The user stays signed in, and the interface says so.
+  - `api/openapi.yaml` changes in some descriptions, and the single sign-on
+    callback no longer lists a 401. Generate your clients again.
+  - **An application made from the template has to:**
+    - Raise `github.com/aurimasniekis/go-x/auth/webapi` to v0.9.0 and run
+      `go mod tidy`. Leave `auth/sqlstore` at v0.3.0.
+    - Pass `webapi.WithStrictAudit()` to `webapi.New` (`internal/app/app.go`).
+    - Take over the changes of `internal/identity/store.go` and `tokens.go`.
+      A user store or token store of its own, and every wrapper around one, has
+      to call `webapi.ChangeRecordFrom` the same way and pass the context on.
+    - Change whatever reads `sessions_revoked` or `sessions_ended` from the
+      audit log to read the new entries.
+
 - Takes ts-x-ui 0.5.0 and go-x `changefeed` v0.4.0. A page now asks for the
   changes of the last seconds when it loads, instead of missing them. The
   `position` of such a stream also has `latest`, so the interface knows which

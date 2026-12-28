@@ -284,6 +284,9 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 		webapi.WithPrefix(httpapi.Prefix + "/auth"), webapi.WithIssuer(config.Title), webapi.WithLogger(a.log),
 		webapi.WithRecorder(a.Store.Audit), webapi.WithSealer(a.Store.Keys.Sealer(store.KeyTOTP)), webapi.WithThrottle(throttle),
 		webapi.WithCookie(a.cookie),
+		// A change of an account and a new session or token are not made
+		// without their audit entry.
+		webapi.WithStrictAudit(),
 		webapi.WithClientIP(func(r *http.Request) netip.Addr { return httpmw.ClientIPFrom(r.Context()) }),
 		webapi.WithLoopbackAlias(true), // localhost and 127.0.0.1 are the same installation
 	}, append(signInOptions(), sso...)...)...)

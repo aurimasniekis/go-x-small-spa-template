@@ -84,9 +84,11 @@ func (st *Store) CreateFederated(ctx context.Context, c oidc.Claims) (webapi.Use
 			return err
 		}
 		id = u.ID
-		_, err = tx.ExecContext(ctx, `INSERT INTO user_identities (issuer, subject, user_id, created_at) VALUES (?, ?, ?, ?)`,
-			c.Issuer, c.Subject, id, tx.NowMillis())
-		return err
+		if _, err = tx.ExecContext(ctx, `INSERT INTO user_identities (issuer, subject, user_id, created_at) VALUES (?, ?, ?, ?)`,
+			c.Issuer, c.Subject, id, tx.NowMillis()); err != nil {
+			return err
+		}
+		return record(ctx, tx, webapi.Stored{ID: u.ID, Name: u.Username})
 	})
 	if err != nil {
 		return webapi.User{}, err
@@ -104,7 +106,10 @@ func (st *Store) swap(ctx context.Context, name, query string, args ...any) (boo
 	var ok bool
 	err := st.db.Tx(store.Unconfirmed(ctx), name, func(tx *sqlitedb.Tx) (err error) {
 		ok, err = store.Changed(ctx, tx, query, args...)
-		return err
+		if err != nil || !ok {
+			return err
+		}
+		return record(ctx, tx, webapi.Stored{})
 	})
 	return ok && err == nil, err
 }
@@ -113,11 +118,25 @@ func (st *Store) swap(ctx context.Context, name, query string, args ...any) (boo
 // the sign-in API says who may ask for them. So they are Unconfirmed: the
 // confirmation of an operation's caller is not for them.
 
+// record stores the audit event of a change that a signed-in user asked for,
+// in the transaction of the change: without the event there is no change. Call
+// it last, and only when something changed, or the log would name a change that
+// was not made. Other writes carry no record.
+func record(ctx context.Context, tx *sqlitedb.Tx, made webapi.Stored) error {
+	if rec, ok := webapi.ChangeRecordFrom(ctx); ok {
+		if err := rec(ctx, tx, made); err != nil {
+			return fmt.Errorf("record change: %w", err)
+		}
+	}
+	return nil
+}
+
 // change is the write transaction of a change that a signed-in user may ask
 // for. The sign-in API puts a check in such a request's context: it is called
 // first, with the account as the transaction reads it, so that the session and
-// the account still hold when fn writes. Other callers carry no check.
-func (st *Store) change(ctx context.Context, name, userID string, fn func(*sqlitedb.Tx) error) error {
+// the account still hold when fn writes. Other callers carry no check. fn
+// reports whether it changed something, which is then recorded.
+func (st *Store) change(ctx context.Context, name, userID string, fn func(*sqlitedb.Tx) (bool, error)) error {
 	return st.db.Tx(store.Unconfirmed(ctx), name, func(tx *sqlitedb.Tx) error {
 		if check, ok := webapi.ChangeCheckFrom(ctx); ok {
 			// A missing or disabled account is the zero user.
@@ -129,16 +148,20 @@ func (st *Store) change(ctx context.Context, name, userID string, fn func(*sqlit
 				return fmt.Errorf("change account: %w", err)
 			}
 		}
-		return fn(tx)
+		changed, err := fn(tx)
+		if err != nil || !changed {
+			return err
+		}
+		return record(ctx, tx, webapi.Stored{})
 	})
 }
 
 // changeIf is change for a single statement; it reports whether it wrote.
 func (st *Store) changeIf(ctx context.Context, name, userID, query string, args ...any) (bool, error) {
 	var ok bool
-	err := st.change(ctx, name, userID, func(tx *sqlitedb.Tx) (err error) {
+	err := st.change(ctx, name, userID, func(tx *sqlitedb.Tx) (_ bool, err error) {
 		ok, err = store.Changed(ctx, tx, query, args...)
-		return err
+		return ok, err
 	})
 	return ok && err == nil, err
 }
@@ -179,20 +202,27 @@ func (st *Store) BeginTOTP(ctx context.Context, userID string, secret []byte) er
 // EnableTOTP implements webapi.UserStore.
 func (st *Store) EnableTOTP(ctx context.Context, userID string, secret []byte, step int64, recovery [][]byte) (bool, error) {
 	var enabled bool
-	err := st.change(ctx, "totp.enable", userID, func(tx *sqlitedb.Tx) error {
+	err := st.change(ctx, "totp.enable", userID, func(tx *sqlitedb.Tx) (bool, error) {
 		ok, err := store.Changed(ctx, tx, `UPDATE users SET totp_enabled = 1, totp_last_step = ?
 			WHERE id = ? AND totp_enabled = 0 AND totp_secret = ?`, step, userID, secret)
 		if enabled = ok; err != nil || !ok {
-			return err
+			return false, err
 		}
-		return replaceCodes(ctx, tx, userID, recovery)
+		return true, replaceCodes(ctx, tx, userID, recovery)
 	})
 	return enabled && err == nil, err
 }
 
 // DisableTOTP implements webapi.UserStore.
 func (st *Store) DisableTOTP(ctx context.Context, userID string) error {
-	return st.change(ctx, "totp.disable", userID, func(tx *sqlitedb.Tx) error { return disableTOTP(ctx, tx, userID) })
+	return st.change(ctx, "totp.disable", userID, func(tx *sqlitedb.Tx) (bool, error) {
+		var set int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ? AND (totp_enabled = 1 OR totp_secret IS NOT NULL)`,
+			userID).Scan(&set); err != nil {
+			return false, err
+		}
+		return set > 0, disableTOTP(ctx, tx, userID)
+	})
 }
 
 func disableTOTP(ctx context.Context, tx *sqlitedb.Tx, userID string) error {
@@ -213,7 +243,9 @@ func (st *Store) UnusedRecoveryCodes(ctx context.Context, userID string) ([]weba
 
 // ReplaceRecoveryCodes implements webapi.UserStore.
 func (st *Store) ReplaceRecoveryCodes(ctx context.Context, userID string, digests [][]byte) error {
-	return st.change(ctx, "recovery.replace", userID, func(tx *sqlitedb.Tx) error { return replaceCodes(ctx, tx, userID, digests) })
+	return st.change(ctx, "recovery.replace", userID, func(tx *sqlitedb.Tx) (bool, error) {
+		return true, replaceCodes(ctx, tx, userID, digests)
+	})
 }
 
 func replaceCodes(ctx context.Context, tx *sqlitedb.Tx, userID string, digests [][]byte) error {
@@ -242,27 +274,27 @@ func (st *Store) LoadGrants(ctx context.Context) ([]rbac.Grant, error) {
 
 // LinkIdentity implements webapi.IdentityLinker.
 func (st *Store) LinkIdentity(ctx context.Context, userID, issuer, subject string) error {
-	return st.change(ctx, "user.link_identity", userID, func(tx *sqlitedb.Tx) error {
+	return st.change(ctx, "user.link_identity", userID, func(tx *sqlitedb.Tx) (bool, error) {
 		var exists int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ?`, userID).Scan(&exists); err != nil {
-			return err
+			return false, err
 		}
 		if exists == 0 {
-			return fmt.Errorf("user %s: %w", userID, webapi.ErrNotFound)
+			return false, fmt.Errorf("user %s: %w", userID, webapi.ErrNotFound)
 		}
 		var holder string
 		err := tx.QueryRowContext(ctx, `SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?`, issuer, subject).Scan(&holder)
 		switch {
 		case err == nil && holder == userID:
-			return nil
+			return false, nil
 		case err == nil:
-			return webapi.ErrIdentityLinked
+			return false, webapi.ErrIdentityLinked
 		case !errors.Is(err, sql.ErrNoRows):
-			return err
+			return false, err
 		}
 		_, err = tx.ExecContext(ctx, `INSERT INTO user_identities (issuer, subject, user_id, created_at) VALUES (?, ?, ?, ?)`,
 			issuer, subject, userID, tx.NowMillis())
-		return err
+		return true, err
 	})
 }
 
@@ -270,23 +302,23 @@ func (st *Store) LinkIdentity(ctx context.Context, userID, issuer, subject strin
 // transaction at a time, so the count and the removal cannot interleave with
 // another unlink.
 func (st *Store) UnlinkIdentity(ctx context.Context, userID, issuer, subject string) error {
-	return st.change(ctx, "user.unlink_identity", userID, func(tx *sqlitedb.Tx) error {
+	return st.change(ctx, "user.unlink_identity", userID, func(tx *sqlitedb.Tx) (bool, error) {
 		var held int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM user_identities WHERE issuer = ? AND subject = ? AND user_id = ?`,
 			issuer, subject, userID).Scan(&held); err != nil || held == 0 {
-			return err
+			return false, err
 		}
 		var hash string
 		var others int
 		if err := tx.QueryRowContext(ctx, `SELECT password_hash, (SELECT count(*) FROM user_identities WHERE user_id = users.id) - 1
 			FROM users WHERE id = ?`, userID).Scan(&hash, &others); err != nil {
-			return err
+			return false, err
 		}
 		if hash == "" && others == 0 {
-			return webapi.ErrLastSignInMethod
+			return false, webapi.ErrLastSignInMethod
 		}
 		_, err := tx.ExecContext(ctx, `DELETE FROM user_identities WHERE issuer = ? AND subject = ? AND user_id = ?`, issuer, subject, userID)
-		return err
+		return true, err
 	})
 }
 
