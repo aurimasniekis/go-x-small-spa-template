@@ -304,3 +304,8 @@ First version.
     no longer answers 409.
   - With `auth/session` 0.6.1, renewing a session can no longer lose a "sign
     out everywhere" of the same user that runs at the same time.
+
+- CI runs the store tests once more without `-race`, where a write transaction
+  may hold the write lock for 100ms rather than 500ms. Work of 100 to 500ms
+  inside a transaction now fails that step too. `make test-store-limit` runs
+  the same tests locally, and applications made from the template have it.

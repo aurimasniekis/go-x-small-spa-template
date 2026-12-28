@@ -25,6 +25,8 @@ jobs:
         run: make gen-server && git diff --exit-code
       - name: Test (race)
         run: make race
+      - name: Test (write-lock limit)
+        run: make test-store-limit
       - name: Vulnerabilities
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...
       - name: Static build

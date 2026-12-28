@@ -45,10 +45,12 @@ with that module's version.
 | `make web-check` | types, lint and unit tests of the interface |
 | `make web build e2e` | a browser against the binary: every page on a desktop and a phone with accessibility checks, and whole journeys |
 
-A test that opens a store fails when a write transaction holds the write lock
-for more than 100ms (500ms with `-race`): move slow work, such as hashing a
-password, out of it. On a slow machine, set `SQLITETEST_TX_MAX`, for example to
-`300ms`; `-race` multiplies it by five.
+Only a store that a test opens with `storetest.Open` has this limit: a write
+transaction that holds the write lock for more than 100ms fails the test (500ms
+with `-race`). Move slow work, such as hashing a password, out of it.
+`make test-store-limit` runs the store packages without `-race`, where the
+limit is 100ms; CI runs it too. On a slow machine, set `SQLITETEST_TX_MAX`, for
+example to `300ms`; `-race` multiplies it by five.
 
 `make build` embeds the interface that `make web` built last, so run both
 before `e2e`. Once before: `cd web && pnpm exec playwright install chromium`.

@@ -22,6 +22,13 @@ test:
 race:
 	$(GO) test -race -count=1 -timeout 20m ./...
 
+# Without -race a store test's write transaction may hold the write lock for
+# 100ms; with -race the limit is 500ms. Work of 100 to 500ms passes "make race"
+# and fails here. The packages are those that open stores in tests.
+.PHONY: test-store-limit
+test-store-limit:
+	$(GO) test -count=1 -timeout 20m ./internal/identity ./internal/storage ./internal/scheduler ./internal/store ./internal/storetest
+
 lint:
 	$(GO) vet ./...
 	$(GOLANGCI) run ./...
