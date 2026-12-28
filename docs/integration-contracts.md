@@ -24,7 +24,7 @@ what is stable and why. Everything is below `/api/v1`.
 | -------- | ------ | ----- |
 | `/auth/*` | core | go-x `auth/webapi`: `me`, `login`, `login/2fa`, `logout`, `logout/others`, `reauth`, `password`, `2fa/*`, `sessions`, `tokens`, `identities`, `sso/*`. go-x describes them: operation IDs start with `auth`, schema names with `Auth`, and they are never MCP tools. The document lists all of them; with API tokens off or without single sign-on, theirs answer 404. When a single sign-on is refused or fails after the provider's answer was verified, the audit log keeps the subject the sign-in provider sent |
 | `GET /setup` `POST /setup` | core | public. `{required}`; `{token, username, display_name, password}` creates the first administrator with the one-time token from the server log and answers 201 with the account, without signing in; 403 for a wrong token, 429 after too many, 503 when the client's address is unknown, 404 once an account exists |
-| `GET /features` | core | signed in. `{name, version, timezone, features: {<module>: bool}}`; `name` and `timezone` come from the general settings, an empty `timezone` means the browser's |
+| `GET /features` | core | signed in. `{name, version, timezone, features: {<module>: bool}}`; `name` and `timezone` come from the general settings, an empty `timezone` means the browser's. The interface shows times and reads typed ones in that zone; the API takes and gives instants as RFC 3339, in UTC |
 | `GET /access` | core | signed in. `{roles: [{id,label,description,permissions}], permissions: [{id,label}]}`, weakest role first |
 | `GET/PUT /preferences` | core | the caller's own interface preferences: `{value: object}`, at most 64 KiB |
 | `GET /version`, `GET /health` | core | go-x `buildinfo`, `health` |

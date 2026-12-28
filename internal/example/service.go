@@ -29,6 +29,7 @@ type Resource struct {
 	Description string    `json:"description"`
 	Tags        []string  `json:"tags"`
 	Enabled     bool      `json:"enabled"`
+	ReviewAt    time.Time `json:"review_at,omitzero" doc:"When to look at it again, in UTC"`
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 	Version     int64     `json:"version"`
@@ -45,6 +46,11 @@ type Input struct {
 	Description string   `json:"description" required:"false" maxLength:"2000"`
 	Tags        []string `json:"tags" required:"false" maxItems:"20" doc:"Lower-case letters, digits and dashes"`
 	Enabled     bool     `json:"enabled"`
+	// ReviewAt is an instant: whoever sends it names its offset.
+	ReviewAt time.Time `json:"review_at,omitzero" required:"false" doc:"When to look at it again; leave out for none"`
+	// keepReview leaves the stored time as it is, for a caller that has no
+	// field for it.
+	keepReview bool
 }
 
 // Service manages resources.
@@ -69,17 +75,30 @@ func (in *Input) validate() error {
 	for _, t := range in.Tags {
 		v.Check(tagRE.MatchString(t), "tags", "%q must be lower-case letters, digits and dashes, at most 32", t)
 	}
+	// An offset can move a four-digit year out of what JSON can write.
+	if year := in.ReviewAt.UTC().Year(); !in.ReviewAt.IsZero() {
+		v.Check(year >= 1 && year <= 9999, "review_at", "must be between the years 1 and 9999 in UTC")
+	}
 	return v.Err()
 }
 
-const columns = `id, name, description, tags, enabled, created_at, updated_at, version`
+// stored is a time as the database has it: NULL when there is none.
+func stored(t time.Time) sql.NullInt64 {
+	return sql.NullInt64{Int64: t.UnixMilli(), Valid: !t.IsZero()}
+}
+
+const columns = `id, name, description, tags, enabled, review_at, created_at, updated_at, version`
 
 func scan(row func(...any) error) (Resource, error) {
 	var r Resource
 	var tags string
 	var created, updated int64
-	if err := row(&r.ID, &r.Name, &r.Description, &tags, &r.Enabled, &created, &updated, &r.Version); err != nil {
+	var review sql.NullInt64
+	if err := row(&r.ID, &r.Name, &r.Description, &tags, &r.Enabled, &review, &created, &updated, &r.Version); err != nil {
 		return r, err
+	}
+	if review.Valid {
+		r.ReviewAt = sqlitedb.FromMillis(review.Int64)
 	}
 	r.CreatedAt, r.UpdatedAt = sqlitedb.FromMillis(created), sqlitedb.FromMillis(updated)
 	r.SetETag(humakit.ETag(r.VersionOf()))
@@ -209,8 +228,8 @@ func (s *Service) Create(ctx context.Context, in Input) (r Resource, err error) 
 		return r, err
 	}
 	err = s.st.Tx(ctx, "resource.create", func(tx *sqlitedb.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO resources (id, name, description, tags, enabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			id, in.Name, in.Description, string(tags), in.Enabled, tx.NowMillis(), tx.NowMillis()); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO resources (id, name, description, tags, enabled, review_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			id, in.Name, in.Description, string(tags), in.Enabled, stored(in.ReviewAt), tx.NowMillis(), tx.NowMillis()); err != nil {
 			return taken(err, in.Name)
 		}
 		if r, err = get(ctx, tx, id); err != nil {
@@ -240,8 +259,11 @@ func (s *Service) Update(ctx context.Context, id string, in Input, check func(Re
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE resources SET name = ?, description = ?, tags = ?, enabled = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
-			in.Name, in.Description, string(tags), in.Enabled, tx.NowMillis(), id); err != nil {
+		if in.keepReview {
+			in.ReviewAt = cur.ReviewAt
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE resources SET name = ?, description = ?, tags = ?, enabled = ?, review_at = ?, updated_at = ?, version = version + 1 WHERE id = ?`,
+			in.Name, in.Description, string(tags), in.Enabled, stored(in.ReviewAt), tx.NowMillis(), id); err != nil {
 			return taken(err, in.Name)
 		}
 		if r, err = get(ctx, tx, id); err != nil {

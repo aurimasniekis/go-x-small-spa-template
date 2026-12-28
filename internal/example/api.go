@@ -149,7 +149,10 @@ func (h *handler) Update(ctx context.Context, req *link.UpdateRequest) (*link.Up
 	if err := req.Prior.Decode(&prior); err != nil {
 		return nil, err
 	}
-	r, err := h.s.Update(ctx, prior.ID, cfg.input(), nil)
+	in := cfg.input()
+	// Terraform does not manage the review time, so it must not remove it.
+	in.keepReview = true
+	r, err := h.s.Update(ctx, prior.ID, in, nil)
 	if err != nil {
 		return nil, h.fail(ctx, "change a resource", err)
 	}

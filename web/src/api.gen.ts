@@ -1403,6 +1403,11 @@ export interface components {
             enabled: boolean;
             /** @description Unique, whatever the case */
             name: string;
+            /**
+             * Format: date-time
+             * @description When to look at it again; leave out for none
+             */
+            review_at?: string;
             /** @description Lower-case letters, digits and dashes */
             tags?: string[] | null;
         };
@@ -1415,6 +1420,11 @@ export interface components {
             etag?: string;
             id: string;
             name: string;
+            /**
+             * Format: date-time
+             * @description When to look at it again, in UTC
+             */
+            review_at?: string;
             tags: string[] | null;
             /** Format: date-time */
             updated_at: string;

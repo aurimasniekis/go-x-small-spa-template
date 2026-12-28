@@ -174,6 +174,36 @@ for (const from of ['page', 'list'] as const) {
     expect(await (await api.get(one)).json()).toMatchObject({ name: theirs })
   })
 }
+
+test('a session that ended during a save leaves no error after signing in again', async ({ page }) => {
+  await signIn(page)
+  const api = page.context().request
+  const headers = await csrf(page)
+  const made = await api.post('/api/v1/resources', { data: { name: 'Lamp', enabled: true }, headers })
+  expect(made.status()).toBe(201)
+  const { id } = (await made.json()) as { id: string }
+  await page.goto(`/resources/${id}`)
+  await page.getByRole('button', { name: 'Edit' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Edit Lamp' })
+  await dialog.getByLabel('Name').fill('Desk lamp')
+  // The session ends between the click and the request.
+  await page.route(`**/api/v1/resources/${id}`, async (route) => {
+    if (route.request().method() === 'PUT') expect((await api.post('/api/v1/auth/logout', { headers })).ok()).toBe(true)
+    await route.continue()
+  })
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  const ended = page.getByRole('dialog', { name: 'Your session has ended' })
+  await ended.getByLabel('Username').fill(ADMIN.username)
+  await ended.getByLabel('Password', { exact: true }).fill(ADMIN.password)
+  await page.unroute(`**/api/v1/resources/${id}`)
+  await ended.getByRole('button', { name: 'Sign in', exact: true }).click()
+  await expect(ended).toBeHidden()
+  await expect(page.getByText('may not have been carried out')).toBeVisible()
+  await expect(dialog.getByRole('alert')).toHaveCount(0)
+  await expect(dialog.getByLabel('Name')).toHaveValue('Desk lamp')
+  await dialog.getByRole('button', { name: 'Save' }).click()
+  await expect(page.getByRole('heading', { level: 1, name: 'Desk lamp' })).toBeVisible()
+})
 // example:end
 
 test('storage is cleaned up after a preview', async ({ page }) => {

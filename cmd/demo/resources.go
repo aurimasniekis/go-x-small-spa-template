@@ -2,7 +2,11 @@
 
 package main
 
+import "time"
+
 func fillResources(p *person) {
+	// In how many days some of them are looked at again.
+	reviews := map[string]int{"Front door lock": 14, "Water leak sensor": 30, "Solar inverter": 180}
 	ids := map[string]string{}
 	for _, r := range []struct {
 		name, description string
@@ -35,7 +39,11 @@ func fillResources(p *person) {
 		var made struct {
 			ID string `json:"id"`
 		}
-		p.post("/resources", object{"name": r.name, "description": r.description, "tags": r.tags, "enabled": r.enabled}, &made)
+		body := object{"name": r.name, "description": r.description, "tags": r.tags, "enabled": r.enabled}
+		if days, ok := reviews[r.name]; ok {
+			body["review_at"] = time.Now().AddDate(0, 0, days).Truncate(time.Hour)
+		}
+		p.post("/resources", body, &made)
 		ids[r.name] = made.ID
 	}
 	// So that the history has more than new things in it.

@@ -29,6 +29,22 @@ with server errors, versions, live updates and permissions.
 Large parts such as charts, the editor or tables are loaded with the page that
 imports them, because every route is a file of its own.
 
+## Times
+
+Show an instant with `Timestamp` or `RelativeTime`, and let people type one
+with `DateTimeField`: all use the [application's zone](getting-started.md#time-zone),
+and the field keeps an instant in UTC. Do not format with `toLocaleString`,
+which uses the browser's zone. A tooltip needs a mouse, so put `TimeZoneNote`
+once on a page that shows times.
+
+<!-- example:begin -->
+"Review at" of a resource goes this way, from the field to the column
+`review_at`. The server takes any offset, stores the instant and answers in UTC.
+An empty field sends nothing. As with the other optional fields, a `PUT`
+without it removes it; a change through Terraform, which does not manage it,
+leaves it.
+<!-- example:end -->
+
 ## Removing a page
 
 Delete its route and its line in `settings.ts` or `navigation.ts`. A test

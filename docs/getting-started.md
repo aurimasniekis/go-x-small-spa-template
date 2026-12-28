@@ -36,8 +36,28 @@ behind a reverse proxy.
 A proxy that compresses answers must keep their ETag, or saving fails with 428.
 A proxy may change the tag, to a weak one or with a coding, and saving still
 works. Envoy removes a strong ETag when it compresses an answer. Set
-`weaken_etag_on_compress` to true in the compressor's `response_direction_config`
-to keep it, as a weak tag.
+`weaken_etag_on_compress` (Envoy 1.38 or later) to true in the compressor's
+`response_direction_config` to keep it, as a weak tag. Older versions refuse the
+setting.
+
+## Time zone
+
+The server keeps every instant in UTC. An application shows times, and reads the
+times typed into its fields, in one zone:
+
+- the zone chosen under Settings, General (`timezone` of the general settings,
+  an IANA name such as `Europe/Vilnius`);
+- else, while that is empty, the zone of each person's browser.
+
+Where the zone of the application is not the browser's, a date and time field
+names it below itself. To give a new installation a zone, set `Timezone` in the
+defaults of `General` in `internal/settings/sections.go`; it applies until the
+settings are saved. To read one field in the browser's zone, give it
+`timeZone=""`.
+
+The server accepts current and earlier names, such as `Asia/Kolkata` and
+`Asia/Calcutta`. It carries its own copy of the time zone database for systems
+and images that lack a name; a new name needs a build with a newer Go.
 
 ## Back it up
 
