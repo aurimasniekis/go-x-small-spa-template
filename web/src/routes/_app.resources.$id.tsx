@@ -52,7 +52,7 @@ function ResourcePage() {
                 ]}
               />
               {/* Says the zone where no tooltip can, as on a phone. */}
-              <TimeZoneNote />
+              <TimeZoneNote className="mt-3" />
             </Card>
           }
         >
