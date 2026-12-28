@@ -98,6 +98,24 @@ repository.
   audited with the reason `account_changed`. A new write of this kind goes
   through `Store.change` in `internal/identity`, and a wrapper around either
   store has to pass the context on. Sessions and accounts share one database.
+- **A change of an account and its audit entry are one.** The server runs
+  go-x's `webapi.WithStrictAudit`. For what stays (password, second factor,
+  recovery codes, linked identities, the account of a first single sign-on, a
+  revoked API token) the sign-in API puts a record function in the context of
+  the write, and the store calls it last in its transaction, only when
+  something changed. When the entry cannot be stored, nothing is changed and
+  the request fails; single sign-on redirects with `sso_error=failed`. A new
+  write of this kind does the same: check it with
+  `webapitest.RunChangeRecord`.
+  - A sign-in, second-factor step, reauthentication or new API token is
+    recorded before the client gets the session or token, and fails without
+    the entry.
+  - How many sessions a password change or an unlink ended is known only
+    afterwards. It is in a second entry, `password.change_sessions`
+    (`sessions_revoked`) or `identity.unlink_sessions` (`sessions_ended`).
+    Failing to store that one is only logged.
+  - Signing out and ending sessions never wait for the audit log, so a broken
+    log cannot stop someone from ending access. Such an entry can be lost.
 - **SQLite with one writer.** Enough for one server and simple to back up. An
   application that needs several servers needs another store.
 

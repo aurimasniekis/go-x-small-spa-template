@@ -12,7 +12,8 @@ import (
 
 // Tokens keeps API tokens. When a signed-in user creates or revokes one of
 // their own, it confirms the session and the account in the transaction that
-// writes, as Store does for changes of the account.
+// writes, and stores the audit event of a revocation there, as Store does for
+// changes of the account.
 type Tokens struct {
 	sqlstore.TokenStore[webapi.TokenScope]
 	users *Store
@@ -25,8 +26,9 @@ func NewTokens(users *Store) Tokens {
 
 // Insert implements token.Store.
 func (t Tokens) Insert(ctx context.Context, r token.Record[webapi.TokenScope], digest []byte) error {
-	return t.users.change(ctx, "token.insert", r.OwnerID, func(tx *sqlitedb.Tx) error {
-		return t.InsertTx(ctx, tx, r, digest)
+	// The sign-in API records a new token itself, before the client gets it.
+	return t.users.change(ctx, "token.insert", r.OwnerID, func(tx *sqlitedb.Tx) (bool, error) {
+		return false, t.InsertTx(ctx, tx, r, digest)
 	})
 }
 
@@ -37,7 +39,17 @@ func (t Tokens) Revoke(ctx context.Context, id string, at time.Time) error {
 	if err != nil {
 		return err
 	}
-	return t.users.change(ctx, "token.revoke", r.OwnerID, func(tx *sqlitedb.Tx) error {
-		return t.RevokeTx(ctx, tx, id, at)
+	return t.users.change(ctx, "token.revoke", r.OwnerID, func(tx *sqlitedb.Tx) (bool, error) {
+		// RevokeTx does not say whether the token or one below it was still
+		// in use, so the rows it changed are counted.
+		var before, after int64
+		if err := tx.QueryRowContext(ctx, `SELECT total_changes()`).Scan(&before); err != nil {
+			return false, err
+		}
+		if err := t.RevokeTx(ctx, tx, id, at); err != nil {
+			return false, err
+		}
+		err := tx.QueryRowContext(ctx, `SELECT total_changes()`).Scan(&after)
+		return after > before, err
 	})
 }

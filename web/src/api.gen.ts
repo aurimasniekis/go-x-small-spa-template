@@ -230,7 +230,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Sign out */
+        /**
+         * Sign out
+         * @description Ends the session and clears its cookie, also without a session. When the session cannot be ended the answer is an error and the cookie stays: the user is still signed in, and the request can be repeated.
+         */
         post: operations["authLogout"];
         delete?: never;
         options?: never;
@@ -361,7 +364,7 @@ export interface paths {
         };
         /**
          * Finish an SSO flow and redirect into the app
-         * @description The identity provider sends the browser here, with query parameters that it sets: a navigation, not a call for fetch. It redirects into the app, on success to the next path of the start or the success path, and on an error to the failure path of the flow with sso_error: failed (also for errors of the server itself), denied (the provider reported an error), unavailable (the provider could not be reached or did not accept the sign-in code), not_allowed (there is no account for the identity) or linked_elsewhere (the identity belongs to another user). The redirect also carries sso_flow=login, link or reauth. Problem JSON answers only on a server without single sign-on (not_found) or when the session or its user cannot be read.
+         * @description The identity provider sends the browser here, with query parameters that it sets: a navigation, not a call for fetch. It redirects into the app, on success to the next path of the start or the success path, and on an error to the failure path of the flow with sso_error: failed (also for errors of the server itself), denied (the provider reported an error), unavailable (the provider could not be reached or did not accept the sign-in code), not_allowed (there is no account that may sign in with the identity) or linked_elsewhere (the identity belongs to another user). The failure redirect also carries sso_flow=login, link or reauth. Problem JSON answers only on a server without single sign-on (not_found) or when the session or its user cannot be read.
          */
         get: operations["authSSOCallback"];
         put?: never;
@@ -383,7 +386,7 @@ export interface paths {
         put?: never;
         /**
          * Start linking an SSO identity
-         * @description A JSON call, not a navigation: it returns the authorization URL of the identity provider, and the browser then navigates there. Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. Here rate_limited and unavailable answer problem JSON. Errors after the browser has left come from authSSOCallback, as a redirect to the failure path for linking with sso_error. The redirect also carries sso_flow=link. Answers not_found for an unknown provider and on a server without identity linking.
+         * @description A JSON call, not a navigation: it returns the authorization URL of the identity provider, and the browser then navigates there. Needs a recent sign-in, and a recent second factor when two-factor is on, otherwise it answers reauth_required or mfa_required: call authReauth and retry. Here rate_limited and unavailable answer problem JSON. Errors after the browser has left come from authSSOCallback, as a redirect to the failure path for linking with sso_error. The failure redirect also carries sso_flow=link. Answers not_found for an unknown provider and on a server without identity linking.
          */
         post: operations["authLinkIdentity"];
         delete?: never;
@@ -401,7 +404,7 @@ export interface paths {
         };
         /**
          * Redirect to an identity provider
-         * @description A browser navigation, not a call for fetch: it redirects to the identity provider. With reauth=1 a signed-in user authenticates there again, which renews the recent sign-in. A start over the rate limit, or one that cannot reach the provider, redirects to the failure path of the app with sso_error=rate_limited or sso_error=unavailable. The redirect also carries sso_flow=login or reauth. Some errors still answer problem JSON: not_found for an unknown provider or without single sign-on, with reauth=1 also unauthenticated without a session and mfa_required for a limited one, and server errors in reading the session or its user.
+         * @description A browser navigation, not a call for fetch: it redirects to the identity provider. With reauth=1 a signed-in user authenticates there again, which renews the recent sign-in. A start over the rate limit, or one that cannot reach the provider, redirects to the failure path of the app with sso_error=rate_limited or sso_error=unavailable. The failure redirect also carries sso_flow=login or reauth. Some errors still answer problem JSON: not_found for an unknown provider or without single sign-on, with reauth=1 also unauthenticated without a session and mfa_required for a limited one, and server errors in reading the session or its user.
          */
         get: operations["authSSOStart"];
         put?: never;
@@ -3387,15 +3390,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-            /** @description Problem code: unauthenticated */
-            401: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["AuthProblem"];
-                };
             };
             /** @description Problem code: not_found */
             404: {

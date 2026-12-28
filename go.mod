@@ -6,17 +6,17 @@ require (
 	github.com/aurimasniekis/go-pulse v0.2.4
 	github.com/aurimasniekis/go-pulse/pkg/pulse/pulseoutbox v0.1.0
 	github.com/aurimasniekis/go-x/apperr v0.4.0
-	github.com/aurimasniekis/go-x/audit v0.3.0
+	github.com/aurimasniekis/go-x/audit v0.3.1
 	github.com/aurimasniekis/go-x/auditchain v0.9.0
-	github.com/aurimasniekis/go-x/auth/oidc v0.2.0
+	github.com/aurimasniekis/go-x/auth/oidc v0.2.1
 	github.com/aurimasniekis/go-x/auth/otp v0.2.0
-	github.com/aurimasniekis/go-x/auth/password v0.1.1
+	github.com/aurimasniekis/go-x/auth/password v0.1.2
 	github.com/aurimasniekis/go-x/auth/rbac v0.1.0
 	github.com/aurimasniekis/go-x/auth/session v0.7.0
 	github.com/aurimasniekis/go-x/auth/setup v0.1.0
 	github.com/aurimasniekis/go-x/auth/sqlstore v0.3.0
 	github.com/aurimasniekis/go-x/auth/token v0.11.0
-	github.com/aurimasniekis/go-x/auth/webapi v0.8.0
+	github.com/aurimasniekis/go-x/auth/webapi v0.9.0
 	github.com/aurimasniekis/go-x/backoff v0.2.0
 	github.com/aurimasniekis/go-x/buildinfo v0.1.0
 	github.com/aurimasniekis/go-x/changefeed v0.4.0
