@@ -148,7 +148,10 @@ for (const from of ['page', 'list'] as const) {
     expect(made.status(), await made.text()).toBe(201)
     const one = `/api/v1/resources/${((await made.json()) as { id: string }).id}`
 
+    // The stream must be connected before the other change, or the update is not seen.
+    const live = page.waitForResponse(/\/api\/v1\/changes/)
     await page.goto('/resources')
+    await live
     if (from === 'page') {
       await page.getByText(name, { exact: true }).click()
       await page.getByRole('button', { name: 'Edit' }).click()
@@ -166,7 +169,7 @@ for (const from of ['page', 'list'] as const) {
     await expect(page.locator(from === 'page' ? 'h1' : 'table').getByText(theirs)).toBeVisible()
 
     await dialog.getByRole('button', { name: 'Save' }).click()
-    await expect(dialog.getByRole('alert')).toContainText('Someone else changed this resource')
+    await expect(dialog.getByRole('alert')).toContainText('Someone else changed this resource after you opened it. Copy what you want to keep, then close the dialog and open it again to see their version.')
     await expect(dialog.getByLabel('Name')).toHaveValue('Mine')
     expect(await (await api.get(one)).json()).toMatchObject({ name: theirs })
   })
