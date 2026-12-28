@@ -201,10 +201,12 @@ First version.
 - The Terraform contract is 1.0.1, because a description changed. A client that
   pins the schema of 1.0.0 gets 409 `incompatible_contract` until its pinned
   schema is updated.
-- A save is no longer refused behind a proxy that compresses answers and
-  changes their ETag. The proxy may make the ETag weak (`W/"…"`) or add the
+- A save is no longer refused behind a proxy that changes the ETag of a
+  compressed answer. The proxy may make the ETag weak (`W/"…"`) or add the
   coding (`"…-gzip"`, `"…-br"`); the server accepts those for the same version.
-  An older version still gets 412. go-x `humakit` v0.4.1 does this.
+  An older version still gets 412. A proxy that removes the ETag still gets 428;
+  see the reverse proxy notes in the getting started guide. go-x `humakit`
+  v0.4.1 does this.
 - Disabling an account, and an administrator's reset of its password or
   two-factor sign-in, revoke the account's API tokens for good, also when there
   is no second factor to turn off. Enabling the account again brings none back:

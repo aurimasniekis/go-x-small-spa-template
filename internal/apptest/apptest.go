@@ -447,6 +447,8 @@ func CheckIfMatch(t *testing.T, c *Client, path string, save func(n int) any) {
 		{"weak", func(cur string) string { return "W/" + cur }},
 		{"gzip", func(cur string) string { return withCoding(cur, "gzip") }},
 		{"br", func(cur string) string { return withCoding(cur, "br") }},
+		{"zstd", func(cur string) string { return withCoding(cur, "zstd") }},
+		{"deflate", func(cur string) string { return withCoding(cur, "deflate") }},
 		{"weak gzip", func(cur string) string { return "W/" + withCoding(cur, "gzip") }},
 		{"any", func(string) string { return "*" }},
 	}
@@ -461,7 +463,7 @@ func CheckIfMatch(t *testing.T, c *Client, path string, save func(n int) any) {
 	if got := send(old, next()); got != http.StatusOK {
 		t.Fatalf("the save that makes %s old: got %d, want 200", old, got)
 	}
-	for _, h := range []string{old, "W/" + old, withCoding(old, "gzip"), withCoding(old, "br"), "W/" + withCoding(old, "gzip")} {
+	for _, h := range []string{old, "W/" + old, withCoding(old, "gzip"), withCoding(old, "br"), withCoding(old, "zstd"), withCoding(old, "deflate"), "W/" + withCoding(old, "gzip")} {
 		if got := send(h, next()); got != http.StatusPreconditionFailed {
 			t.Errorf("an old version If-Match %s: got %d, want 412", h, got)
 		}
