@@ -197,8 +197,12 @@ func Backups(st *store.Store, dir, id, label, description string) Category {
 			ran := false
 			var failed error
 			err = st.Tx(ctx, "storage.cleanup", func(*sqlitedb.Tx) error {
-				ran = true
-				a, failed = remove(list)
+				// Once: a second try finds the files gone, and would report
+				// that nothing went.
+				if !ran {
+					ran = true
+					a, failed = remove(list)
+				}
 				return nil
 			})
 			if !ran {

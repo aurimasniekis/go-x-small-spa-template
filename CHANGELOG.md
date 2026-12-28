@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- **A transaction that is tried again stays right.** A cleanup of files or
+  backups reports what it removed, and a webhook test leaves nothing behind.
 - **Webhooks of a disabled or deleted account are turned off**, in the same
   change, each with a `webhook.disable` audit entry. Enabling the account again
   leaves them off. A webhook has `created_by` and `disabled_reason`, and
