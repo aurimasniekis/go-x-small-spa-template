@@ -32,7 +32,7 @@ what is stable and why. Everything is below `/api/v1`.
 | `/users`, `/users/{id}`, `/users/{id}/reset-two-factor` | users | versioned. A new password, disabling and a two-factor reset end the user's sessions and revoke their API tokens for good, as deleting does; a change of roles or names, and a password people change themselves, revoke nothing. Enabling a disabled account revokes any token it still holds. The audit entry has `access_ended` and `tokens_revoked`; for an enabling that changes no password, only `tokens_revoked`. After a two-factor reset the password alone signs in, so after a suspected takeover an administrator should set a new password too |
 | `GET /audit-events`, `POST /audit-events/verify` | audit | filters `action, actor_id, target_kind, target_id, outcome, since, until` |
 | `GET /jobs`, `POST /jobs/{name}/run` | jobs | `{name, description, interval_seconds, running, last_run_at, last_duration_ms, last_error, next_run_at, runs, failures}`; run answers 202 at once, 409 while the job is running and 503 while the server starts or stops. The next scheduled run is one interval after it. The audit log has the caller in `job.run` and what the run writes as the job. Jobs are not in the change stream: ask again while one runs |
-| `GET /storage`, `POST /storage/{category}/cleanup` | storage | `{database: {size_bytes, wal_bytes}, disk: {total_bytes, free_bytes}, categories: [{id,label,description,count,bytes,oldest_at,cleanable}], checked_at}`; cleanup takes `{older_than_days, dry_run}`, both required, and answers `{count, bytes, dry_run}` |
+| `GET /storage`, `POST /storage/{category}/cleanup` | storage | `{database: {size_bytes, wal_bytes}, disk: {total_bytes, free_bytes}, categories: [{id,label,description,count,bytes,oldest_at,cleanable}], checked_at}`; cleanup takes `{older_than_days, dry_run}`, both required, and answers `{count, bytes, dry_run}`. See [storage cleanup](#storage-cleanup) for the audit log |
 | `GET /mcp-tools`, `GET /mcp-activity`, `POST /mcp` (at the root, not below the prefix) | mcp | tools come from the OpenAPI document; `POST /mcp` accepts API tokens only, never the session cookie. A `subscriptions/listen` ends with its token, checked every 30 s; a tool call already running finishes and is answered |
 | `GET /pulse/status`, `POST /pulse/test`, `POST /pulse/events/{id}/give-up`, `POST /pulse/events/{id}/send-again` | pulse | `{state, error, url, client_id, since, pending, published, dead, last_error, refused}`, with `refused` as `{id, subject, error, since}`; all but the first need `settings:manage`; see [Pulse events](#pulse-events) |
 | `/webhooks`, `/webhooks/{id}`, `/webhooks/{id}/test`, `/webhooks/{id}/rotate-secret`, `/webhook-deliveries`, `/webhook-deliveries/{id}/retry`, `/event-types` | webhooks | versioned; create and rotate-secret answer with `secret`, which is shown only then. `event_types` of a new or changed webhook takes event names (`user.created`), the start of names followed by `.*` (`user.*`) and `*`; an empty list means every event. A change may keep names that the webhook already has and no event has now. At most 100 filters, with names of at most 255 bytes; a new or changed `url` has at most 2048 bytes and no `#fragment`. `waiting` is how many events wait to be sent or tried again; see [webhook deliveries](#webhook-deliveries) |
@@ -113,6 +113,17 @@ Pulse is on. A change made while it is off is never published.
 - **Size.** The outbox has no limit of attempts, age or size for waiting events:
   it grows with the changes made while they cannot be sent.
 
+### Storage cleanup
+
+A cleanup that is not a dry run has two entries in the audit log, both with the
+category as target. `storage.cleanup_start` has who asked and
+`older_than_days`. It is written first: when it cannot be, nothing is removed.
+`storage.cleanup` has the result: `count` and `bytes` of what went. Its
+outcome is `failure` when the cleanup ended with an error, and `denied` when
+the caller may not go on; both then have `incomplete`. A caller refused before
+anything went has a `denied` `storage.cleanup` without details. A start with no
+result means that the server stopped, or could not write the result.
+
 ### Webhook deliveries
 
 go-x `webhook` sends them, within the limits and network rules of the webhook
@@ -131,6 +142,11 @@ fails and counts.
   seconds longer than the webhook's timeout they answer with the delivery as it
   is: a `pending` one is still going to be sent. `retry` gives a `failed` or
   `dead` delivery all its attempts again and answers 409 for any other.
+- The audit log has `webhook.test` and `webhook.retry`, with the webhook as
+  target and the IDs of the delivery and the event. The entry is written with the
+  delivery, before anything is sent: when it cannot be, nothing is sent. It says
+  that sending was asked for, not how it ended. A `retry` of a delivery that is
+  being sent at that moment sends nothing more and has no entry.
 - A delivery can arrive twice when the server stops while it is sent. Receivers
   should remember `Starter-Delivery-Id`. The other headers are
   `Starter-Event-Id`, `Starter-Event-Type`, `Starter-Attempt` and

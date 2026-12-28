@@ -53,7 +53,8 @@ repository.
   stream reads them again when it reaches one of its caller's own account,
   before it decides about that entry and those after it. New code that changes
   roles must record the change too. Entries have no gaps between their numbers
-  until old ones are cleaned up; after a gap the stream also reads again.
+  until old ones are cleaned up; after a gap the stream also reads again. The
+  numbers count all changes, also those a reader may not see.
   - A stream that is behind may still name changes made before a role was
     removed, but none made after it that the caller may not see.
   - If the roles cannot be read, the stream ends before the change it could not

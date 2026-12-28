@@ -38,7 +38,8 @@ default because they talk to other systems. `GET /features` tells the interface.
    person must check that person's access itself: that mark does not. Other
    work of the server's own marks its context with `store.System` or
    `store.Unconfirmed`. Never write for a request with `st.DB.Tx` or
-   `st.Write()`: they do not confirm the caller.
+   `st.Write()`: they do not confirm the caller. Rows that only some users may
+   see are filtered in the `WHERE`, before `LIMIT` and any count.
 2. Put its tables into `migrations`. Released migrations are never edited. If
    it has events, add them to `eventNames` in `internal/app/modules.go`: the
    migration of stored webhooks needs the names before the modules exist.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/netip"
 	"net/url"
 	"regexp"
@@ -315,9 +316,14 @@ func taken(err error, name string) error {
 	return err
 }
 
-func (w *Webhooks) record(ctx context.Context, tx *sqlitedb.Tx, action string, h Webhook) error {
-	return w.st.Record(ctx, tx, store.Change{Kind: "webhook", Action: action, ID: h.ID, Name: h.Name, Version: h.Version,
-		Details: map[string]any{"url": redactURL(h.URL), "enabled": h.Enabled, "event_types": h.EventTypes}})
+// record writes the entry of a change or a sending, with more added to its
+// details.
+func (w *Webhooks) record(ctx context.Context, tx *sqlitedb.Tx, action string, h Webhook, more ...map[string]any) error {
+	details := map[string]any{"url": redactURL(h.URL), "enabled": h.Enabled, "event_types": h.EventTypes}
+	for _, m := range more {
+		maps.Copy(details, m)
+	}
+	return w.st.Record(ctx, tx, store.Change{Kind: "webhook", Action: action, ID: h.ID, Name: h.Name, Version: h.Version, Details: details})
 }
 
 // Create adds a webhook and returns its signing secret, shown only now.
