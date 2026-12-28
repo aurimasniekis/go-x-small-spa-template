@@ -57,6 +57,11 @@ func TestShownAddress(t *testing.T) {
 		"nats://u:hidden@h/x":                   "nats://h",
 		"tls://u:hidden@h:1/x/y,nats://b":       "tls://h:1,nats://b",
 		"u:hidden@h/x":                          "h",
+
+		"nats://a1,nats://u:pa%40word/x":               "nats://a1",
+		"wss://u:a/b%40z|bad z,nats://word,nats://w@h": "nats://h",
+		"nats://u@/x,word":                             "",
+		"wss://u:a/b%40z,nats://c,nats://w@h":          "nats://c,nats://h",
 	} {
 		if got := shownAddress(stored); got != want {
 			t.Errorf("%q is shown as %q, want %q", stored, got, want)

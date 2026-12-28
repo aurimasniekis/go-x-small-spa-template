@@ -4,6 +4,7 @@ import (
 	"net/netip"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -154,17 +155,24 @@ func shownAddress(list string) string {
 	// From a text that is not a server up to the next "@", nothing is shown.
 	hidden := false
 	for _, part := range parts {
-		cut := userEnd(part) >= 0
+		at := userEnd(part)
+		cut := at >= 0
+		// An encoded "@" can be a part of a user name, so only after a real one
+		// is a path known to be a path.
+		plain := cut && part[at] == '@'
 		if cut {
-			// Showing what follows would name another server.
+			// Showing what follows would name another server. When it cannot be
+			// read, the next parts may go on from it.
 			if inPath(part) {
+				hidden = hidden || slices.ContainsFunc(strings.Split(dropUser(part), ","),
+					func(a string) bool { return !showable(a, withUser) })
 				continue
 			}
 			part, hidden = dropUser(part), false
 		}
 		for i, a := range strings.Split(part, ",") {
 			// What follows the user information is a server.
-			if cut && i == 0 {
+			if plain && i == 0 {
 				a = dropPath(a)
 			}
 			if hidden = hidden || !showable(a, withUser); !hidden {
@@ -216,7 +224,8 @@ func dropPath(address string) string {
 		return address
 	}
 	host, path, _ := strings.Cut(rest, "/")
-	if path == "" {
+	// Without a host before it, the text is not a server: showable says so.
+	if path == "" || host == "" {
 		return address
 	}
 	return address[:len(address)-len(rest)] + host
