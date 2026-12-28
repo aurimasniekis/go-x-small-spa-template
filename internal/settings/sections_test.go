@@ -51,6 +51,12 @@ func TestShownAddress(t *testing.T) {
 		"nats://u:hidden@a/,nats://pw@[::1]:1":  "nats://a/,nats://[::1]:1",
 		"nats://a/x,nats://b?y":                 "nats://a/x,nats://b?y",
 		"nats://u:hidden":                       "",
+		"wss://h/a%40b":                         "",
+		"wss://u:hidden@h/a%40b":                "",
+		"nats://a,wss://h/a%40b,nats://c":       "nats://a,nats://c",
+		"nats://u:hidden@h/x":                   "nats://h",
+		"tls://u:hidden@h:1/x/y,nats://b":       "tls://h:1,nats://b",
+		"u:hidden@h/x":                          "h",
 	} {
 		if got := shownAddress(stored); got != want {
 			t.Errorf("%q is shown as %q, want %q", stored, got, want)
@@ -83,10 +89,14 @@ func TestShownAddressKeepsHosts(t *testing.T) {
 				space = ""
 			}
 			list = append(list, space+scheme+user+host+path)
-			want = append(want, space+scheme+host+path)
+			// After a "/" a "%40" can be a part of a path, so nothing of such an
+			// address is shown.
+			if !strings.Contains(user, "/") || !strings.HasSuffix(user, "%40") {
+				want = append(want, space+scheme+host+path)
+			}
 		}
 		stored := strings.Join(list, ",")
-		if got, want := shownAddress(stored), strings.Join(want, ","); got != want {
+		if got, want := shownAddress(stored), strings.TrimSpace(strings.Join(want, ",")); got != want {
 			t.Fatalf("%q is shown as %q, want %q", stored, got, want)
 		}
 	}

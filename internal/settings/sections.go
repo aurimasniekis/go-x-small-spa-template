@@ -154,10 +154,19 @@ func shownAddress(list string) string {
 	// From a text that is not a server up to the next "@", nothing is shown.
 	hidden := false
 	for _, part := range parts {
-		if userEnd(part) >= 0 {
+		cut := userEnd(part) >= 0
+		if cut {
+			// Showing what follows would name another server.
+			if inPath(part) {
+				continue
+			}
 			part, hidden = dropUser(part), false
 		}
-		for _, a := range strings.Split(part, ",") {
+		for i, a := range strings.Split(part, ",") {
+			// What follows the user information is a server.
+			if cut && i == 0 {
+				a = dropPath(a)
+			}
 			if hidden = hidden || !showable(a, withUser); !hidden {
 				shown = append(shown, a)
 			}
@@ -178,6 +187,39 @@ func dropUser(address string) string {
 		return scheme + "://" + rest
 	}
 	return rest
+}
+
+// inPath says whether the last "%40" of a text comes after a "/" of the same
+// address, where it may be a part of the path and not the end of a user name.
+func inPath(address string) bool {
+	at := userEnd(address)
+	if !strings.HasPrefix(address[at:], "%40") {
+		return false
+	}
+	before := address[:at]
+	if _, rest, ok := strings.Cut(before, "://"); ok {
+		before = rest
+	}
+	before = before[strings.LastIndex(before, "@")+1:]
+	return strings.Contains(before[strings.LastIndex(before, ",")+1:], "/")
+}
+
+// dropPath drops the path of a server that is not a WebSocket one: nats.go
+// does not use it.
+func dropPath(address string) string {
+	scheme, rest, ok := strings.Cut(address, "://")
+	if !ok {
+		scheme, rest = "", address
+	}
+	switch strings.ToLower(strings.TrimSpace(scheme)) {
+	case "ws", "wss":
+		return address
+	}
+	host, path, _ := strings.Cut(rest, "/")
+	if path == "" {
+		return address
+	}
+	return address[:len(address)-len(rest)] + host
 }
 
 // showable says whether nats.go would read an address as a server. In a list

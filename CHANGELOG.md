@@ -6,6 +6,7 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Stored Pulse addresses are shown more exactly.
 - Takes ts-x-ui 0.4.0. Read its changelog from 0.2.0 on for what behaves
   differently. **An application made from the template has to:**
   - **Check its time zone.** With a zone under Settings, General, every time is
