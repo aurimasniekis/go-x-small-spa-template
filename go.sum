@@ -32,8 +32,8 @@ github.com/aurimasniekis/go-x/backoff v0.2.0 h1:yXrxMitNe1Lm8tPmDYpLQiqJZIkCzcKJ
 github.com/aurimasniekis/go-x/backoff v0.2.0/go.mod h1:pN8cPaAjmcUgV96HxFhB/tXgDGfi00NQ2KQbvHKs18c=
 github.com/aurimasniekis/go-x/buildinfo v0.1.0 h1:9Iao6zqPo7pBTqsJHmkcP39mtFeZYSFsitxf2ZxhzHw=
 github.com/aurimasniekis/go-x/buildinfo v0.1.0/go.mod h1:Ckx8dvktYao3wGaj0vuY5weQliZ79XKXOfuW4xUbHGc=
-github.com/aurimasniekis/go-x/changefeed v0.2.0 h1:85mZYFt4UVl7irqEmzKbfSyyOS8qjZAYenjqAfVzDxU=
-github.com/aurimasniekis/go-x/changefeed v0.2.0/go.mod h1:Dn49edGCk2P/ryJ7ejaYLrO4kK9Ji7g0za2lB/vHbBw=
+github.com/aurimasniekis/go-x/changefeed v0.3.0 h1:Z6TH4XMaxFILWE9jAnUSRftiI189zRDk/J9aWjSdBtE=
+github.com/aurimasniekis/go-x/changefeed v0.3.0/go.mod h1:H/qVoSOXgqVR+jhb60ySklyyyM+mQBhj16ci9PItDeY=
 github.com/aurimasniekis/go-x/cli v0.2.0 h1:NzQXoRlavl3HBlK2S2hhAl8qrv30ERN2lFnvD01iqMo=
 github.com/aurimasniekis/go-x/cli v0.2.0/go.mod h1:ePjw+13yVQcSeEGKTMU0sBNwIPKrPCHnVaf6Rt+IKbU=
 github.com/aurimasniekis/go-x/clock v0.1.1 h1:HVF7jt4fr1pIG0m5IPcZpwvBShqr/v56zviOgPkmui4=

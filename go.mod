@@ -19,7 +19,7 @@ require (
 	github.com/aurimasniekis/go-x/auth/webapi v0.8.0
 	github.com/aurimasniekis/go-x/backoff v0.2.0
 	github.com/aurimasniekis/go-x/buildinfo v0.1.0
-	github.com/aurimasniekis/go-x/changefeed v0.2.0
+	github.com/aurimasniekis/go-x/changefeed v0.3.0
 	github.com/aurimasniekis/go-x/cli v0.2.0
 	github.com/aurimasniekis/go-x/config v0.2.0
 	github.com/aurimasniekis/go-x/health v0.2.0
