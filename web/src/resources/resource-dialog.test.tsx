@@ -26,3 +26,23 @@ it('shows what the server says about a field, and keeps the dialog open', async 
   expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body))).toMatchObject({ name: 'Alpha', enabled: true })
   expect(onClose).not.toHaveBeenCalled()
 })
+
+it('saves with the version it was opened with, also after a newer one arrives', async () => {
+  const fetch = vi.fn((_input: unknown, _init?: RequestInit) => Promise.resolve(new Response(JSON.stringify({ status: 412, title: 'Precondition Failed', code: 'precondition_failed' }), { status: 412, headers: { 'Content-Type': 'application/problem+json' } })))
+  vi.stubGlobal('fetch', fetch)
+  const old = { id: '1', name: 'Alpha', description: '', tags: [], enabled: true, etag: '"1"', version: 1, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' }
+  const dialog = (name: string, etag: string) => (
+    <QueryClientProvider client={queryClient}>
+      <ApiProvider client={client}>
+        <ResourceDialog resource={{ ...old, name }} etag={etag} onClose={() => {}} />
+      </ApiProvider>
+    </QueryClientProvider>
+  )
+  const { rerender } = render(dialog('Alpha', '"1"'))
+  rerender(dialog('Theirs', '"2"'))
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+  await screen.findByText(/Someone else changed this resource after you opened it/)
+  expect(screen.getByLabelText(/^Name/)).toHaveValue('Alpha')
+  expect(fetch.mock.calls[0]![1]!.headers).toMatchObject({ 'If-Match': '"1"' })
+  expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body))).toMatchObject({ name: 'Alpha' })
+})
