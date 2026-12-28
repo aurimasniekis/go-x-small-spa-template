@@ -51,7 +51,7 @@ export function ResourceDialog({ onClose, onSaved, ...given }: { resource?: Reso
         <UnsavedChangesGuard when={dirty} />
         <form.AppForm>
           <form.FormRoot id="resource-form">
-            {conflict ? <Notice tone="danger">Someone else changed this resource after you opened it. Close the dialog and open it again to see their version.</Notice> : <form.FormErrors />}
+            {conflict ? <Notice tone="danger">Someone else changed this resource after you opened it. Copy what you want to keep, then close the dialog and open it again to see their version.</Notice> : <form.FormErrors />}
             <form.AppField name="name">{(f) => <f.TextField label="Name" required maxLength={100} />}</form.AppField>
             <form.AppField name="description">{(f) => <f.TextareaField label="Description" maxLength={2000} />}</form.AppField>
             <form.AppField name="tags">{(f) => <f.TagsField label="Tags" hint="Lower-case letters, digits and dashes" />}</form.AppField>

@@ -41,7 +41,7 @@ it('saves with the version it was opened with, also after a newer one arrives', 
   const { rerender } = render(dialog('Alpha', '"1"'))
   rerender(dialog('Theirs', '"2"'))
   await userEvent.click(screen.getByRole('button', { name: 'Save' }))
-  await screen.findByText(/Someone else changed this resource after you opened it/)
+  await screen.findByText('Someone else changed this resource after you opened it. Copy what you want to keep, then close the dialog and open it again to see their version.')
   expect(screen.getByLabelText(/^Name/)).toHaveValue('Alpha')
   expect(fetch.mock.calls[0]![1]!.headers).toMatchObject({ 'If-Match': '"1"' })
   expect(JSON.parse(String(fetch.mock.calls[0]![1]!.body))).toMatchObject({ name: 'Alpha' })
