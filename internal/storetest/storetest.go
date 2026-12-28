@@ -49,12 +49,24 @@ var setupTx = []string{"sqlstore.install", "sqlkeystore.install"}
 // SQLITETEST_TX_MAX on a slow machine.
 func Open(tb testing.TB, extra ...migrations.Set) *store.Store {
 	tb.Helper()
+	return open(tb, nil, extra)
+}
+
+// OpenWith is Open with one option of the database, such as a commit fault
+// from sqlitetest.
+func OpenWith(tb testing.TB, opt sqlitetest.Option) *store.Store {
+	tb.Helper()
+	return open(tb, []sqlitetest.Option{opt}, nil)
+}
+
+func open(tb testing.TB, opts []sqlitetest.Option, extra []migrations.Set) *store.Store {
+	tb.Helper()
 	// The guard is there to find slow work inside a transaction. The first
 	// commit of a database waits for the disk, which on a busy machine alone
 	// takes longer than the limit, and a test has nothing to keep after a
 	// power failure.
-	db := template.Open(tb, sqlitetest.Exempt(setupTx...),
-		sqlitetest.With(sqlitedb.WithSynchronous(sqlitedb.SynchronousOff)))
+	db := template.Open(tb, append([]sqlitetest.Option{sqlitetest.Exempt(setupTx...),
+		sqlitetest.With(sqlitedb.WithSynchronous(sqlitedb.SynchronousOff))}, opts...)...)
 	s, err := store.New(tb.Context(), db, wrapper(), slog.New(slog.DiscardHandler), nil, extra...)
 	if err != nil {
 		tb.Fatal(err)

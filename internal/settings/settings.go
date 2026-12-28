@@ -147,7 +147,7 @@ func (s *Section[T]) Put(ctx context.Context, st *store.Store, v T, check func(T
 		sealed []byte // nil: remove
 	}
 	var writes []write
-	changed := []string{} // names of fields, for the audit log
+	changed := []string{} // names of secret fields, for the audit log: each try of the transaction starts from them
 	for _, sec := range s.secretsOf(&v) {
 		bad.Check(*sec.Value == "" || !*sec.Clear, "clear_"+sec.Name, "give a new value or remove the stored one, not both")
 		switch {
@@ -171,6 +171,7 @@ func (s *Section[T]) Put(ctx context.Context, st *store.Store, v T, check func(T
 		return v, err
 	}
 	err = st.Tx(ctx, "settings.update", func(tx *sqlitedb.Tx) error {
+		names := slices.Clone(changed) // this try's names, so a try that is repeated starts afresh
 		cur, err := s.Get(ctx, tx)
 		if err != nil {
 			return err
@@ -195,10 +196,10 @@ func (s *Section[T]) Put(ctx context.Context, st *store.Store, v T, check func(T
 		}
 		for k, val := range after {
 			if !reflect.DeepEqual(before[k], val) {
-				changed = append(changed, k)
+				names = append(names, k)
 			}
 		}
-		slices.Sort(changed)
+		slices.Sort(names)
 		if _, err := tx.ExecContext(ctx, `INSERT INTO settings (section, value, updated_at) VALUES (?, ?, ?)
 			ON CONFLICT (section) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`, s.name, string(raw), tx.NowMillis()); err != nil {
 			return err
@@ -214,7 +215,7 @@ func (s *Section[T]) Put(ctx context.Context, st *store.Store, v T, check func(T
 			}
 		}
 		return st.Record(ctx, tx, store.Change{Kind: "settings", Action: "update", ID: s.name, Name: s.name,
-			Details: map[string]any{"changed": changed}})
+			Details: map[string]any{"changed": names}})
 	})
 	if err != nil {
 		return v, err
