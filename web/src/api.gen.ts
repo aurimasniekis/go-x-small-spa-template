@@ -1000,7 +1000,7 @@ export interface paths {
         get: operations["get-user"];
         /**
          * Update a user
-         * @description A new password or disabling the account ends its sessions and revokes its API tokens for good: enabling the account again brings none back. A change of roles or names revokes nothing.
+         * @description A new password or disabling the account ends its sessions and revokes its API tokens for good: enabling the account again brings none back. Disabling also turns off the webhooks the account added, and enabling leaves them off. A change of roles or names revokes nothing.
          *
          *     Requires `users:manage`.
          */
@@ -1008,7 +1008,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a user
-         * @description Also ends the user's sessions and revokes their API tokens.
+         * @description Also ends the user's sessions, revokes their API tokens and turns off the webhooks they added.
          *
          *     Requires `users:manage`.
          */
@@ -1524,7 +1524,7 @@ export interface components {
             older_than_days: number;
         };
         HttpapiFeatures: {
-            /** @description Every optional module, and whether it is on */
+            /** @description Every optional module, and whether it is on; stops_webhooks: disabling or deleting an account turns off the webhooks it added */
             features: {
                 [key: string]: boolean;
             };
@@ -1646,6 +1646,13 @@ export interface components {
         HttpapiWebhookWithSecret: {
             /** Format: date-time */
             created_at: string;
+            /** @description Who added it, with the name they had then; null: not known */
+            created_by: components["schemas"]["PublishCreator"] | null;
+            /**
+             * @description Why the server turned it off; left out otherwise. Turning it on clears it
+             * @enum {string}
+             */
+            disabled_reason?: "account_disabled" | "account_deleted";
             enabled: boolean;
             /** @description Event names, prefixes such as user.*, or *; empty: all */
             event_types: string[] | null;
@@ -1744,6 +1751,10 @@ export interface components {
             /** @description URI identifying the problem type */
             type: string;
         };
+        PublishCreator: {
+            id: string;
+            name: string;
+        };
         PublishDelivery: {
             /** Format: int64 */
             attempts: number;
@@ -1819,6 +1830,13 @@ export interface components {
         PublishWebhook: {
             /** Format: date-time */
             created_at: string;
+            /** @description Who added it, with the name they had then; null: not known */
+            created_by: components["schemas"]["PublishCreator"] | null;
+            /**
+             * @description Why the server turned it off; left out otherwise. Turning it on clears it
+             * @enum {string}
+             */
+            disabled_reason?: "account_disabled" | "account_deleted";
             enabled: boolean;
             /** @description Event names, prefixes such as user.*, or *; empty: all */
             event_types: string[] | null;

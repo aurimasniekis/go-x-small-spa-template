@@ -29,13 +29,13 @@ what is stable and why. Everything is below `/api/v1`.
 | `GET/PUT /preferences` | core | the caller's own interface preferences: `{value: object}`, at most 64 KiB |
 | `GET /version`, `GET /health` | core | go-x `buildinfo`, `health` |
 | `GET/PUT /settings/{section}` | core | versioned; sections `general`, `retention`, and `mcp`, `pulse`, `webhooks` while their module is on |
-| `/users`, `/users/{id}`, `/users/{id}/reset-two-factor` | users | versioned. A new password, disabling and a two-factor reset end the user's sessions and revoke their API tokens for good, as deleting does; a change of roles or names, and a password people change themselves, revoke nothing. Enabling a disabled account revokes any token it still holds. The audit entry has `access_ended` and `tokens_revoked`; for an enabling that changes no password, only `tokens_revoked`. After a two-factor reset the password alone signs in, so after a suspected takeover an administrator should set a new password too |
+| `/users`, `/users/{id}`, `/users/{id}/reset-two-factor` | users | versioned. A new password, disabling and a two-factor reset end the user's sessions and revoke their API tokens for good, as deleting does; disabling and deleting also turn off [the account's webhooks](#webhooks-and-accounts); a change of roles or names, and a password people change themselves, revoke nothing. Enabling a disabled account revokes any token it still holds. The audit entry has `access_ended` and `tokens_revoked`; for an enabling that changes no password, only `tokens_revoked`. After a two-factor reset the password alone signs in, so after a suspected takeover an administrator should set a new password too |
 | `GET /audit-events`, `POST /audit-events/verify` | audit | filters `action, actor_id, target_kind, target_id, outcome, since, until` |
 | `GET /jobs`, `POST /jobs/{name}/run` | jobs | `{name, description, interval_seconds, running, last_run_at, last_duration_ms, last_error, next_run_at, runs, failures}`; run answers 202 at once, 409 while the job is running and 503 while the server starts or stops. The next scheduled run is one interval after it. The audit log has the caller in `job.run` and what the run writes as the job. Jobs are not in the change stream: ask again while one runs |
 | `GET /storage`, `POST /storage/{category}/cleanup` | storage | `{database: {size_bytes, wal_bytes}, disk: {total_bytes, free_bytes}, categories: [{id,label,description,count,bytes,oldest_at,cleanable}], checked_at}`; cleanup takes `{older_than_days, dry_run}`, both required, and answers `{count, bytes, dry_run}`. See [storage cleanup](#storage-cleanup) for the audit log |
 | `GET /mcp-tools`, `GET /mcp-activity`, `POST /mcp` (at the root, not below the prefix) | mcp | tools come from the OpenAPI document; `POST /mcp` accepts API tokens only, never the session cookie. A `subscriptions/listen` ends with its token, checked every 30 s; a tool call already running finishes and is answered |
 | `GET /pulse/status`, `POST /pulse/test`, `POST /pulse/events/{id}/give-up`, `POST /pulse/events/{id}/send-again` | pulse | `{state, error, url, client_id, since, pending, published, dead, last_error, refused}`, with `refused` as `{id, subject, error, since}`; all but the first need `settings:manage`; see [Pulse events](#pulse-events) |
-| `/webhooks`, `/webhooks/{id}`, `/webhooks/{id}/test`, `/webhooks/{id}/rotate-secret`, `/webhook-deliveries`, `/webhook-deliveries/{id}/retry`, `/event-types` | webhooks | versioned; create and rotate-secret answer with `secret`, which is shown only then. `event_types` of a new or changed webhook takes event names (`user.created`), the start of names followed by `.*` (`user.*`) and `*`; an empty list means every event. A change may keep names that the webhook already has and no event has now. At most 100 filters, with names of at most 255 bytes; a new or changed `url` has at most 2048 bytes and no `#fragment`. `waiting` is how many events wait to be sent or tried again; see [webhook deliveries](#webhook-deliveries) |
+| `/webhooks`, `/webhooks/{id}`, `/webhooks/{id}/test`, `/webhooks/{id}/rotate-secret`, `/webhook-deliveries`, `/webhook-deliveries/{id}/retry`, `/event-types` | webhooks | versioned; create and rotate-secret answer with `secret`, which is shown only then. `event_types` of a new or changed webhook takes event names (`user.created`), the start of names followed by `.*` (`user.*`) and `*`; an empty list means every event. A change may keep names that the webhook already has and no event has now. At most 100 filters, with names of at most 255 bytes; a new or changed `url` has at most 2048 bytes and no `#fragment`. `waiting` is how many events wait to be sent or tried again; see [webhook deliveries](#webhook-deliveries). `created_by` and `disabled_reason`: see [webhooks and accounts](#webhooks-and-accounts) |
 | `GET /terralink` | terralink | what the Link serves, its resource types and their attributes |
 | `/resources`, `/resources/{id}` | example | the removable example: server-side `q`, `tag`, `enabled`, `sort`, `limit`, `cursor` |
 
@@ -128,6 +128,35 @@ server stopped, or could not write the result.
 A cleanup of the audit log keeps the newest event, which is then its own start.
 The event that was newest before goes too when it is old enough, and a dry run
 counts it.
+
+### Webhooks and accounts
+
+A webhook keeps who added it: `created_by` has the account's ID and the name it
+had then, also after the account is deleted. It is `null` when that is not known.
+Somebody else who changes the webhook does not replace it.
+
+Disabling or deleting an account turns off the webhooks it added, in the same
+change: when that cannot be done, the account stays as it was. Each one gets a
+`webhook.disable` entry in the audit log, with `reason` and `account_id`, and
+has `disabled_reason`:
+
+- `account_disabled`: the account was disabled.
+- `account_deleted`: the account was deleted. A webhook that was off because the
+  account was disabled gets this reason then, and another entry.
+
+A webhook that a person had turned off keeps no reason. Enabling the account
+again turns nothing on: a person who may manage webhooks does that, which clears
+the reason. Losing the permission for webhooks, a password reset and a two-factor
+reset change nothing. `GET /features` has `stops_webhooks: true`.
+
+With Terraform, a webhook turned off like this shows as drift, and applying a
+configuration turns it on again unless it has `enabled = false`. Look at the plan.
+
+Webhooks from before this was kept have their creator from the audit log, as far
+as it still had the entry. Those without one are never turned off like this, and
+neither are those of an account that was already deleted at the upgrade. Those of
+an account that was already disabled then stay on until it is deleted. Check them
+by hand.
 
 ### Webhook deliveries
 

@@ -293,6 +293,7 @@ test('before an account loses its API tokens, the page says so', async ({ page }
   await actions.click()
   await page.getByRole('menuitem', { name: 'Disable' }).click()
   await expect(question).toContainText('API tokens stop working for good')
+  await expect(question).toContainText('webhooks they added are turned off')
   await goodPage(page)
   await picture(page, 'user-disable')
   await question.getByRole('button', { name: 'Disable' }).click()

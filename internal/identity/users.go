@@ -54,7 +54,16 @@ type Users struct {
 	sessions *session.Manager
 	tokens   *token.Manager[webapi.TokenScope]
 	engine   *rbac.Engine
+	ended    AccountEnded
 }
+
+// AccountEnded stops what goes on in the name of an account, in the transaction
+// that disables or deletes it. An error keeps the account as it was.
+type AccountEnded func(ctx context.Context, tx *sqlitedb.Tx, id string, deleted bool) error
+
+// OnAccountEnd sets what else happens when an account is disabled or deleted.
+// Call it before the server starts.
+func (s *Users) OnAccountEnd(f AccountEnded) { s.ended = f }
 
 // NewUsers returns the account service.
 func NewUsers(st *Store, h *password.Hasher, s *session.Manager, t *token.Manager[webapi.TokenScope], e *rbac.Engine) *Users {
@@ -317,6 +326,13 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 				return err
 			}
 		}
+		// Only when it becomes disabled, as for its tokens below: what a person
+		// turned on again since is not turned off by another change.
+		if in.Disabled && !cur.Disabled && s.ended != nil {
+			if err := s.ended(ctx, tx, id, false); err != nil {
+				return err
+			}
+		}
 		if u, err = getUser(ctx, tx, id); err != nil {
 			return err
 		}
@@ -399,6 +415,12 @@ func (s *Users) Delete(ctx context.Context, id string) error {
 		}
 		if err := keepAdmin(ctx, tx); err != nil {
 			return err
+		}
+		// Before the event of the deletion, so that they do not get it.
+		if s.ended != nil {
+			if err := s.ended(ctx, tx, id, true); err != nil {
+				return err
+			}
 		}
 		return s.record(ctx, tx, "delete", u, details)
 	})

@@ -6,6 +6,18 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- **Webhooks of a disabled or deleted account are turned off**, in the same
+  change, each with a `webhook.disable` audit entry. Enabling the account again
+  leaves them off. A webhook has `created_by` and `disabled_reason`, and
+  `GET /features` has `stops_webhooks`. A migration fills in the creators that
+  the audit log still has; see webhooks and accounts in
+  `docs/integration-contracts.md`. Check the other webhooks by hand, and those of
+  accounts that are disabled or deleted already. The interface shows the new fields once
+  ts-x-ui does. **An application made from the template has to:**
+  - If it disables or deletes accounts in code of its own, do it through
+    `identity.Users`.
+  - If it keeps the template's own question for disabling an account in
+    `web/src/routes/_app.settings.users.tsx`, say there that webhooks stop.
 - **An account is not changed without its audit entry.** Takes go-x
   `auth/webapi` v0.9.0 with `WithStrictAudit`. A password change, two-factor
   changes, a used recovery code, linking and unlinking an identity, the account

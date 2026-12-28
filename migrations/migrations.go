@@ -44,7 +44,7 @@ type Set struct {
 // off: version 3 of the core set, in webhooks.go, needs them.
 func Sets(events []string, log *slog.Logger) []Set {
 	return []Set{
-		{Table: "schema_migrations", Files: sub(core, "core"), Go: []sqlmigrate.Migration{moveWebhooks(events, log)}},
+		{Table: "schema_migrations", Files: sub(core, "core"), Go: []sqlmigrate.Migration{moveWebhooks(events, log), webhookCreators()}},
 		{Table: "app_migrations", Files: sub(app, "app")},
 	}
 }

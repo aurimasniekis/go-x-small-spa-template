@@ -109,7 +109,9 @@ repository.
   `webapitest.RunChangeRecord`.
   - A sign-in, second-factor step, reauthentication or new API token is
     recorded before the client gets the session or token, and fails without
-    the entry.
+    the entry. When the entry of a second-factor step or of confirming it is
+    you cannot be stored, the person has to sign in again, and a recovery code
+    used in that step stays used.
   - How many sessions a password change or an unlink ended is known only
     afterwards. It is in a second entry, `password.change_sessions`
     (`sessions_revoked`) or `identity.unlink_sessions` (`sessions_ended`).
