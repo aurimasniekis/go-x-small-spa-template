@@ -138,6 +138,16 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err := cfg.Features.Validate(); err != nil {
 		return nil, err
 	}
+	// Before anything on disk is touched: a start that a setting stops must not
+	// leave the database migrated.
+	early := &App{cfg: cfg, log: o.Log, addPermissions: o.addPermissions}
+	if cfg.Features.Users {
+		// The module that declares users:manage. The others may need the store.
+		early.modules = []modules.Module{early.usersModule()}
+	}
+	if err := early.checkJITRole(); err != nil {
+		return nil, err
+	}
 	kek, err := masterKey(cfg, o.Log)
 	if err != nil {
 		return nil, err

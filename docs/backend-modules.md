@@ -7,7 +7,7 @@
 | `internal/app` | puts everything together; `modules.go` is the list of modules |
 | `internal/config` | configuration and names of the application |
 | `internal/store` | database, transactions with `Record`, backup |
-| `internal/identity` | users, roles, permissions |
+| `internal/identity` | accounts (go-x `auth/sqlusers`), API tokens, preferences, roles and permissions |
 | `internal/setup` | the first administrator |
 | `internal/httpapi` | operations of the built-in modules |
 | `internal/settings` | typed settings with sealed secrets |

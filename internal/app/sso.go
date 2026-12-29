@@ -25,6 +25,23 @@ func (a *App) jitRole() rbac.Role {
 	return rbac.Role(c.Role())
 }
 
+// checkJITRole refuses a jit_role that is no role, or one that may manage
+// users while single sign-on creates accounts. It needs the permissions only.
+func (a *App) checkJITRole() error {
+	c := a.cfg.Auth.OIDC
+	if !c.Enabled() {
+		return nil
+	}
+	if !identity.ValidRole(rbac.Role(c.Role())) {
+		return fmt.Errorf("auth.oidc.jit_role: %q is not a role", c.Role())
+	}
+	if role := a.jitRole(); role != "" && identity.MayManageUsers(a.permissions(), role) {
+		return fmt.Errorf("auth.oidc.jit_role: %q may manage users, so whoever signs up through single sign-on could too; "+
+			"set it to a role that cannot, such as %q, or set auth.oidc.provisioning to link", role, identity.RoleViewer)
+	}
+	return nil
+}
+
 // ssoOptions turns auth.oidc into the sign-in API's single sign-on options:
 // none when no issuer is configured. Pending flows are kept in the database,
 // their PKCE verifiers sealed and their digests keyed, so a copy of the
@@ -34,12 +51,10 @@ func (a *App) ssoOptions(extra []oidc.Option) ([]webapi.Option, error) {
 	if !c.Enabled() {
 		return nil, nil
 	}
-	if !identity.ValidRole(rbac.Role(c.Role())) {
-		return nil, fmt.Errorf("auth.oidc.jit_role: %q is not a role", c.Role())
-	}
-	if role := a.jitRole(); role != "" && identity.MayManageUsers(a.permissions(), role) {
-		return nil, fmt.Errorf("auth.oidc.jit_role: %q may manage users, so whoever signs up through single sign-on could too; "+
-			"set it to a role that cannot, such as %q, or set auth.oidc.provisioning to link", role, identity.RoleViewer)
+	// New has checked what the users module declares, before the database was
+	// opened. Here the permissions of every module are known.
+	if err := a.checkJITRole(); err != nil {
+		return nil, err
 	}
 	key, err := a.Store.Keys.MAC(store.KeySecret, []byte("oidc-state"))
 	if err != nil {

@@ -9,28 +9,7 @@ unless "Compatibility" says so.
 
 Ordered by how much duplicated code they remove.
 
-## 1. `auth/sqlusers`: a SQLite user store and its administration
-
-- **Now:** `auth/sqlstore` keeps sessions, tokens and login state. Users, their
-  roles, recovery codes and SSO identities are written by every application.
-- **Needed:** the store, and a service with the rules that are easy to get
-  wrong: usernames without case, the last administrator cannot be deleted,
-  disabled or demoted, nobody changes their own role, two-factor reset,
-  optimistic versions. Disabling, and a reset of a password or second factor
-  (also when there is none), end sessions and revoke API tokens in the same
-  transaction and say how many.
-- **Use cases:** several applications; here `internal/identity`.
-- **API:** `sqlusers.New(db *sqlitedb.DB, opts...) *Store` implementing what
-  `webapi` asks of a user store, `sqlusers.Migrations() fs.FS`,
-  `NewService(store, policy) *Service` with `Create`, `Update(ctx, id, input, ifVersion)`,
-  `Delete`, `ResetTwoFactor`.
-- **Compatibility:** new package. Its migrations need names that do not collide
-  with tables applications already have, or a table prefix.
-- **Consumer:** `webapi.New(webapi.Config{Users: sqlusers.New(db)})`.
-- **Tests:** two concurrent demotions leave one administrator; a disabled
-  user's session and token fail at once; the `webapi` conformance suite.
-
-## 2. `webhook`: outgoing webhooks
+## 1. `webhook`: outgoing webhooks
 
 **Done in `webhook` v0.2.0**, which this template uses through
 `internal/publish`. Two things still differ and stay in the template:
@@ -43,7 +22,7 @@ Ordered by how much duplicated code they remove.
   module's selection, so that a cleanup can say how much went. If `PurgeTx`
   returned the bytes, as `auditchain.PruneMeasured` does, the copy could go.
 
-## 3. `settings`: typed sections with secrets
+## 2. `settings`: typed sections with secrets
 
 - **Now:** nothing; every application stores JSON with its own secret rules.
 - **Needed:** one row per section with a version, defaults, validation, and
@@ -58,7 +37,7 @@ Ordered by how much duplicated code they remove.
 - **Tests:** an empty string does not overwrite a stored secret; secrets do not
   appear in values, errors or audit entries; a lost update is refused.
 
-## 4. `auth/setup`: the first administrator
+## 3. `auth/setup`: the first administrator
 
 **Done in `auth/setup` v0.1.0**, which this template uses through `internal/setup`.
 The adapter over the user store is about 30 lines. Two things still differ and
@@ -67,7 +46,7 @@ template's API answers 404, and it lets clients with an unknown address share
 one throttle limit, so the template refuses them with 503. An option for either
 would remove the mapping.
 
-## 5. `storage`: what takes up space, and cleaning it up
+## 4. `storage`: what takes up space, and cleaning it up
 
 - **Now:** nothing.
 - **Needed:** categories (a table, or files in a directory) with count, bytes
@@ -83,8 +62,9 @@ would remove the mapping.
 - **Tests:** the preview equals what the cleanup removes; the newest entry of
   the audit chain stays and the chain still verifies.
 
-## 6. Smaller ones
+## 5. Smaller ones
 
 | Package | Needed | Today here | Tests |
 | ------- | ------ | ---------- | ----- |
+| `auth/sqlusers` | the account as signing in sees it, read in a given transaction, for the check of a change that another store writes | a second copy of that query in `internal/identity/tokens.go` | the same account as `UserByID` inside a write; a disabled one is not found |
 | `jobs` | a way to know that `Scheduler.Run` takes `Start`, and a step between accepting a `Start` and the run, to record who asked | `Ready` and the lock in `internal/scheduler` | a start right after `Run`; a run whose record fails does not begin |
