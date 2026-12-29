@@ -26,9 +26,15 @@ race:
 # 100ms; with -race the limit is 500ms. Work of 100 to 500ms passes "make race"
 # and fails here. The packages are those whose tests use storetest.Open; add a
 # package here when its tests start to use it.
+#
+# The limit is in wall time, so nothing may slow a transaction but its own work:
+# one package and one test run at a time, and where there is a /dev/shm the
+# databases are in memory. A disk that is busy with other writes can stall a
+# transaction for longer than the limit, even without syncing.
+STORE_TEST_EXEC = $(if $(wildcard /dev/shm/.),-exec 'env TMPDIR=/dev/shm GOTMPDIR=')
 .PHONY: test-store-limit
 test-store-limit:
-	$(GO) test -count=1 -timeout 20m ./internal/identity ./internal/storage ./internal/scheduler ./internal/store ./internal/storetest
+	$(GO) test -count=1 -p 1 -parallel 1 $(STORE_TEST_EXEC) -timeout 20m ./internal/identity ./internal/storage ./internal/scheduler ./internal/store ./internal/storetest
 
 lint:
 	$(GO) vet ./...
