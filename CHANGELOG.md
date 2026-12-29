@@ -6,6 +6,31 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- **Signing in goes through go-x `auth/sqlusers`.** Passwords, two-factor
+  sign-in, recovery codes, sessions and API tokens work as before, and the
+  database does not change. What differs is single sign-on with
+  `provisioning: jit`:
+  - The user name of a new account comes from the name the provider prefers: the
+    part before `@`, in small letters, spaces as dashes, other characters left
+    out, and a number added when the name is taken (`jane-2`). When less than two
+    characters are left, it is `user`. Before, a name that did not fit or was
+    taken became `sso-…`.
+  - A new account stores the e-mail address, when the provider has verified it.
+    See the security page. When the provider sends no name, the user name is
+    shown.
+  - No account is made before the first account exists.
+  - Accounts that exist keep their names and get no address.
+  - **The server does not start when `auth.oidc.jit_role` is a role that may
+    manage users,** such as `admin`. With `provisioning: link` the role is not
+    used, and the server starts.
+  - **An application made from the template has to:**
+    - Choose another `jit_role`, before the upgrade, if the one it has may manage
+      users.
+    - Take over `internal/identity`, `internal/app/app.go` and
+      `internal/app/sso.go`. `identity.NewStore` now takes the role of new single
+      sign-on accounts.
+    - In tests that name a write transaction of signing in, use the new names,
+      such as `sqlusers.create_federated` for `user.create_federated`.
 - **The account tables have the form of go-x `auth/sqlusers`.** Accounts,
   passwords, two-factor, recovery codes, linked identities, roles, sessions, API
   tokens, preferences and webhooks stay as they are, and everybody stays signed

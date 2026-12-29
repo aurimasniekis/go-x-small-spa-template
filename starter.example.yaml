@@ -50,7 +50,7 @@ auth:
     scopes: [openid, email, profile]
     # link: only identities linked to an account sign in. jit: an unknown identity that passes email_domains and groups gets a new account with jit_role. With jit, deleting an account does not keep out somebody who may still sign in at the identity provider; disabling it does.
     provisioning: link
-    # Role of accounts created by provisioning=jit.
+    # Role of accounts created by provisioning=jit. It cannot be a role that may manage users, such as admin: the server does not start then.
     jit_role: viewer
     # With provisioning=jit: e-mail domains (of a verified address) allowed to get an account.
     email_domains: []
