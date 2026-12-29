@@ -137,6 +137,53 @@ func oldAccountHooks() []publish.Webhook {
 	return []publish.Webhook{harborHook, lanternHook, meadowHook, quillHook}
 }
 
+// checkKept reads what no answer of the API shows.
+func checkKept(t *testing.T, s *apptest.Server) {
+	t.Helper()
+	for query, want := range map[string][]string{
+		// vera's recovery codes, and the one that is used.
+		"SELECT count(*) FROM user_recovery_codes WHERE user_id = '" + veraUserID + "'": {"10"},
+		"SELECT user_id || ' ' || hex(substr(digest, 1, 8)) || ' ' || used_at FROM user_recovery_codes WHERE used_at <> 0": {
+			veraUserID + " EB8D16376BBAD83D 1798521784108"},
+		"SELECT user_id || ' ' || revoked_at FROM auth_sessions WHERE revoked_at <> 0 ORDER BY revoked_at": {
+			veraUserID + " 1798521783981", veraUserID + " 1798521784139", omarUserID + " 1798521784830"},
+		// Whose token, when it ends and when it was revoked.
+		"SELECT owner_id || ' ' || expires_at || ' ' || revoked_at FROM auth_api_tokens ORDER BY owner_id": {
+			adminUserID + " 4070908800000 0", omarUserID + " 4070908800000 1798521784831",
+			piaUserID + " 4070908800000 0", ritaUserID + " 4070908800000 0"},
+		"SELECT id || ' ' || totp_last_step FROM users WHERE totp_last_step <> 0": {veraUserID + " 59950726"},
+		// The end of each sealed secret.
+		"SELECT hex(substr(secret, -16)) FROM webhook_endpoints ORDER BY id": {
+			"4ADB8CB2642336E5BA77BC697DDA6D55", "19F63D2BF7D52CEA716C432B71A7C2FC",
+			"1903E6D776E9046307ABD646D6D1D5CC", "95B7402E10C9C148299843365C8B26F1"},
+	} {
+		if got := column(t, s, query); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", query, got, want)
+		}
+	}
+}
+
+// column returns the one column a query selects.
+func column(t *testing.T, s *apptest.Server, query string) (out []string) {
+	t.Helper()
+	rows, err := s.Store.Read().QueryContext(t.Context(), query)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var v string
+		if err := rows.Scan(&v); err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
 // checkAccounts compares what the server answers with what the file holds.
 func checkAccounts(t *testing.T, s *apptest.Server) {
 	t.Helper()
@@ -161,27 +208,13 @@ func checkAccounts(t *testing.T, s *apptest.Server) {
 	}
 
 	// The product's table still names the same accounts.
-	rows, err := s.Store.Read().QueryContext(t.Context(), `SELECT a.username || '|' || coalesce(c.username, '') || '|' || n.body
+	notes := column(t, s, `SELECT a.username || '|' || coalesce(c.username, '') || '|' || n.body
 		FROM garden_notes n JOIN users a ON a.id = n.author_id LEFT JOIN users c ON c.id = n.checked_by ORDER BY n.id`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = rows.Close() }()
-	var notes []string
-	for rows.Next() {
-		var n string
-		if err := rows.Scan(&n); err != nil {
-			t.Fatal(err)
-		}
-		notes = append(notes, n)
-	}
-	if err := rows.Err(); err != nil {
-		t.Fatal(err)
-	}
 	want := []string{"admin||water the ferns", "vera|q|prune the roses", "omar|omar|order seeds", "sam||mow the lawn", "q|nils|turn the compost"}
 	if !slices.Equal(notes, want) {
 		t.Errorf("notes %q, want %q", notes, want)
 	}
+	checkKept(t, s)
 }
 
 func TestAccountsFromBefore(t *testing.T) {
@@ -267,15 +300,19 @@ func TestSignInFromBefore(t *testing.T) {
 
 func TestSessionsFromBefore(t *testing.T) {
 	s, _ := openAccounts(t)
-	withCookie := func(status int, session string, out any) {
+	withCookie := func(status int, path, session string, out any) {
 		t.Helper()
-		s.Anonymous().Want(status, "GET", "/api/v1/preferences", nil, out, http.Header{"Cookie": {httpapi.CookieName + "=" + session}})
+		s.Anonymous().Want(status, "GET", path, nil, out, http.Header{"Cookie": {httpapi.CookieName + "=" + session}})
 	}
-	for _, session := range []string{adminSession, veraSession, ritaSession} {
-		withCookie(http.StatusOK, session, nil)
+	for session, id := range map[string]string{adminSession: adminUserID, veraSession: veraUserID, ritaSession: ritaUserID} {
+		var m me
+		withCookie(http.StatusOK, "/api/v1/auth/me", session, &m)
+		if m.User.ID != id {
+			t.Errorf("the session of %s signs in as %+v", id, m)
+		}
 	}
 	for _, session := range []string{omarSession, piaSession} {
-		withCookie(http.StatusUnauthorized, session, nil)
+		withCookie(http.StatusUnauthorized, "/api/v1/preferences", session, nil)
 	}
 
 	var tokens []struct {
