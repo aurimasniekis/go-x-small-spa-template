@@ -95,9 +95,10 @@ repository.
   store call it in the transaction that writes, so the session must be live and
   the account unchanged at that moment. A refused change stores nothing,
   answers 401 (linking an identity redirects with `sso_error=failed`) and is
-  audited with the reason `account_changed`. A new write of this kind goes
-  through `Store.change` in `internal/identity`, and a wrapper around either
-  store has to pass the context on. Sessions and accounts share one database.
+  audited with the reason `account_changed`. The account store is go-x
+  `auth/sqlusers`; the token store in `internal/identity` does this in
+  `Tokens.change`. A wrapper around either store has to pass the context on.
+  Sessions and accounts share one database.
 - **A change of an account and its audit entry are one.** The server runs
   go-x's `webapi.WithStrictAudit`. For what stays (password, second factor,
   recovery codes, linked identities, the account of a first single sign-on, a

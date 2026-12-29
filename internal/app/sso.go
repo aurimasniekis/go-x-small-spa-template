@@ -15,6 +15,16 @@ import (
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
+// jitRole is the role of the accounts that single sign-on creates, empty when it
+// creates none.
+func (a *App) jitRole() rbac.Role {
+	c := a.cfg.Auth.OIDC
+	if !c.Enabled() || c.Mode() != config.ProvisionJIT {
+		return ""
+	}
+	return rbac.Role(c.Role())
+}
+
 // ssoOptions turns auth.oidc into the sign-in API's single sign-on options:
 // none when no issuer is configured. Pending flows are kept in the database,
 // their PKCE verifiers sealed and their digests keyed, so a copy of the
@@ -26,6 +36,10 @@ func (a *App) ssoOptions(extra []oidc.Option) ([]webapi.Option, error) {
 	}
 	if !identity.ValidRole(rbac.Role(c.Role())) {
 		return nil, fmt.Errorf("auth.oidc.jit_role: %q is not a role", c.Role())
+	}
+	if role := a.jitRole(); role != "" && identity.MayManageUsers(a.permissions(), role) {
+		return nil, fmt.Errorf("auth.oidc.jit_role: %q may manage users, so whoever signs up through single sign-on could too; "+
+			"set it to a role that cannot, such as %q, or set auth.oidc.provisioning to link", role, identity.RoleViewer)
 	}
 	key, err := a.Store.Keys.MAC(store.KeySecret, []byte("oidc-state"))
 	if err != nil {

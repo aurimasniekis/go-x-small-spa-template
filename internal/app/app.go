@@ -241,8 +241,7 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	users := identity.NewStore(a.Store)
-	users.JITRole = rbac.Role(a.cfg.Auth.OIDC.Role())
+	users := identity.NewStore(a.Store, a.jitRole())
 	tokens, err := token.NewManager[webapi.TokenScope](token.MustFormat(config.Ident(), "at"), identity.NewTokens(users),
 		token.WithHasher(a.Store.Keys.Hasher(store.KeyAPIToken)))
 	if err != nil {

@@ -93,6 +93,12 @@ func Policy(perms []Permission) rbac.Policy {
 	return p
 }
 
+// MayManageUsers reports whether whoever holds r may manage accounts, given the
+// permissions perms of the enabled modules.
+func MayManageUsers(perms []Permission, r rbac.Role) bool {
+	return rbac.Covers(Policy(perms).Roles[r], []rbac.Permission{UsersManage})
+}
+
 // ValidRole reports whether r is a role.
 func ValidRole(r rbac.Role) bool {
 	return slices.ContainsFunc(roles, func(i RoleInfo) bool { return i.ID == r })

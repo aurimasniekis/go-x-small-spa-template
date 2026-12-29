@@ -146,7 +146,7 @@ type OIDC struct {
 	Label               string        `yaml:"label" default:"Single sign-on" desc:"Text of the sign-in button."`
 	Scopes              []string      `yaml:"scopes" default:"openid,email,profile" desc:"Scopes to request; openid is always added."`
 	Provisioning        string        `yaml:"provisioning" default:"link" desc:"link: only identities linked to an account sign in. jit: an unknown identity that passes email_domains and groups gets a new account with jit_role. With jit, deleting an account does not keep out somebody who may still sign in at the identity provider; disabling it does."`
-	JITRole             string        `yaml:"jit_role" default:"viewer" desc:"Role of accounts created by provisioning=jit."`
+	JITRole             string        `yaml:"jit_role" default:"viewer" desc:"Role of accounts created by provisioning=jit. It cannot be a role that may manage users, such as admin: the server does not start then."`
 	EmailDomains        []string      `yaml:"email_domains" desc:"With provisioning=jit: e-mail domains (of a verified address) allowed to get an account."`
 	Groups              []string      `yaml:"groups" desc:"With provisioning=jit: groups (the groups claim) of which a new account must have one."`
 	RequireSecondFactor bool          `yaml:"require_second_factor" desc:"Ask users who turned on two-factor authentication for their code after a single sign-on too."`

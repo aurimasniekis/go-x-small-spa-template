@@ -383,10 +383,11 @@ func (s *Users) ResetTwoFactor(ctx context.Context, id string) error {
 		if err != nil {
 			return err
 		}
-		if err := disableTOTP(ctx, tx, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = 0,
+			version = version + 1 WHERE id = ?`, id); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET version = version + 1 WHERE id = ?`, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM user_recovery_codes WHERE user_id = ?`, id); err != nil {
 			return err
 		}
 		if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "changed by an administrator"); err != nil {

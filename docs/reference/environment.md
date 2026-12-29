@@ -24,7 +24,7 @@
 | `STARTER_AUTH_OIDC_LABEL` | `auth.oidc.label` | string | `Single sign-on` | Text of the sign-in button. |
 | `STARTER_AUTH_OIDC_SCOPES` | `auth.oidc.scopes` | list of string | `openid,email,profile` | Scopes to request; openid is always added. |
 | `STARTER_AUTH_OIDC_PROVISIONING` | `auth.oidc.provisioning` | string | `link` | link: only identities linked to an account sign in. jit: an unknown identity that passes email_domains and groups gets a new account with jit_role. With jit, deleting an account does not keep out somebody who may still sign in at the identity provider; disabling it does. |
-| `STARTER_AUTH_OIDC_JIT_ROLE` | `auth.oidc.jit_role` | string | `viewer` | Role of accounts created by provisioning=jit. |
+| `STARTER_AUTH_OIDC_JIT_ROLE` | `auth.oidc.jit_role` | string | `viewer` | Role of accounts created by provisioning=jit. It cannot be a role that may manage users, such as admin: the server does not start then. |
 | `STARTER_AUTH_OIDC_EMAIL_DOMAINS` | `auth.oidc.email_domains` | list of string |  | With provisioning=jit: e-mail domains (of a verified address) allowed to get an account. |
 | `STARTER_AUTH_OIDC_GROUPS` | `auth.oidc.groups` | list of string |  | With provisioning=jit: groups (the groups claim) of which a new account must have one. |
 | `STARTER_AUTH_OIDC_REQUIRE_SECOND_FACTOR` | `auth.oidc.require_second_factor` | boolean |  | Ask users who turned on two-factor authentication for their code after a single sign-on too. |
