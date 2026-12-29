@@ -43,6 +43,8 @@ default because they talk to other systems. `GET /features` tells the interface.
 2. Put its tables into `migrations`. Released migrations are never edited. If
    it has events, add them to `eventNames` in `internal/app/modules.go`: the
    migration of stored webhooks needs the names before the modules exist.
+   Your tables may refer to `users (id)`. Do not add columns to the account
+   tables: go-x checks them at every start and accepts only its own.
 3. Declare the operations with `httpapi.Add`, never with `huma.Register`. Each has
    a rule: `httpapi.Public()`, `httpapi.SignedIn()` or
    `httpapi.Can(permission)`. The object of a permission has no colon. The

@@ -76,7 +76,7 @@ func storedData(t *testing.T, q interface {
 	t.Helper()
 	var out string
 	err := q.QueryRowContext(t.Context(), `SELECT json_array(
-		(SELECT json_group_array(json_array(username, display_name, password_hash, disabled, totp_enabled, updated_at)) FROM users),
+		(SELECT json_group_array(json_array(username, display_name, password_hash, disabled_at, totp_enabled, updated_at)) FROM users),
 		(SELECT json_group_array(json_array(user_id, role)) FROM user_roles),
 		(SELECT json_group_array(json_array(section, value)) FROM settings),
 		(SELECT json_group_array(name) FROM webhooks),
@@ -222,7 +222,7 @@ func endings() []ending {
 			return err
 		}
 	}
-	disable, demote := exec("UPDATE users SET disabled = 1 WHERE id = ?"), exec("UPDATE user_roles SET role = 'viewer' WHERE user_id = ?")
+	disable, demote := exec("UPDATE users SET disabled_at = 1 WHERE id = ?"), exec("UPDATE user_roles SET role = 'viewer' WHERE user_id = ?")
 	revoke := func(ctx context.Context, c *caller, tx *sqlitedb.Tx) error {
 		tokens := sqlstore.Tokens[webapi.TokenScope](c.s.Store.DB)
 		list, err := tokens.ListTx(ctx, tx, token.Filter{OwnerID: c.id})

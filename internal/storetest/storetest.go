@@ -32,14 +32,14 @@ var template = sqlitetest.NewTemplate(func(ctx context.Context, db *sqlitedb.DB)
 })
 
 // setupTx names the transactions store.New runs on every open to install
-// the auth and key tables. The template already holds those tables, so each
+// the auth, account and key tables. The template already holds those tables, so each
 // run only re-checks them, but it still runs a few dozen DDL statements under
 // the write lock: about 20ms in a race build, and far more when the machine is
 // loaded. That is setup the test did not choose and cannot shorten, so the
 // slow-transaction guard skips these names and keeps checking everything else.
 //
 //nolint:gochecknoglobals // constant list
-var setupTx = []string{"sqlstore.install", "sqlkeystore.install"}
+var setupTx = []string{"sqlstore.install", "sqlusers.install", "sqlkeystore.install"}
 
 // Open returns an empty, migrated store that is closed with the test; extra
 // are the migrations of modules.

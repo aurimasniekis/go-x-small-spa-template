@@ -67,10 +67,8 @@ const (
 	samUserID   = "usr_01mb0411z0pmbte6qvbey8ar16"
 )
 
-// openAccounts starts a server with single sign-on on a copy of the file. Its
-// sessions are made current, or they would have ended of age, and its
-// identities are moved to the address of the test's identity provider.
-func openAccounts(t *testing.T) (*apptest.Server, *oidctest.IDP) {
+// accountsFile returns a copy of the file, changed with SQL.
+func accountsFile(t *testing.T, change ...string) string {
 	t.Helper()
 	b, err := os.ReadFile("testdata/accounts-before-switch.sqlite")
 	if err != nil {
@@ -80,6 +78,21 @@ func openAccounts(t *testing.T) (*apptest.Server, *oidctest.IDP) {
 	if err := os.WriteFile(file, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	changeFile(t, file, change...)
+	return file
+}
+
+// openAccounts starts a server on a copy of the file.
+func openAccounts(t *testing.T) (*apptest.Server, *oidctest.IDP) {
+	t.Helper()
+	return serveAccounts(t, accountsFile(t))
+}
+
+// serveAccounts starts a server with single sign-on on a copy of the file. Its
+// sessions are made current, or they would have ended of age, and its
+// identities are moved to the address of the test's identity provider.
+func serveAccounts(t *testing.T, file string) (*apptest.Server, *oidctest.IDP) {
+	t.Helper()
 	idp := oidctest.New(t)
 	now := time.Now()
 	changeFile(t, file,

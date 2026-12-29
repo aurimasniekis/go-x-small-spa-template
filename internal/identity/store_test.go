@@ -36,7 +36,7 @@ func (s seeded) Add(u webapi.User) {
 	err := s.db.DB.Tx(s.t.Context(), "test.add_user", func(tx *sqlitedb.Tx) error {
 		now := time.Now().UnixMilli()
 		_, err := tx.ExecContext(s.t.Context(), `INSERT INTO users (id, username, display_name, password_hash, totp_secret,
-			totp_enabled, totp_last_step, disabled, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+			totp_enabled, totp_last_step, disabled_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`,
 			u.ID, u.Username, u.DisplayName, u.PasswordHash, u.TOTPSecret, u.TOTPEnabled, u.TOTPLastStep, now, now)
 		return err
 	})

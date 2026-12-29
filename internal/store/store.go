@@ -14,6 +14,7 @@ import (
 	"github.com/aurimasniekis/go-x/audit"
 	"github.com/aurimasniekis/go-x/auditchain"
 	"github.com/aurimasniekis/go-x/auth/sqlstore"
+	"github.com/aurimasniekis/go-x/auth/sqlusers"
 	"github.com/aurimasniekis/go-x/changefeed"
 	"github.com/aurimasniekis/go-x/keyring"
 	"github.com/aurimasniekis/go-x/outbox"
@@ -94,12 +95,39 @@ func New(ctx context.Context, db *sqlitedb.DB, kek keyring.KeyWrapper, log *slog
 	}, nil
 }
 
+// AccountTables names the account tables. They have the names they always had,
+// because an application's tables refer to them.
+func AccountTables() sqlusers.Option {
+	return sqlusers.WithTables(sqlusers.Tables{
+		Users: "users", UserRoles: "user_roles", Identities: "user_identities", RecoveryCodes: "user_recovery_codes",
+	})
+}
+
+// migrate runs the core set, installs the tables of go-x and runs the other
+// sets. A module refuses a table of an earlier form, which the core set
+// changes, and an application's tables may refer to those of a module.
 func migrate(ctx context.Context, db *sqlitedb.DB, log *slog.Logger, sets []migrations.Set) error {
+	if err := apply(ctx, db, log, sets[0]); err != nil {
+		return err
+	}
+	if err := install(ctx, db); err != nil {
+		return err
+	}
+	for _, set := range sets[1:] {
+		if err := apply(ctx, db, log, set); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func install(ctx context.Context, db *sqlitedb.DB) error {
 	for _, in := range []struct {
 		what    string
 		install func() error
 	}{
 		{"auth", func() error { return sqlstore.Install(ctx, db) }},
+		{"account", func() error { return sqlusers.Install(ctx, db, AccountTables()) }},
 		{"key", func() error { return sqlkeystore.Install(ctx, db) }},
 		{"change feed", func() error { return changefeed.Install(ctx, db.Write()) }},
 		{"outbox", func() error { return outbox.Install(ctx, db.Write()) }},
@@ -108,23 +136,30 @@ func migrate(ctx context.Context, db *sqlitedb.DB, log *slog.Logger, sets []migr
 			return fmt.Errorf("install %s tables: %w", in.what, err)
 		}
 	}
-	for _, set := range sets {
-		migs, err := sqlmigrate.Load(set.Files)
-		if err != nil {
-			return fmt.Errorf("load migrations of %s: %w", set.Table, err)
-		}
-		migs = append(migs, set.Go...)
-		if len(migs) == 0 {
-			continue
-		}
-		m, err := sqlmigrate.New(migs, sqlmigrate.WithLogger(log), sqlmigrate.WithTable(set.Table),
-			sqlmigrate.WithSnapshots(filepath.Join(SnapshotDir(db.Path()), set.Table), snapshotsKept, db.Snapshot))
-		if err != nil {
-			return fmt.Errorf("prepare migrations of %s: %w", set.Table, err)
-		}
-		if _, err := m.Up(ctx, db.Write()); err != nil {
+	return nil
+}
+
+func apply(ctx context.Context, db *sqlitedb.DB, log *slog.Logger, set migrations.Set) error {
+	migs, err := sqlmigrate.Load(set.Files)
+	if err != nil {
+		return fmt.Errorf("load migrations of %s: %w", set.Table, err)
+	}
+	migs = append(migs, set.Go...)
+	if len(migs) == 0 {
+		return nil
+	}
+	m, err := sqlmigrate.New(migs, sqlmigrate.WithLogger(log), sqlmigrate.WithTable(set.Table),
+		sqlmigrate.WithSnapshots(filepath.Join(SnapshotDir(db.Path()), set.Table), snapshotsKept, db.Snapshot))
+	if err != nil {
+		return fmt.Errorf("prepare migrations of %s: %w", set.Table, err)
+	}
+	if set.Check != nil {
+		if err := set.Check(ctx, db.Write()); err != nil {
 			return fmt.Errorf("migrate database (%s): %w", set.Table, err)
 		}
+	}
+	if _, err := m.Up(ctx, db.Write()); err != nil {
+		return fmt.Errorf("migrate database (%s): %w", set.Table, err)
 	}
 	return nil
 }

@@ -118,6 +118,34 @@ func TestTwoFactorResetNeedsSessionsEnded(t *testing.T) {
 	}
 }
 
+// Ending a session that has ended already succeeds, and is not recorded again.
+func TestEndedSessionIsRecordedOnce(t *testing.T) {
+	s := apptest.New(t)
+	admin := s.Admin()
+	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), nil)
+	bob, other := s.SignIn("bob", apptest.AdminPassword), s.SignIn("bob", apptest.AdminPassword)
+	var sessions []struct {
+		ID      string `json:"id"`
+		Current bool   `json:"current"`
+	}
+	bob.Want(http.StatusOK, "GET", "/api/v1/auth/sessions", nil, &sessions)
+	var target string
+	for _, x := range sessions {
+		if !x.Current {
+			target = x.ID
+		}
+	}
+	for range 2 {
+		bob.Want(http.StatusNoContent, "DELETE", "/api/v1/auth/sessions/"+target, nil, nil)
+	}
+	other.Want(http.StatusUnauthorized, "GET", "/api/v1/preferences", nil, nil)
+	var log list[auditEvent]
+	admin.Want(http.StatusOK, "GET", "/api/v1/audit-events?action=session.revoke", nil, &log)
+	if len(log.Items) != 1 || log.Items[0].Target.ID != target {
+		t.Errorf("recorded %+v, want one entry for %s", log.Items, target)
+	}
+}
+
 // An account change needs a session that is still valid.
 func TestAccountChangeNeedsValidSession(t *testing.T) {
 	t.Parallel()

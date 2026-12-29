@@ -238,7 +238,26 @@ func TestWebhookCreatorsFromAuditLog(t *testing.T) {
 	for _, column := range []string{"created_by", "created_by_name", "disabled_reason"} {
 		exec(t, s, "ALTER TABLE webhooks DROP COLUMN "+column)
 	}
-	exec(t, s, "DELETE FROM schema_migrations WHERE version = 4")
+	// The migration after it changed the accounts: give these their old form too.
+	exec(t, s, `
+ALTER TABLE users ADD COLUMN disabled INTEGER NOT NULL DEFAULT 0 CHECK (disabled IN (0, 1));
+UPDATE users SET disabled = disabled_at <> 0;
+ALTER TABLE users DROP COLUMN disabled_at;
+ALTER TABLE users DROP COLUMN email;
+ALTER TABLE users DROP COLUMN email_verified_at;
+ALTER TABLE users DROP COLUMN version;
+DROP INDEX user_roles_role;
+DROP TABLE auth_group_members;
+DROP TABLE auth_group_roles;
+DROP TABLE auth_groups;
+DROP TABLE user_recovery_codes;
+CREATE TABLE user_recovery_codes (
+    id      INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id TEXT NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    digest  BLOB NOT NULL,
+    used_at INTEGER NOT NULL DEFAULT 0
+) STRICT;
+DELETE FROM schema_migrations WHERE version >= 4`)
 	s.Restart()
 	admin = s.Admin()
 
