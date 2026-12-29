@@ -10,7 +10,12 @@ First version.
   one for go-x `auth/webapi` v0.10.0 are the steps of one move. Each says what
   differs and what to take over. **The database step has no way back: without a
   backup from before, you cannot return to the version before.** To take all
-  steps at once, in this order:
+  steps at once, in this order.
+
+  If your copy is older than these entries, work through the older ones as well,
+  from the oldest to the newest. Look for "has to", and for "Applications with
+  modules of their own" in the entry about webhooks.
+
   1. While the old version still runs, do what has to happen before the upgrade:
      choose another `jit_role` if the one you have may manage users, move
      columns of your own out of the account tables, and stop using
@@ -21,7 +26,9 @@ First version.
      `webapi.ReportExisting` asked for below is then part of `auth/sqlusers`.
   3. Try the new version on a copy of your database.
   4. Stop the server, back up with the `backup` command of the old version, and
-     keep the copy and the master key somewhere else.
+     keep the copy and the master key somewhere else. If it says
+     `invalid uri authority`, set `STARTER_DATA_DIR` to the full path of the data
+     directory for this command.
   5. Start the new version. Read the log, sign in, and look at the Users page.
 
   To take one step at a time, go from the oldest entry to the newest, and take
@@ -76,17 +83,16 @@ First version.
   - Accounts that exist keep their names and get no address.
   - **The server does not start when `auth.oidc.jit_role` is a role that may
     manage users,** such as `admin`. With `provisioning: link` the role is not
-    used, and the server starts. The role is checked before the database is
-    opened, so a start that stops for it changes nothing.
+    used, and the server starts. `admin` is checked before the database is
+    opened, so a start that stops for it changes nothing. A role that gets
+    `users:manage` from a module of your own is refused only after the database
+    has been changed.
   - **An application made from the template has to:**
     - Choose another `jit_role`, before the upgrade, if the one it has may manage
       users.
     - Take over `internal/identity`, `internal/app/app.go` and
       `internal/app/sso.go`. `identity.NewStore` now takes the role of new single
       sign-on accounts.
-    - Keep the `build` function of a module of its own from using the store, or
-      anything else that `New` sets: it now also runs before the store is open,
-      to learn the permissions.
     - In tests that name a write transaction of signing in, use the new names,
       such as `sqlusers.create_federated` for `user.create_federated`.
 - **The account tables have the form of go-x `auth/sqlusers`.** Accounts,
@@ -153,8 +159,11 @@ First version.
       file: the server then refuses to start (`applied migration was changed`).
       Put a Go migration with the same number in its place, in the `Go` list of
       its set in `migrations.Sets`, and delete the file.
-    - Give a core migration of its own with version 5 another place: the
-      template uses that number now.
+    - A core migration of its own with version 3, 4 or 5 collides with the
+      template's. If it has never run anywhere, move it to the application's
+      set. If it has run, do not move or renumber it: the template's migration of
+      that number would count as done. Do not upgrade before you have a plan for
+      it.
     - Raise `github.com/aurimasniekis/go-x/auth/sqlstore` to v0.9.4, add
       `github.com/aurimasniekis/go-x/auth/sqlusers` v0.5.0, and run
       `go mod tidy`. Take over `migrations`, `internal/store/store.go`,

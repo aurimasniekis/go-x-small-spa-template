@@ -97,8 +97,8 @@ repository.
     confirmed there with `store.Confirmation`, the version of the form is
     compared with the account that transaction reads, and `identity.Store`
     records the change in it.
-  - go-x takes a change only with the current version, so changes of one account
-    in `identity.Users` take turns. Never call `Update` or `Delete` inside a
+  - go-x takes a change only with the current version, so in `identity.Users`
+    saving and deleting an account take turns. Never call `Update` or `Delete` inside a
     write transaction.
   - The account tables belong to the module, which checks them at every start.
     Write accounts through these two types, never with SQL.

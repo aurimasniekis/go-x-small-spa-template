@@ -14,6 +14,7 @@ import (
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/app"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
@@ -57,21 +58,26 @@ func TestJITRoleIsCheckedBeforeTheDatabaseIsChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := func(role string) error {
+		o := app.Options{Log: slog.New(slog.DiscardHandler), PasswordParams: apptest.PasswordParams()}
+		// A role of its own that may manage users.
+		app.AddPermissions(&o, identity.Permission{Permission: identity.UsersManage, Label: "Manage users", From: identity.RoleEditor})
 		a, err := app.New(t.Context(), config.Config{
 			Data:     config.Data{Dir: filepath.Dir(path), Database: path},
 			Secrets:  config.Secrets{MasterKey: gxconfig.NewSecret(base64.StdEncoding.EncodeToString([]byte(accountsKey)))},
 			Features: config.AllFeatures(),
 			HTTP:     config.HTTP{ExternalURL: "http://127.0.0.1"},
 			Auth:     config.Auth{OIDC: config.OIDC{Issuer: "https://id.example.com", ClientID: "client", Provisioning: config.ProvisionJIT, JITRole: role}},
-		}, app.Options{Log: slog.New(slog.DiscardHandler), PasswordParams: apptest.PasswordParams()})
+		}, o)
 		if err != nil {
 			return err
 		}
 		return a.Close()
 	}
 
-	if err := start("admin"); err == nil || !strings.Contains(err.Error(), "auth.oidc.jit_role") {
-		t.Fatalf("started with %v", err)
+	for _, role := range []string{"admin", "editor"} {
+		if err := start(role); err == nil || !strings.Contains(err.Error(), "auth.oidc.jit_role") {
+			t.Fatalf("%s: started with %v", role, err)
+		}
 	}
 	after, err := os.ReadFile(path)
 	if err != nil {

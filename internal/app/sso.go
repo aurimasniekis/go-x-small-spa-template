@@ -26,7 +26,7 @@ func (a *App) jitRole() rbac.Role {
 }
 
 // checkJITRole refuses a jit_role that is no role, or one that may manage
-// users while single sign-on creates accounts. It needs the modules only.
+// users while single sign-on creates accounts. It needs the permissions only.
 func (a *App) checkJITRole() error {
 	c := a.cfg.Auth.OIDC
 	if !c.Enabled() {
@@ -51,7 +51,8 @@ func (a *App) ssoOptions(extra []oidc.Option) ([]webapi.Option, error) {
 	if !c.Enabled() {
 		return nil, nil
 	}
-	// New has checked this already; it stands between a wrong role and sign-in.
+	// New has checked what the users module declares, before the database was
+	// opened. Here the permissions of every module are known.
 	if err := a.checkJITRole(); err != nil {
 		return nil, err
 	}
