@@ -6,6 +6,26 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Takes ts-x-ui 0.6.0. The Users page now says itself what disabling or
+  deleting an account, a new password and a two-factor reset end, so the
+  template no longer has questions of its own for this. `GET /features` has
+  `keeps_api_tokens: false` for it. A refused send moves to the first wrong
+  field, and a list that could not be reloaded says so above the rows it keeps.
+  **An application made from the template has to:**
+  - Set `@aurimasniekis/ts-x-ui` to 0.6.0 in `web/package.json` and in
+    `minimumReleaseAgeExclude` of `web/pnpm-workspace.yaml`, and install.
+  - Add `"keeps_api_tokens": false` beside `"stops_webhooks": true` in
+    `internal/app/app.go`. Without it the page says that API tokens work again
+    once the account is enabled.
+  - Give both facts to `AuthProvider` in `web/src/main.tsx` too: a constant
+    `accountFacts` with `keeps_api_tokens: false` and `stops_webhooks: true`,
+    given as `features={accountFacts}`. Without it the page says the wrong
+    thing when `GET /features` fails. What is given there wins over the server,
+    so change both together.
+  - Take over `web/src/routes/_app.settings.users.tsx`, or keep of an own
+    version only what the library does not say.
+  - Read the changelog of ts-x-ui 0.6.0 for the rest. A message of its own for
+    a failed reload of a `DataTable` with `error` is now a second one: remove it.
 - **A transaction that is tried again stays right.** A cleanup of files or
   backups reports what it removed, and a webhook test leaves nothing behind. A
   webhook retry no longer waits for attempts of a try that was rolled back.
@@ -15,12 +35,12 @@ First version.
   `GET /features` has `stops_webhooks`. A migration fills in the creators that
   the audit log still has; see webhooks and accounts in
   `docs/integration-contracts.md`. Check the other webhooks by hand, and those of
-  accounts that are disabled or deleted already. The interface shows the new fields once
-  ts-x-ui does. **An application made from the template has to:**
+  accounts that are disabled or deleted already. The webhook list says who added
+  a webhook and why it is off. **An application made from the template has to:**
   - If it disables or deletes accounts in code of its own, do it through
     `identity.Users`.
-  - If it keeps the template's own question for disabling an account in
-    `web/src/routes/_app.settings.users.tsx`, say there that webhooks stop.
+  - Take ts-x-ui 0.6.0 and its questions for disabling and deleting an account;
+    see its entry above.
 - **An account is not changed without its audit entry.** Takes go-x
   `auth/webapi` v0.9.0 with `WithStrictAudit`. A password change, two-factor
   changes, a used recovery code, linking and unlinking an identity, the account

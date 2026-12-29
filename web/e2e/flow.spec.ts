@@ -260,10 +260,25 @@ test('a viewer sees only what a viewer may', async ({ page, browser, server }) =
   await context.close()
 })
 
-test('before an account loses its API tokens, the page says so', async ({ page }) => {
+test('before an account loses its access, the page says what ends', async ({ page, browser }) => {
   await signIn(page)
-  const made = await page.context().request.post('/api/v1/users', { data: { username: 'tom', roles: ['viewer'], password: 'a-viewer-password' }, headers: await csrf(page) })
+  const { request } = page.context()
+  const headers = await csrf(page)
+  const made = await request.post('/api/v1/users', { data: { username: 'tom', roles: ['admin'], password: 'a-second-password' }, headers })
   expect(made.status(), await made.text()).toBe(201)
+
+  // tom adds a webhook. It is for an event that does not happen here.
+  const path = '/api/v1/settings/webhooks'
+  const etag = (await request.get(path)).headers()['etag']!
+  expect((await request.put(path, { data: { allow_http: true, allowed_networks: ['127.0.0.0/8'] }, headers: { ...headers, 'If-Match': etag } })).status()).toBe(200)
+  const context = await browser.newContext({ baseURL: new URL(page.url()).origin })
+  const tom = await context.newPage()
+  await signIn(tom, { username: 'tom', password: 'a-second-password' })
+  const hook = { name: 'Billing', url: 'http://127.0.0.1:9', enabled: true, event_types: ['user.deleted'] }
+  const added = await context.request.post('/api/v1/webhooks', { data: hook, headers: await csrf(tom) })
+  expect(added.status(), await added.text()).toBe(201)
+  await context.close()
+
   // Shown as having a second factor, so that the page offers to turn it off.
   await page.route(/\/api\/v1\/users$/, async (route) => {
     const list = (await (await route.fetch()).json()) as { items: { username: string; two_factor_enabled: boolean }[] }
@@ -276,7 +291,8 @@ test('before an account loses its API tokens, the page says so', async ({ page }
 
   await row.getByRole('button', { name: 'tom', exact: true }).click()
   const edit = page.getByRole('dialog')
-  await expect(edit.getByText('They stop working for good.')).toBeVisible()
+  await expect(edit.getByText('A new password signs the user out everywhere and revokes their API tokens for good.')).toBeVisible()
+  await expect(edit.getByText('Turning this off revokes their API tokens for good and turns off the webhooks they added. Enabling the account brings back neither.')).toBeVisible()
   await goodPage(page)
   await picture(page, 'user-change')
   await edit.getByRole('button', { name: 'Cancel' }).click()
@@ -284,21 +300,82 @@ test('before an account loses its API tokens, the page says so', async ({ page }
   const question = page.getByRole('alertdialog')
   await actions.click()
   await page.getByRole('menuitem', { name: 'Turn off two-factor' }).click()
-  await expect(question).toContainText('API tokens stop working for good')
+  await expect(question).toContainText('the password alone signs in afterwards. Their API tokens are revoked for good.')
   await goodPage(page)
   await picture(page, 'two-factor-reset')
   await page.keyboard.press('Escape')
   await expect(question).toBeHidden()
 
   await actions.click()
+  await page.getByRole('menuitem', { name: 'Delete' }).click()
+  await expect(question).toContainText('Their sessions and API tokens go with the account, and the webhooks they added are turned off.')
+  await goodPage(page)
+  await picture(page, 'user-delete')
+  await question.getByRole('button', { name: 'Cancel' }).click()
+  await expect(question).toBeHidden()
+
+  await actions.click()
   await page.getByRole('menuitem', { name: 'Disable' }).click()
-  await expect(question).toContainText('API tokens stop working for good')
-  await expect(question).toContainText('webhooks they added are turned off')
+  await expect(question).toContainText('They are signed out, their API tokens are revoked for good and the webhooks they added are turned off. Enabling the account again brings back neither.')
   await goodPage(page)
   await picture(page, 'user-disable')
   await question.getByRole('button', { name: 'Disable' }).click()
   await expect(question).toBeHidden()
   await expect(row.getByText('Disabled')).toBeVisible()
+
+  await page.goto('/settings/webhooks')
+  const webhook = page.getByRole('row', { name: /Billing/ })
+  await expect(webhook.getByText('Added by tom')).toBeVisible()
+  await expect(webhook.getByText('Off: the account that added it was disabled')).toBeVisible()
+  await goodPage(page)
+  await picture(page, 'webhook-account-disabled')
+})
+
+test.describe('when the server does not say which features it has', () => {
+  test.use({ refusals: /status of (4\d\d|503)/ })
+
+  test('the page still says what an account loses', async ({ page }) => {
+    let asked = 0
+    await page.route('**/api/v1/features', (route) => {
+      asked++
+      return route.fulfill({ status: 503, contentType: 'application/problem+json', json: { status: 503, title: 'Service Unavailable' } })
+    })
+    await signIn(page)
+    const { request } = page.context()
+    const made = await request.post('/api/v1/users', { data: { username: 'uma', roles: ['admin'], password: 'a-third-password' }, headers: await csrf(page) })
+    expect(made.status(), await made.text()).toBe(201)
+
+    // Shown as having a second factor, so that the page offers to turn it off.
+    await page.route(/\/api\/v1\/users$/, async (route) => {
+      const list = (await (await route.fetch()).json()) as { items: { username: string; two_factor_enabled: boolean }[] }
+      for (const u of list.items) if (u.username === 'uma') u.two_factor_enabled = true
+      await route.fulfill({ json: list })
+    })
+    await page.goto('/settings/users')
+    const row = page.getByRole('row', { name: /uma/ })
+    const actions = row.getByRole('button', { name: /Actions|More/ })
+
+    // The page waits until it has given up asking.
+    await row.getByRole('button', { name: 'uma', exact: true }).click({ timeout: 15_000 })
+    const edit = page.getByRole('dialog')
+    await expect(edit.getByText('A new password signs the user out everywhere and revokes their API tokens for good.')).toBeVisible()
+    await expect(edit.getByText('Turning this off revokes their API tokens for good and turns off the webhooks they added. Enabling the account brings back neither.')).toBeVisible()
+    await edit.getByRole('button', { name: 'Cancel' }).click()
+
+    const question = page.getByRole('alertdialog')
+    for (const [action, says] of [
+      ['Turn off two-factor', 'Their API tokens are revoked for good.'],
+      ['Delete', 'Their sessions and API tokens go with the account, and the webhooks they added are turned off.'],
+      ['Disable', 'They are signed out, their API tokens are revoked for good and the webhooks they added are turned off. Enabling the account again brings back neither.'],
+    ] as const) {
+      await actions.click()
+      await page.getByRole('menuitem', { name: action }).click()
+      await expect(question).toContainText(says)
+      await page.keyboard.press('Escape')
+      await expect(question).toBeHidden()
+    }
+    expect(asked, 'GET /features was asked and refused').toBeGreaterThan(0)
+  })
 })
 
 test.describe('a sign-out the server could not do', () => {

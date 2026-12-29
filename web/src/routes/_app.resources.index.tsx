@@ -60,7 +60,7 @@ function Resources() {
         // refresh after a change must not do.
         busy={q.isPlaceholderData}
         error={q.error}
-        onRetry={() => void q.refetch()}
+        onRetry={() => q.refetch()}
         search={search.q ?? ''}
         onSearchChange={(v) => ask({ q: v || undefined })}
         filters={{ enabled: search.enabled }}

@@ -16,12 +16,18 @@ declare module '@tanstack/react-router' {
   }
 }
 
+// What happens to an account that loses access. These are fixed for this
+// server, and the page must say them also when GET /features fails.
+// Change them together with a.features in internal/app/app.go: what is given
+// here wins over what the server says.
+const accountFacts = { keeps_api_tokens: false, stops_webhooks: true }
+
 createApplication({
   app: { name: 'Starter', logo: <Logo /> },
   client,
   queryClient,
   theme: useLook,
   // The session, permissions and enabled modules, for every page.
-  providers: (children) => <AuthProvider>{children}</AuthProvider>,
+  providers: (children) => <AuthProvider features={accountFacts}>{children}</AuthProvider>,
   render: () => <RouterProvider router={router} />,
 }).mount()

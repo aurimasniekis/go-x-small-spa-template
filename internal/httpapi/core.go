@@ -35,7 +35,7 @@ type Features struct {
 	Name     string          `json:"name" doc:"Name of this installation"`
 	Version  string          `json:"version"`
 	Timezone string          `json:"timezone" doc:"IANA time zone to show times in; empty: the browser's"`
-	Features map[string]bool `json:"features" doc:"Every optional module, and whether it is on; stops_webhooks: disabling or deleting an account turns off the webhooks it added"`
+	Features map[string]bool `json:"features" doc:"Every optional module, and whether it is on; keeps_api_tokens: false, as disabling an account, a new password and a two-factor reset revoke its API tokens for good; stops_webhooks: disabling or deleting an account turns off the webhooks it added"`
 }
 
 // PermissionInfo is a permission as people see it.

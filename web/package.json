@@ -15,7 +15,7 @@
     "gen:routes": "node scripts/routes.mjs"
   },
   "dependencies": {
-    "@aurimasniekis/ts-x-ui": "0.5.0",
+    "@aurimasniekis/ts-x-ui": "0.6.0",
     "@tanstack/react-form": "1.33.6",
     "@tanstack/react-query": "5.108.6",
     "@tanstack/react-router": "1.171.0",

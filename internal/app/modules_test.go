@@ -49,6 +49,10 @@ func TestDisabledModules(t *testing.T) {
 			if on, listed := f.Features[m.id]; on || !listed || !f.Features["storage"] && m.id != "storage" || f.Name != config.Title || f.Version != "test" {
 				t.Errorf("features: %+v", f)
 			}
+			// What the interface's questions about accounts depend on, whatever is on.
+			if kept, listed := f.Features["keeps_api_tokens"]; kept || !listed || !f.Features["stops_webhooks"] {
+				t.Errorf("features about accounts: %+v", f.Features)
+			}
 			var a struct {
 				Permissions []struct {
 					ID string `json:"id"`
