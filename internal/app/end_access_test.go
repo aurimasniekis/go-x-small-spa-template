@@ -253,7 +253,7 @@ func TestEnablingRevokesTokens(t *testing.T) {
 
 	// The account is active now: saving it again keeps its new tokens.
 	fresh := s.WithToken(s.SignIn("bob", apptest.AdminPassword).Token("*:*"))
-	admin.Put(http.StatusOK, path, bobChange(nil), nil)
+	admin.Put(http.StatusOK, path, bobChange(map[string]any{"display_name": "Bob"}), nil)
 	fresh.Want(http.StatusOK, "GET", myPreferences, nil, nil)
 	if e := lastEnding(t, admin, "user.update"); e.Details.TokensRevoked != nil {
 		t.Errorf("recorded %+v", e.Details)

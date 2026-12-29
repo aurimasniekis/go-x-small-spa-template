@@ -281,19 +281,19 @@ func TestMoveWarnsWithoutAdministrator(t *testing.T) {
 	}
 }
 
-// Every change by an administrator raises the version of the account, and the
+// Every change an administrator makes to an account raises its version, and the
 // time it was disabled is that of the change that did it.
 func TestAccountVersion(t *testing.T) {
 	s := apptest.New(t)
 	admin := s.Admin()
 	var bob identity.User
-	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), &bob)
+	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "admin"), &bob)
 	path := "/api/v1/users/" + bob.ID
 	stored := func() []string {
 		return column(t, s, "SELECT version || ' ' || (disabled_at <> 0) FROM users WHERE id = '"+bob.ID+"'")
 	}
 	put := func(change map[string]any) {
-		in := map[string]any{"username": "bob", "roles": []string{"viewer"}}
+		in := map[string]any{"username": "bob", "roles": []string{"admin"}}
 		maps.Copy(in, change)
 		admin.Put(http.StatusOK, path, in, nil)
 	}
@@ -306,7 +306,22 @@ func TestAccountVersion(t *testing.T) {
 	}{
 		{func() {}, "1 0"},
 		{func() { put(map[string]any{"display_name": "Bob"}) }, "2 0"},
-		{func() { admin.Want(http.StatusNoContent, "POST", path+"/reset-two-factor", nil, nil) }, "3 0"},
+		{func() {
+			exec(t, s, "UPDATE users SET totp_enabled = 1 WHERE id = '"+bob.ID+"'")
+			admin.Want(http.StatusNoContent, "POST", path+"/reset-two-factor", nil, nil)
+		}, "3 0"},
+		// Without a second factor the account itself does not change, but its
+		// sessions and API tokens end.
+		{func() {
+			browser := s.SignIn("bob", apptest.AdminPassword)
+			token := s.WithToken(browser.Token("*:*"))
+			token.Want(http.StatusOK, "GET", myPreferences, nil, nil)
+			admin.Want(http.StatusNoContent, "POST", path+"/reset-two-factor", nil, nil)
+			browser.Want(http.StatusUnauthorized, "GET", myPreferences, nil, nil)
+			token.Want(http.StatusUnauthorized, "GET", myPreferences, nil, nil)
+		}, "3 0"},
+		// An update with what is stored changes nothing.
+		{func() { put(map[string]any{"display_name": "Bob"}) }, "3 0"},
 		{func() { put(map[string]any{"disabled": true}) }, "4 1"},
 	} {
 		if step.change(); stored()[0] != step.want {

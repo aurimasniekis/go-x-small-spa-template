@@ -13,7 +13,6 @@ import (
 	"github.com/aurimasniekis/go-x/auth/webapi"
 	"github.com/aurimasniekis/go-x/sqlitedb"
 
-	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
@@ -50,7 +49,7 @@ func (a *App) confirm(r *http.Request, p webapi.Principal) store.Confirm {
 				return err
 			}
 		}
-		roles, enabled, err := identity.RolesTx(ctx, tx, p.UserID)
+		roles, enabled, err := a.Users.RolesTx(ctx, tx, p.UserID)
 		if err != nil {
 			return err
 		}

@@ -7,8 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aurimasniekis/go-x/apperr"
+	"github.com/aurimasniekis/go-x/auth/rbac"
+
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/apptest"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/config"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
+	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
 type user struct {
@@ -90,8 +95,17 @@ func TestLastAdministratorStays(t *testing.T) {
 	var users list[user]
 	admin.Want(http.StatusOK, "GET", "/api/v1/users", nil, &users)
 	path := "/api/v1/users/" + users.Items[0].ID
-	admin.Put(http.StatusConflict, path, map[string]any{"username": "admin", "roles": []string{"viewer"}}, nil)
+	demoted := identity.UserInput{Username: "admin", Roles: []rbac.Role{identity.RoleViewer}}
+	// Nobody changes their own roles, and nobody is left who could do it for them.
+	admin.Put(http.StatusForbidden, path, map[string]any{"username": "admin", "roles": demoted.Roles}, nil)
+	admin.Put(http.StatusConflict, path, map[string]any{"username": "admin", "roles": []string{"admin"}, "disabled": true}, nil)
 	admin.Want(http.StatusConflict, "DELETE", path, nil, nil)
+	// The server's own work is held to the same.
+	_, err := s.Users.Update(store.System(t.Context(), "test"), users.Items[0].ID, demoted, func(identity.User) error { return nil })
+	if apperr.CodeOf(err) != apperr.CodeConflict {
+		t.Errorf("the server took the role from the last administrator: %v", err)
+	}
+	admin.Want(http.StatusOK, "GET", path, nil, nil)
 }
 
 func TestUpdateNeedsCurrentVersion(t *testing.T) {

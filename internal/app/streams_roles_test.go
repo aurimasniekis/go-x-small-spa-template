@@ -215,14 +215,14 @@ func TestAccountChangesDoNotDelayStreams(t *testing.T) {
 	refuse := errors.New("someone else was faster")
 	for i := range 4 {
 		savers.Go(func() {
-			for {
+			for n := 0; ; n++ {
 				select {
 				case <-stop:
 					return
 				default:
 				}
 				_, err := s.Users.Update(store.System(context.Background(), "test"), id,
-					identity.UserInput{Username: "bob", Roles: []rbac.Role{identity.RoleAdmin}},
+					identity.UserInput{Username: "bob", DisplayName: fmt.Sprint("Bob ", i, n), Roles: []rbac.Role{identity.RoleAdmin}},
 					func(identity.User) error {
 						if i%2 == 1 {
 							return refuse

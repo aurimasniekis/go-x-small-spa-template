@@ -6,6 +6,38 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- **Accounts are managed through go-x `auth/sqlusers`.** The database and the
+  paths and fields of the API do not change. What differs:
+  - **Nobody can change their own roles** (403). Another administrator does it.
+    The Users page has said so already, and does not offer it.
+  - Only an administrator can change, disable or delete an administrator, reset
+    their second factor, or make somebody one. Others who may manage users get
+    403. The template has no such role. This matters when a role of yours has
+    `users:manage`.
+  - A new user name has at least 2 characters. That is for the first
+    administrator too. Users with a shorter name keep it, and can be changed. A
+    name may now start with a dot, dash or underscore.
+  - A name to show has at most 200 characters, however many bytes they take.
+  - Saving a user without a change adds no audit entry and no event.
+  - An administrator without a password and without a linked identity no longer
+    counts as the last administrator.
+  - When several fields are wrong, the answer may name only the first one.
+  - The reason stored with an ended session is now `account_disabled`,
+    `account_enabled`, `account_deleted`, `password_changed` or
+    `two_factor_reset`.
+  - **An application made from the template has to:**
+    - Take over `internal/identity`, `internal/app/app.go` and
+      `internal/app/caller.go`. `identity.NewUsers` now also returns an error,
+      `identity.RolesTx` is a method of `identity.Users`, and
+      `identity.NormalizeUsername` and `identity.ValidUsername` are gone.
+    - Check operations of its own that call `identity.Users` to change accounts:
+      the caller now needs `users:manage` for that, whatever the operation
+      requires. With an API token, the token needs it too.
+    - Change accounts through `identity.Users` only, never with SQL.
+    - Count the roles of groups when it reads roles: use `RolesNow` or
+      `RolesTx`.
+    - In tests that name a write transaction of accounts, use the new names, such
+      as `sqlusers.update` for `user.update`. The names in the audit log stay.
 - **Signing in goes through go-x `auth/sqlusers`.** Passwords, two-factor
   sign-in, recovery codes, sessions and API tokens work as before, and the
   database does not change. What differs is single sign-on with
