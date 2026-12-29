@@ -17,10 +17,11 @@ First version.
   - Add `"keeps_api_tokens": false` beside `"stops_webhooks": true` in
     `internal/app/app.go`. Without it the page says that API tokens work again
     once the account is enabled.
-  - Give both facts to `AuthProvider` in `web/src/main.tsx` too, as
-    `features={{ keeps_api_tokens: false, stops_webhooks: true }}` from a
-    constant. Without it the page says the wrong thing when `GET /features`
-    fails. What is given there wins over the server, so change both together.
+  - Give both facts to `AuthProvider` in `web/src/main.tsx` too: a constant
+    `accountFacts` with `keeps_api_tokens: false` and `stops_webhooks: true`,
+    given as `features={accountFacts}`. Without it the page says the wrong
+    thing when `GET /features` fails. What is given there wins over the server,
+    so change both together.
   - Take over `web/src/routes/_app.settings.users.tsx`, or keep of an own
     version only what the library does not say.
   - Read the changelog of ts-x-ui 0.6.0 for the rest. A message of its own for
