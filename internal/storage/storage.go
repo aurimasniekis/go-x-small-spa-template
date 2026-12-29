@@ -140,8 +140,12 @@ func (s *Service) Cleanup(ctx context.Context, id string, olderThan int, dryRun 
 	if c.files {
 		ran := false
 		err = s.st.Tx(ctx, "storage.cleanup", func(*sqlitedb.Tx) error {
-			ran = true
-			clean()
+			// Once: a second try finds the files gone, and would report that
+			// nothing went.
+			if !ran {
+				ran = true
+				clean()
+			}
 			return nil
 		})
 		// The transaction writes nothing: once the files are gone, how it ends

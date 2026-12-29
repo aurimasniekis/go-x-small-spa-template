@@ -52,11 +52,11 @@ func Open(tb testing.TB, extra ...migrations.Set) *store.Store {
 	return open(tb, nil, extra)
 }
 
-// OpenWith is Open with one option of the database, such as a commit fault
-// from sqlitetest.
-func OpenWith(tb testing.TB, opt sqlitetest.Option) *store.Store {
+// OpenWith is Open with options of the database, such as a commit fault or a
+// busy retry from sqlitetest.
+func OpenWith(tb testing.TB, opts ...sqlitetest.Option) *store.Store {
 	tb.Helper()
-	return open(tb, []sqlitetest.Option{opt}, nil)
+	return open(tb, opts, nil)
 }
 
 func open(tb testing.TB, opts []sqlitetest.Option, extra []migrations.Set) *store.Store {

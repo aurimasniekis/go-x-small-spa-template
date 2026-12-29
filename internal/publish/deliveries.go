@@ -117,6 +117,8 @@ func (w *Webhooks) Test(ctx context.Context, webhookID string) (Delivery, error)
 	told := make(chan struct{}, 1)
 	defer func() { w.forget(id, told) }()
 	if err := w.st.Tx(ctx, "webhook.test", func(tx *sqlitedb.Tx) error {
+		// The delivery of a try before this one was rolled back.
+		w.forget(id, told)
 		_, err := w.hooks.Enqueue(ctx, tx, webhook.Event{ID: eventID, Type: testEvent, Body: body, EndpointID: h.ID})
 		switch {
 		case errors.Is(err, webhook.ErrEndpointDisabled):
@@ -152,6 +154,8 @@ func (w *Webhooks) Retry(ctx context.Context, id string) (Delivery, error) {
 	w.expect(id, told)
 	defer w.forget(id, told)
 	err := w.st.Tx(ctx, "webhook.retry", func(tx *sqlitedb.Tx) error {
+		// A try that was rolled back may have seen the delivery on its way.
+		tried = 0
 		d, err := getDelivery(ctx, tx, id)
 		if err != nil {
 			return err

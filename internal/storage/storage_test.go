@@ -3,14 +3,19 @@ package storage_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/aurimasniekis/go-x/audit"
 	"github.com/aurimasniekis/go-x/auditchain"
 	"github.com/aurimasniekis/go-x/sqlitedb"
+	"github.com/aurimasniekis/go-x/sqlitedb/sqlitetest"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/storage"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
@@ -123,6 +128,66 @@ func TestCleanupIsRecordedWhenItFailsHalfway(t *testing.T) {
 	want = entry{Incomplete: true, Outcome: audit.OutcomeFailure}
 	if got := recorded(t, st); len(got) != 2 || got[1] != want {
 		t.Errorf("recorded %+v, want then %+v", got, want)
+	}
+}
+
+// Files are removed once, also when the transaction they go in is tried again,
+// and the answer and the audit log still say what went.
+func TestFileCleanupTriedAgain(t *testing.T) {
+	categories := map[string]func(*store.Store, string) storage.Category{
+		"files": func(_ *store.Store, dir string) storage.Category {
+			return storage.Files(dir, ".db", "files", "Files", "")
+		},
+		"backups": func(st *store.Store, dir string) storage.Category {
+			return storage.Backups(st, dir, "backups", "Backups", "")
+		},
+	}
+	for name, category := range categories {
+		for _, halfway := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s halfway=%t", name, halfway), func(t *testing.T) {
+				if halfway && os.Geteuid() == 0 {
+					t.Skip("root removes files from a read-only directory too")
+				}
+				dir := t.TempDir()
+				locked := filepath.Join(dir, "locked")
+				if err := os.Mkdir(locked, 0o700); err != nil {
+					t.Fatal(err)
+				}
+				first := filepath.Join(dir, "a.db")
+				old(t, first, 3, 30)
+				old(t, filepath.Join(locked, "b.db"), 5, 20)
+				old(t, filepath.Join(dir, "c.db"), 1, 1)
+				want := entry{Count: 2, Bytes: 8, Outcome: audit.OutcomeSuccess}
+				if halfway {
+					if err := os.Chmod(locked, 0o500); err != nil { //nolint:gosec // a directory
+						t.Fatal(err)
+					}
+					t.Cleanup(func() { _ = os.Chmod(locked, 0o700) }) //nolint:gosec // a directory
+					want = entry{Count: 1, Bytes: 3, Incomplete: true, Outcome: audit.OutcomeFailure}
+				}
+				// The commit that is busy is the first after a file went.
+				var busy atomic.Bool
+				st := storetest.OpenWith(t, sqlitetest.CommitFault(func(tx string) error {
+					if _, err := os.Stat(first); tx == "storage.cleanup" && errors.Is(err, fs.ErrNotExist) && !busy.Swap(true) {
+						return sqlitetest.Busy()
+					}
+					return nil
+				}))
+
+				c := category(st, dir)
+				svc := storage.New(st, dir, []storage.Category{c})
+				res, err := svc.Cleanup(store.System(t.Context(), "test"), c.ID, 7, false)
+				if !busy.Load() {
+					t.Fatal("no commit was busy")
+				}
+				if (err != nil) != halfway || res.Count != want.Count || res.Bytes != want.Bytes {
+					t.Errorf("answered %+v, error %v, want %+v", res, err, want)
+				}
+				if got := recorded(t, st); len(got) != 1 || got[0] != want {
+					t.Errorf("recorded %+v, want %+v", got, want)
+				}
+			})
+		}
 	}
 }
 

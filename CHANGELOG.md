@@ -21,6 +21,9 @@ First version.
     version only what the library does not say.
   - Read the changelog of ts-x-ui 0.6.0 for the rest. A message of its own for
     a failed reload of a `DataTable` with `error` is now a second one: remove it.
+- **A transaction that is tried again stays right.** A cleanup of files or
+  backups reports what it removed, and a webhook test leaves nothing behind. A
+  webhook retry no longer waits for attempts of a try that was rolled back.
 - **Webhooks of a disabled or deleted account are turned off**, in the same
   change, each with a `webhook.disable` audit entry. Enabling the account again
   leaves them off. A webhook has `created_by` and `disabled_reason`, and
