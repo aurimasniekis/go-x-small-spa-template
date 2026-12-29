@@ -35,6 +35,7 @@ func required(s *apptest.Server) bool {
 }
 
 func TestSetupWithLoggedToken(t *testing.T) {
+	t.Parallel()
 	s, _ := apptest.Serve(t, noBootstrap)
 	if !required(s) {
 		t.Fatal("a server without users does not ask for setup")
@@ -76,6 +77,7 @@ func TestSetupWithLoggedToken(t *testing.T) {
 // The throttle counts a wrong token under the client's address, once, with the
 // module's prefix. One address has one limit, and no other check shares it.
 func TestSetupWrongTokenIsCountedPerAddress(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t, noBootstrap)
 	if _, err := s.Setup.NewToken(); err != nil {
 		t.Fatal(err)
@@ -104,6 +106,7 @@ func TestSetupWrongTokenIsCountedPerAddress(t *testing.T) {
 }
 
 func TestSetupTokenRace(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t, noBootstrap)
 	token, err := s.Setup.NewToken()
 	if err != nil {
@@ -142,6 +145,7 @@ func TestSetupTokenRace(t *testing.T) {
 }
 
 func TestSetupGuessesAreThrottled(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t, noBootstrap)
 	token, err := s.Setup.NewToken()
 	if err != nil {
@@ -171,6 +175,7 @@ func TestSetupGuessesAreThrottled(t *testing.T) {
 }
 
 func TestNoSetupWithoutToken(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t, noBootstrap) // no token was made
 	s.Anonymous().Want(http.StatusForbidden, "POST", "/api/v1/setup", setupBody("", "root"), nil)
 }
@@ -179,6 +184,7 @@ func TestNoSetupWithoutToken(t *testing.T) {
 // clients would share one limit. Once an account exists, the answer is 404 even
 // without an address.
 func TestSetupNeedsClientAddress(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t, noBootstrap)
 	token, err := s.Setup.NewToken()
 	if err != nil {
@@ -200,6 +206,7 @@ func TestSetupNeedsClientAddress(t *testing.T) {
 // The start offers the token only while no account exists. An account made
 // first, as create-admin makes one, is not an error: the start goes on.
 func TestStartDoesNotOfferSetupAfterAccount(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t, noBootstrap)
 	admin := identity.UserInput{Username: "root", DisplayName: "First", Password: apptest.AdminPassword}
 	if _, err := s.Users.CreateFirst(store.System(t.Context(), "test"), admin); err != nil {
@@ -215,6 +222,7 @@ func TestStartDoesNotOfferSetupAfterAccount(t *testing.T) {
 
 // Any other error stops the start: here the store cannot answer.
 func TestStartStopsOnSetupStoreError(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t, noBootstrap)
 	if err := s.Store.Close(); err != nil {
 		t.Fatal(err)
@@ -225,6 +233,7 @@ func TestStartStopsOnSetupStoreError(t *testing.T) {
 }
 
 func TestBootstrapLeavesSetupClosed(t *testing.T) {
+	t.Parallel()
 	s, _ := apptest.Serve(t)
 	if required(s) || strings.Contains(s.Logs(), "setup_token") {
 		t.Error("setup is open although bootstrap made an administrator")

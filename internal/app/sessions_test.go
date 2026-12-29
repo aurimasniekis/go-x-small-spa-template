@@ -16,6 +16,7 @@ import (
 // What an administrator does to lock someone out of an account ends the
 // sessions of that account and their change streams, and no others.
 func TestAdminActionsEndSessions(t *testing.T) {
+	t.Parallel()
 	with := func(k string, v any) map[string]any {
 		b := newUser("bob", "viewer")
 		delete(b, "password")
@@ -73,6 +74,7 @@ func TestAdminActionsEndSessions(t *testing.T) {
 
 // A reset that cannot end the sessions is not made, and says so.
 func TestTwoFactorResetNeedsSessionsEnded(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	var bob user
@@ -118,6 +120,7 @@ func TestTwoFactorResetNeedsSessionsEnded(t *testing.T) {
 
 // An account change needs a session that is still valid.
 func TestAccountChangeNeedsValidSession(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	var bob user

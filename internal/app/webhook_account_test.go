@@ -66,6 +66,7 @@ func disableEntries(t *testing.T, admin *apptest.Client) []auditEvent {
 }
 
 func TestWebhooksFollowTheirAccount(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	bob, asBob := adminNamed(s, admin, "bob")
@@ -128,6 +129,7 @@ func TestWebhooksFollowTheirAccount(t *testing.T) {
 }
 
 func TestWebhooksStayWhenAccountKeepsAccess(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	bob, asBob := adminNamed(s, admin, "bob")
@@ -151,6 +153,7 @@ func TestWebhooksStayWhenAccountKeepsAccess(t *testing.T) {
 }
 
 func TestLaterChangesOfADisabledAccountsWebhook(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	bob, asBob := adminNamed(s, admin, "bob")
@@ -170,6 +173,7 @@ func TestLaterChangesOfADisabledAccountsWebhook(t *testing.T) {
 }
 
 func TestWebhooksFollowTheirAccountWhileModuleIsOff(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	bob, asBob := adminNamed(s, admin, "bob")
@@ -182,6 +186,7 @@ func TestWebhooksFollowTheirAccountWhileModuleIsOff(t *testing.T) {
 }
 
 func TestOnlyAUserIsAWebhooksCreator(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	named(t, s.Admin(), "Admin's", nil) // lets the server send to deadURL
 	h, _, err := s.Webhooks.Create(store.System(t.Context(), "test"), publish.WebhookInput{Name: "The server's", URL: deadURL, Enabled: true})
@@ -194,6 +199,7 @@ func TestOnlyAUserIsAWebhooksCreator(t *testing.T) {
 }
 
 func TestAccountStaysWhenWebhookEntryFails(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	bob, asBob := adminNamed(s, admin, "bob")
@@ -218,6 +224,7 @@ func TestAccountStaysWhenWebhookEntryFails(t *testing.T) {
 // A database from before webhooks kept their creator gets it from the audit
 // log, as far as that still has the entry.
 func TestWebhookCreatorsFromAuditLog(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	bob, asBob := adminNamed(s, admin, "bob")

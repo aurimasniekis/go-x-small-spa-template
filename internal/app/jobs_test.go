@@ -29,6 +29,7 @@ func withJobs(t *testing.T, list ...scheduler.Job) *apptest.Server {
 // A job runs once at a time. What a run started by hand writes is recorded as
 // the job, and the person in job.run; its schedule starts over.
 func TestJobStartedByHand(t *testing.T) {
+	t.Parallel()
 	var s *apptest.Server
 	release := make(chan struct{})
 	s = withJobs(t, scheduler.Job{Name: "slow", Every: time.Hour, Run: func(ctx context.Context) error {
@@ -73,6 +74,7 @@ func TestJobStartedByHand(t *testing.T) {
 // A panic is a failed run, in the status and the metrics, and the job keeps
 // its schedule.
 func TestJobPanics(t *testing.T) {
+	t.Parallel()
 	s := withJobs(t, scheduler.Job{Name: "boom", Every: 20 * time.Millisecond, Run: func(context.Context) error { panic("broken") }})
 	admin := s.Admin()
 	s.Work()
@@ -90,6 +92,7 @@ func TestJobPanics(t *testing.T) {
 
 // Stopping the background work returns only after the running jobs have.
 func TestJobsStopAfterRunningJobs(t *testing.T) {
+	t.Parallel()
 	running, release := make(chan struct{}), make(chan struct{})
 	var returned atomic.Bool
 	s := withJobs(t, scheduler.Job{Name: "slow", Every: time.Hour, Run: func(ctx context.Context) error {
@@ -124,6 +127,7 @@ func TestJobsStopAfterRunningJobs(t *testing.T) {
 // A job does not run when who started it cannot be recorded, whether writing
 // the entry or committing it fails.
 func TestJobStartThatCannotBeRecorded(t *testing.T) {
+	t.Parallel()
 	for name, breaks := range map[string][]string{
 		"write": {`CREATE TRIGGER no_job_run BEFORE INSERT ON audit_events WHEN NEW.action = 'job.run'
 			BEGIN SELECT RAISE(ABORT, 'full'); END`},

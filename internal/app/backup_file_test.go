@@ -26,6 +26,7 @@ const oldBackupKey = "test-only-key-for-old-backups!!!" // the 32 bytes of the m
 // A backup from before the change is restored by copying it in place of the
 // database, and the backup command leaves it alone.
 func TestRestoreOldBackup(t *testing.T) {
+	t.Parallel()
 	old, err := os.ReadFile("testdata/before-sqlbackup.sqlite")
 	if err != nil {
 		t.Fatal(err)

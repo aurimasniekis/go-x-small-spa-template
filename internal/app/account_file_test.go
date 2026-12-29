@@ -218,6 +218,7 @@ func checkAccounts(t *testing.T, s *apptest.Server) {
 }
 
 func TestAccountsFromBefore(t *testing.T) {
+	t.Parallel()
 	s, _ := openAccounts(t)
 	checkAccounts(t, s)
 	// A second start finds the file as the first one left it.
@@ -253,6 +254,7 @@ func halfSignedIn(t *testing.T, s *apptest.Server) *apptest.Client {
 }
 
 func TestSignInFromBefore(t *testing.T) {
+	t.Parallel()
 	s, idp := openAccounts(t)
 	for _, u := range oldUsers() {
 		if u.Disabled || !u.HasPassword || u.TwoFactorEnabled {
@@ -299,6 +301,7 @@ func TestSignInFromBefore(t *testing.T) {
 }
 
 func TestSessionsFromBefore(t *testing.T) {
+	t.Parallel()
 	s, _ := openAccounts(t)
 	withCookie := func(status int, path, session string, out any) {
 		t.Helper()
@@ -330,6 +333,7 @@ func TestSessionsFromBefore(t *testing.T) {
 // A token starts with the application's name, so the file's tokens work in the
 // template only.
 func TestTokensFromBefore(t *testing.T) {
+	t.Parallel()
 	s, _ := openAccounts(t)
 	for _, token := range []string{
 		"starter_at_A6k7Evlcc9F06F2Bi2JHSHIIX5G8sCvBTmXZl3vKcq8", // admin
@@ -349,6 +353,7 @@ func TestTokensFromBefore(t *testing.T) {
 
 // A name of one letter stays valid: it can be added and saved again.
 func TestOneLetterName(t *testing.T) {
+	t.Parallel()
 	s, _ := openAccounts(t)
 	admin := s.Admin()
 	var saved identity.User
@@ -361,6 +366,7 @@ func TestOneLetterName(t *testing.T) {
 }
 
 func TestAccountCreatedDisabled(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	in := newUser("dora", "viewer")
 	in["disabled"] = true

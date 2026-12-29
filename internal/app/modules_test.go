@@ -12,6 +12,7 @@ import (
 
 // A module that is off has no routes and no permissions.
 func TestDisabledModules(t *testing.T) {
+	t.Parallel()
 	for _, m := range []struct {
 		id    string
 		off   func(*config.Features)
@@ -75,6 +76,7 @@ func TestDisabledModules(t *testing.T) {
 
 // With every module on, all of these answer.
 func TestEnabledModules(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	for _, path := range []string{"/api/v1/users", "/api/v1/auth/tokens", "/api/v1/audit-events", "/api/v1/storage", "/api/v1/jobs", "/api/v1/mcp-tools",

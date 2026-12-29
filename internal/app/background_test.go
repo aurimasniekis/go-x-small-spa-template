@@ -31,6 +31,7 @@ func jobNamed(t *testing.T, c *apptest.Client, name string) scheduler.Status {
 }
 
 func TestJobs(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	admin.Want(http.StatusServiceUnavailable, "POST", "/api/v1/jobs/retention/run", nil, nil) // not started yet
@@ -87,6 +88,7 @@ func category(t *testing.T, c *apptest.Client, id string) storage.CategoryUsage 
 }
 
 func TestStorage(t *testing.T) {
+	t.Parallel()
 	var dir string
 	s := apptest.New(t, func(c *config.Config) { dir = c.BackupDir() })
 	admin := s.Admin()
@@ -171,6 +173,7 @@ func TestStorage(t *testing.T) {
 }
 
 func TestMetricsAndManagement(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	s.Work()
 	admin := s.Admin()

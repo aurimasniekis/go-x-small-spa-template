@@ -15,6 +15,7 @@ import (
 // Sessions and data survive a restart, and a backup restored in place of the
 // database brings back what was there when it was made.
 func TestRestartAndRestore(t *testing.T) {
+	t.Parallel()
 	var cfg config.Config
 	s := apptest.New(t, func(c *config.Config) { cfg = *c })
 	admin := s.Admin()

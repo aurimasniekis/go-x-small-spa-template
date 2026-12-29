@@ -16,6 +16,7 @@ import (
 // Naming the server as the actor does not take a request's caller out of the
 // confirmation.
 func TestSystemDoesNotStandInForCaller(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	raw := issue(t, s.Admin(), "*", "*").Token
 	ran := false
@@ -37,6 +38,7 @@ func TestSystemDoesNotStandInForCaller(t *testing.T) {
 // A public operation requires nothing, also of a signed-in caller, so the
 // refusal has to say what to do instead.
 func TestRefusalHelpsInPublicOperation(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	raw := issue(t, s.Admin(), "*", "*").Token
 	var err error

@@ -15,6 +15,7 @@ import (
 
 // A module's worker writes with the context it is given, as the module.
 func TestWorkerMayWrite(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	wrote := make(chan error, 1)
 	app.AddWorker(s.App, "sync", func(ctx context.Context) {

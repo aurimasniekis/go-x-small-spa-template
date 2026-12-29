@@ -11,7 +11,6 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 
-	"github.com/aurimasniekis/go-x/auth/password"
 	"github.com/aurimasniekis/go-x/auth/rbac"
 	"github.com/aurimasniekis/go-x/mcpserver"
 
@@ -24,8 +23,7 @@ import (
 // start runs app.New with one more declaration of operations.
 func start(t *testing.T, add func(*httpapi.Operations)) error {
 	t.Helper()
-	cheap := password.OWASPMinimumParams()
-	o := app.Options{Log: slog.New(slog.DiscardHandler), PasswordParams: &cheap}
+	o := app.Options{Log: slog.New(slog.DiscardHandler), PasswordParams: apptest.PasswordParams()}
 	app.AddOperations(&o, add)
 	a, err := app.New(t.Context(), config.Config{
 		Data: config.Data{Dir: t.TempDir()}, Features: config.AllFeatures(),
@@ -40,6 +38,7 @@ func start(t *testing.T, add func(*httpapi.Operations)) error {
 func nothing(context.Context, *struct{}) (*struct{}, error) { return &struct{}{}, nil }
 
 func TestOperationWithoutRuleStopsStart(t *testing.T) {
+	t.Parallel()
 	op := huma.Operation{OperationID: "forgotten", Method: http.MethodGet, Path: "/forgotten"}
 	if err := start(t, func(*httpapi.Operations) {}); err != nil {
 		t.Fatal(err)
@@ -84,6 +83,7 @@ func stops(t *testing.T, op huma.Operation, rule httpapi.Rule, want string) {
 // An application's own operations keep the class, name and permission of their
 // tools. Their own permission never opens a tool to more than the rule.
 func TestOwnOperationTools(t *testing.T) {
+	t.Parallel()
 	audit := rbac.Permission{Object: "audit", Action: "read"}
 	add := func(ops *httpapi.Operations) {
 		for _, o := range []struct {
@@ -135,6 +135,7 @@ func TestOwnOperationTools(t *testing.T) {
 
 // A session that lacks its second factor gets nowhere.
 func TestSecondFactorMissing(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	a := &account{t: t, s: s, browser: s.Admin()}
 	a.enable()
@@ -154,6 +155,7 @@ func TestSecondFactorMissing(t *testing.T) {
 // Plain handlers ask what operations ask: no rule lets nobody in, not even who
 // may do everything.
 func TestGuardWithoutPermission(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	token := s.Admin().Token("*:*")
 	ok := http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})
@@ -179,6 +181,7 @@ func TestGuardWithoutPermission(t *testing.T) {
 // A server that started has passed Check, and publishes the sign-in API, which
 // is described beside the operations and not registered with them.
 func TestPublishedDocumentHasSignIn(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	var doc struct {
 		Paths map[string]any `json:"paths"`
@@ -199,6 +202,7 @@ func TestPublishedDocumentHasSignIn(t *testing.T) {
 // them. Change a line there only on purpose, and take out the line of an
 // operation that the application no longer has.
 func TestMCPToolNames(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	var listed list[httpapi.MCPTool]
 	s.Admin().Want(http.StatusOK, "GET", "/api/v1/mcp-tools", nil, &listed)

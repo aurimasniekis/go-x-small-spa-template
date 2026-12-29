@@ -37,6 +37,7 @@ func newUser(name string, roles ...string) map[string]any {
 }
 
 func TestAccessRules(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	for _, path := range []string{"/api/v1/users", "/api/v1/changes", "/api/v1/features", "/api/v1/access", "/api/v1/preferences", "/metrics"} {
@@ -83,6 +84,7 @@ func TestAccessRules(t *testing.T) {
 }
 
 func TestLastAdministratorStays(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	var users list[user]
@@ -93,6 +95,7 @@ func TestLastAdministratorStays(t *testing.T) {
 }
 
 func TestUpdateNeedsCurrentVersion(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	var u user
@@ -107,6 +110,7 @@ func TestUpdateNeedsCurrentVersion(t *testing.T) {
 }
 
 func TestAPIToken(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	raw := s.Admin().Token("audit:read")
 	c := s.WithToken(raw)
@@ -124,6 +128,7 @@ func TestAPIToken(t *testing.T) {
 }
 
 func TestPreferences(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("vera", "viewer"), nil)
@@ -143,6 +148,7 @@ func TestPreferences(t *testing.T) {
 
 // Unknown paths of the API are problems; those of the interface are its page.
 func TestUnknownPaths(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t, func(c *config.Config) { c.Features = config.Features{} })
 	admin := s.Admin()
 	for _, path := range []string{"/api", "/api/", "/api/v2/users", "/api/v1/nothing", "/api/v1/auth/nothing", "/api/v1/users", "/mcp", "/mcp/x", "/terralink/v1/x", "/.well-known/terralink", "/metrics"} {
@@ -189,6 +195,7 @@ type auditEvent struct {
 }
 
 func TestAuditLog(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	for i := range 7 {

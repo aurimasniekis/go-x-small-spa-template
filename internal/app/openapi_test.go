@@ -31,6 +31,7 @@ func openAPIFile(t *testing.T) []byte {
 }
 
 func TestOpenAPIIsCurrent(t *testing.T) {
+	t.Parallel()
 	s := apptest.NewWith(t, devVersion)
 	if !bytes.Equal(openAPIFile(t), s.Document.YAML) {
 		t.Error("api/openapi.yaml differs from what the server serves; run make gen")
@@ -53,6 +54,7 @@ var signInOperations = []string{"authMe", "authIssueToken", "authSSOCallback", "
 // The server serves the file, with every endpoint of the sign-in API, although
 // single sign-on is not configured.
 func TestServedOpenAPI(t *testing.T) {
+	t.Parallel()
 	s := apptest.NewWith(t, devVersion)
 	get := func(name, kind string) []byte { return getDocument(t, s, name, kind) }
 	file := openAPIFile(t)
@@ -101,6 +103,7 @@ func refuse31Types(t *testing.T, at string, v any) {
 // The served document states the token lifetimes the sign-in API is
 // configured with, so a client does not expect other ones.
 func TestTokenLifetimeInDocument(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	def, most := app.APITokenLifetimes()
 	var doc struct {
@@ -124,6 +127,7 @@ func TestTokenLifetimeInDocument(t *testing.T) {
 
 // The sign-in API is described as a whole also while a part of it is off.
 func TestOpenAPIWithoutAPITokens(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t, func(c *config.Config) {
 		c.Features.APITokens, c.Features.MCP, c.Features.TerraLink = false, false, false
 	})

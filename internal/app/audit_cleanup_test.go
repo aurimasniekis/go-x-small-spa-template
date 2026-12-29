@@ -27,6 +27,7 @@ import (
 // A cleanup of the audit log goes in batches. One that stops between them
 // records the count and the size of what went, not of all that was due.
 func TestInterruptedAuditCleanupRecordsWhatWent(t *testing.T) {
+	t.Parallel()
 	// Enough for three batches of the chain's 5,000.
 	const events = 12_000
 	for _, tc := range []struct {
@@ -104,6 +105,7 @@ func TestInterruptedAuditCleanupRecordsWhatWent(t *testing.T) {
 // A cleanup confirms its caller before each batch. Once their access ends it
 // removes no more, says so, and records what went before that.
 func TestAuditCleanupNeedsCallerInEveryBatch(t *testing.T) {
+	t.Parallel()
 	// Each cleanup below removes one batch of the chain's 5,000 and is then
 	// refused. There is enough left for the last one to have a second batch.
 	const events, batch = 16_000, 5_000
@@ -192,6 +194,7 @@ func TestAuditCleanupNeedsCallerInEveryBatch(t *testing.T) {
 // A cleanup states what it removed itself, also when another one removes the
 // rest of what was due while it runs.
 func TestOverlappingAuditCleanupsRecordTheirOwn(t *testing.T) {
+	t.Parallel()
 	// One batch of the chain's 5,000 for the first, the rest for the second.
 	const events, batch = 6_000, 5_000
 	s := apptest.New(t)
@@ -251,6 +254,7 @@ func TestOverlappingAuditCleanupsRecordTheirOwn(t *testing.T) {
 // Access can end after the cleanup was let through and before its first batch.
 // Nothing goes then, and the refusal is recorded once.
 func TestAuditCleanupRefusedBeforeFirstBatch(t *testing.T) {
+	t.Parallel()
 	all := endings()
 	for _, name := range []string{"token revoked", "owner's role removed"} {
 		t.Run(name, func(t *testing.T) {

@@ -221,6 +221,7 @@ func checkOldBodies(t *testing.T, s *apptest.Server) {
 }
 
 func TestWebhooksFromBeforeTheSwitch(t *testing.T) {
+	t.Parallel()
 	s := openOldFile(t)
 	admin := s.Admin()
 	checkOldFile(t, admin)
@@ -331,6 +332,7 @@ func checkSending(t *testing.T, s *apptest.Server) {
 
 // A second start finds the file as the first one left it.
 func TestSecondStartWithOldWebhooks(t *testing.T) {
+	t.Parallel()
 	s := openOldFile(t)
 	admin := s.Admin()
 	checkOldFile(t, admin)
@@ -340,6 +342,7 @@ func TestSecondStartWithOldWebhooks(t *testing.T) {
 }
 
 func TestOldDeliveriesAndRetention(t *testing.T) {
+	t.Parallel()
 	s := openOldFile(t)
 	admin := s.Admin()
 	keep := func(days int) {

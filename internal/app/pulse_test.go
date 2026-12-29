@@ -333,6 +333,7 @@ func (p *pulseTest) queue(name string, made time.Time) {
 // Events that waited longer than the refusal limit are not given up at the
 // first refusals.
 func TestPulseOldEventsRefused(t *testing.T) {
+	t.Parallel()
 	missing := func(p *pulseTest, js jetstream.JetStream) (mend func() error) {
 		if err := js.DeleteStream(p.t.Context(), pulse.DefaultStream); err != nil {
 			p.t.Fatal(err)
@@ -743,6 +744,7 @@ func TestPulseStopWhileSending(t *testing.T) {
 }
 
 func TestPulseStopWhileUnreachable(t *testing.T) {
+	t.Parallel()
 	for name, cut := range map[string]func(*pulseTest){
 		"lost":      func(p *pulseTest) { p.link.down() },
 		"no answer": func(p *pulseTest) { p.link.hold(); p.event("bob") },

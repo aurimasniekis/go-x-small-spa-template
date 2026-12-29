@@ -38,6 +38,7 @@ func creds(t *testing.T, account nkeys.KeyPair, client string) string {
 }
 
 func TestSettings(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	const path = "/api/v1/settings/general"
@@ -65,6 +66,7 @@ func TestSettings(t *testing.T) {
 
 // A secret is kept, replaced and removed on purpose only, and never returned.
 func TestSettingsSecrets(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	const path = "/api/v1/settings/pulse"

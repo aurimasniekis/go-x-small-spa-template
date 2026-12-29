@@ -132,6 +132,7 @@ func (a *account) get(u *url.URL) (status int, to string) {
 // A session that never passed the second factor links no identity to an
 // account that has one.
 func TestLinkNeedsSecondFactorOfSession(t *testing.T) {
+	t.Parallel()
 	idp := oidctest.New(t)
 	s := apptest.NewWith(t, func(o *app.Options) {
 		o.OIDC = []oidc.Option{oidc.WithNetPolicy(idp.NetPolicy())}
@@ -163,6 +164,7 @@ func TestLinkNeedsSecondFactorOfSession(t *testing.T) {
 // A session that ends while its request is being handled changes nothing: the
 // store asks again in the transaction of the write.
 func TestAccountChangeChecksSessionInWrite(t *testing.T) {
+	t.Parallel()
 	refused := func(method, path string, body any) func(*account) {
 		return func(a *account) {
 			a.t.Helper()

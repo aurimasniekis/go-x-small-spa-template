@@ -42,6 +42,7 @@ func readEvents(t *testing.T, c *apptest.Client) <-chan string {
 }
 
 func TestChangeStream(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("vera", "viewer"), nil)
@@ -80,6 +81,7 @@ func quiet(t *testing.T, events <-chan string) {
 // An open stream tells what its caller may see now, not what they might when
 // they opened it: with a session and with a token.
 func TestChangeStreamFollowsPermissions(t *testing.T) {
+	t.Parallel()
 	type env struct {
 		admin  *apptest.Client
 		path   string // of bob
@@ -170,6 +172,7 @@ func TestChangeStreamFollowsPermissions(t *testing.T) {
 
 // A token hears only what its scope covers, whatever its owner may.
 func TestChangeStreamKeepsTokenScope(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	session, token := readEvents(t, admin), readEvents(t, s.WithToken(admin.Token("users:manage")))
@@ -209,6 +212,7 @@ func stopping(stop func() error) <-chan error {
 // Shutdown ends event streams and connections that have sent nothing, which
 // would otherwise hold it up.
 func TestShutdownEndsStreams(t *testing.T) {
+	t.Parallel()
 	s, stop := apptest.Serve(t)
 	apptest.Eventually(t, "getting ready", func() bool {
 		res := s.Anonymous().Do(t.Context(), "GET", "/readyz", nil, nil)
@@ -241,6 +245,7 @@ func TestShutdownEndsStreams(t *testing.T) {
 
 // A request that is being served when shutdown begins still finishes.
 func TestShutdownFinishesRequests(t *testing.T) {
+	t.Parallel()
 	s, stop := apptest.Serve(t)
 	admin := s.Admin()
 	body, write := io.Pipe()

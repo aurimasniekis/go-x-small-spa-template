@@ -42,6 +42,7 @@ func lastEvent(t *testing.T, c *apptest.Client, action string) auditEvent {
 // Every way in records who acted and how, with the request's ID and channel. A
 // tool call of the MCP server is the request to /mcp, not one of its own.
 func TestAuditKeepsRequestMetadata(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	full := issue(t, admin, "*", "*")
@@ -80,6 +81,7 @@ func TestAuditKeepsRequestMetadata(t *testing.T) {
 
 // Which credential counts where pages and API clients share a route.
 func TestSignInPaths(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("vera", "viewer"), nil)
@@ -151,6 +153,7 @@ func next(t *testing.T, events <-chan string, want string) {
 }
 
 func TestStreamEndsWithSignOut(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	events := readEvents(t, admin)
@@ -160,6 +163,7 @@ func TestStreamEndsWithSignOut(t *testing.T) {
 }
 
 func TestRevokedTokenEndsStream(t *testing.T) {
+	t.Parallel()
 	const recheck = 50 * time.Millisecond
 	s := apptest.NewWith(t, func(o *app.Options) { o.StreamRecheck = recheck })
 	admin := s.Admin()
@@ -200,6 +204,7 @@ func listen(t *testing.T, s *apptest.Server, token string) *bufio.Reader {
 
 // A client that subscribed to the MCP server does not hold up shutdown.
 func TestShutdownEndsListen(t *testing.T) {
+	t.Parallel()
 	s, stop := apptest.Serve(t)
 	stream := listen(t, s, s.Admin().Token("*:*"))
 	stopped(t, stopping(stop))
@@ -209,6 +214,7 @@ func TestShutdownEndsListen(t *testing.T) {
 }
 
 func TestRevokedTokenEndsListen(t *testing.T) {
+	t.Parallel()
 	const recheck = 50 * time.Millisecond
 	s := apptest.NewWith(t, func(o *app.Options) { o.StreamRecheck = recheck })
 	admin := s.Admin()

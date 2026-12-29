@@ -56,6 +56,7 @@ func (r *sseReader) next() sseEvent {
 // TestChangeStreamWithin checks that live=1&within=S sends the changes of the
 // last S seconds before the live ones, and that a stream without within does not.
 func TestChangeStreamWithin(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	var vera user

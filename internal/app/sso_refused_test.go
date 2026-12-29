@@ -25,6 +25,7 @@ func signInRows(t *testing.T, s *apptest.Server) (out string) {
 // browser goes back to the sign-in page, as for an identity with no account.
 // Only provisioning gives the identity of a deleted account a new one.
 func TestSingleSignOnOfEndedAccount(t *testing.T) {
+	t.Parallel()
 	idp := oidctest.New(t)
 	for _, provisioning := range []struct {
 		name, mode, reason string
