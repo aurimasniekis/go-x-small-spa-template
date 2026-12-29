@@ -3,13 +3,16 @@ package identity_test
 import (
 	"context"
 	"fmt"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/aurimasniekis/go-x/auth/oidc"
 	"github.com/aurimasniekis/go-x/auth/session"
 	"github.com/aurimasniekis/go-x/auth/webapi"
 	"github.com/aurimasniekis/go-x/auth/webapi/webapitest"
 	"github.com/aurimasniekis/go-x/sqlitedb"
+	"github.com/aurimasniekis/go-x/sqlitedb/sqlitetest"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/identity"
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
@@ -44,6 +47,33 @@ func (s seeded) Add(u webapi.User) {
 
 func TestStore(t *testing.T) {
 	webapitest.Run(t, func(t *testing.T) webapitest.Seeder { return newSeeded(t) })
+}
+
+// Of two first single sign-ons of one person, only one is a sign-up.
+func TestStoreExistingReport(t *testing.T) {
+	webapitest.RunExistingReport(t, func(t *testing.T) webapitest.Seeder { return newSeeded(t) })
+}
+
+// A transaction that runs again reports an existing account once.
+func TestStoreExistingReportOfATransactionThatRunsAgain(t *testing.T) {
+	var busy atomic.Bool
+	db := storetest.OpenWith(t, sqlitetest.CommitFault(func(name string) error {
+		if name == "user.create_federated" && busy.CompareAndSwap(true, false) {
+			return sqlitetest.Busy()
+		}
+		return nil
+	}))
+	s := identity.NewStore(db)
+	c := oidc.Claims{Issuer: "https://id.example.com", Subject: "subject", PreferredUsername: "bob"}
+	if _, err := s.CreateFederated(t.Context(), c); err != nil {
+		t.Fatal(err)
+	}
+	busy.Store(true)
+	reports := 0
+	_, err := s.CreateFederated(webapi.ContextWithExistingReport(t.Context(), func() { reports++ }), c)
+	if err != nil || busy.Load() || reports != 1 {
+		t.Errorf("err %v, commit not failed %t, reports %d, want one", err, busy.Load(), reports)
+	}
 }
 
 // The check and the write are one transaction: what the check registers to run
