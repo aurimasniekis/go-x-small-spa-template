@@ -300,7 +300,7 @@ test('before an account loses its access, the page says what ends', async ({ pag
   const question = page.getByRole('alertdialog')
   await actions.click()
   await page.getByRole('menuitem', { name: 'Turn off two-factor' }).click()
-  await expect(question).toContainText('the password alone signs in afterwards. Their API tokens are revoked for good.')
+  await expect(question).toContainText('the password alone signs in afterwards. They are signed out and their API tokens are revoked for good.')
   await goodPage(page)
   await picture(page, 'two-factor-reset')
   await page.keyboard.press('Escape')
@@ -364,7 +364,7 @@ test.describe('when the server does not say which features it has', () => {
 
     const question = page.getByRole('alertdialog')
     for (const [action, says] of [
-      ['Turn off two-factor', 'Their API tokens are revoked for good.'],
+      ['Turn off two-factor', 'They are signed out and their API tokens are revoked for good.'],
       ['Delete', 'Their sessions and API tokens go with the account, and the webhooks they added are turned off.'],
       ['Disable', 'They are signed out, their API tokens are revoked for good and the webhooks they added are turned off. Enabling the account again brings back neither.'],
     ] as const) {

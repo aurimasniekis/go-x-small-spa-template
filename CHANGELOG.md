@@ -6,6 +6,15 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Takes ts-x-ui 0.6.1. Fixes only, so an application made from the template
+  changes nothing. A refusal of a field that is not on the screen now shows
+  above the form, with the field's name, also on the setup page and on the
+  password form. A refused role in the user dialog is shown at the Role field.
+  The question for turning off two-factor sign-in says that the user is signed
+  out too. "Try again" keeps the error on the screen while the list reloads.
+  Long webhook addresses are cut short in the list, and the full address is in
+  the title and in the drawer. A timeline that follows new entries keeps
+  following when the browser limits the scroll position.
 - Takes ts-x-ui 0.6.0. The Users page now says itself what disabling or
   deleting an account, a new password and a two-factor reset end, so the
   template no longer has questions of its own for this. `GET /features` has
