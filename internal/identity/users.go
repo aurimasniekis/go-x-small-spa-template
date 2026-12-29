@@ -45,6 +45,7 @@ type Users struct {
 	store   *Store
 	service *sqlusers.Service
 	ended   AccountEnded
+	turns   accountLocks
 }
 
 // AccountEnded stops what goes on in the name of an account, in the transaction
@@ -282,13 +283,25 @@ func (s *Users) confirm(ctx context.Context, tx *sqlitedb.Tx, w sqlusers.Write) 
 	return a.match(userOf(cur))
 }
 
-// versionTries is how often withVersion starts again.
-const versionTries = 10
+// versionTries is how often withVersion starts again. Only changes made
+// elsewhere get in between, such as users changing their own password, so it is
+// not reached.
+const versionTries = 100
 
 // withVersion calls change with the account as it is now. go-x takes a change
 // only with the current version. Whether the caller has seen that version is for
 // match to say, in the transaction, so one that rose since is read again.
+//
+// The changes made here take turns by account: saves at the same time would
+// otherwise pass each other again and again, hashing the password every time.
+// Never call it inside a write transaction, which the holder of a turn may be
+// waiting for.
 func (s *Users) withVersion(ctx context.Context, id string, change func(sqlusers.Account) error) error {
+	unlock, err := s.turns.lock(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	for try := 1; ; try++ {
 		cur, err := s.service.Get(ctx, id)
 		// That there is no such account is said by the change, once it has

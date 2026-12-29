@@ -107,10 +107,12 @@ func TestWebhooksFollowTheirAccount(t *testing.T) {
 		}
 	}
 
+	// A person turns one on again, which clears the reason, and enabling the
+	// account leaves it on.
+	put(admin, byToken, true)
 	setAccount(admin, bob, map[string]any{"disabled": false})
+	state(t, admin, byToken, true, "")
 	state(t, admin, mine, false, "account_disabled")
-	// A person turns one on again, which clears the reason, and another change
-	// of the enabled account leaves it on.
 	put(admin, mine, true)
 	state(t, admin, mine, true, "")
 

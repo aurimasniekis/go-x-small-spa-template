@@ -57,8 +57,9 @@ func execSQL(t *testing.T, s *apptest.Server, query string, args ...any) {
 
 type endedEntry struct {
 	Details struct {
-		AccessEnded   bool `json:"access_ended"`
-		TokensRevoked *int `json:"tokens_revoked"`
+		AccessEnded     bool `json:"access_ended"`
+		TokensRevoked   *int `json:"tokens_revoked"`
+		PasswordChanged bool `json:"password_changed"`
 	} `json:"details"`
 }
 
@@ -114,6 +115,8 @@ func TestAdminActionsRevokeTokens(t *testing.T) {
 				closed(t, events)
 				if e := lastEnding(t, admin, ending.action); !e.Details.AccessEnded || e.Details.TokensRevoked == nil || *e.Details.TokensRevoked != 2 {
 					t.Errorf("recorded %+v", e.Details)
+				} else if e.Details.PasswordChanged != (ending.name == "password reset") {
+					t.Errorf("recorded password_changed %t", e.Details.PasswordChanged)
 				}
 				if ending.name == "disabling" {
 					admin.Put(http.StatusOK, "/api/v1/users/"+bob.ID, bobChange(nil), nil)

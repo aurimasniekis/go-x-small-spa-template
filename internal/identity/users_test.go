@@ -2,9 +2,12 @@ package identity_test
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"sync/atomic"
 	"testing"
 
+	"github.com/aurimasniekis/go-x/apperr"
 	"github.com/aurimasniekis/go-x/auth/password"
 	"github.com/aurimasniekis/go-x/auth/rbac"
 	"github.com/aurimasniekis/go-x/auth/session"
@@ -43,6 +46,29 @@ func newUsers(t *testing.T, db *store.Store) (*identity.Users, *token.Manager[we
 		t.Fatal(err)
 	}
 	return users, tokens
+}
+
+// The API's own schema refuses a long name to show first, so this is what
+// others that make and change accounts get.
+func TestLongDisplayNameNamesItsField(t *testing.T) {
+	users, _ := newUsers(t, storetest.Open(t))
+	ctx := store.System(t.Context(), "test")
+	in := identity.UserInput{Username: "bob", DisplayName: strings.Repeat("a", 201)}
+	refused := func(err error) {
+		t.Helper()
+		var e *apperr.Error
+		if !errors.As(err, &e) || len(e.Fields) != 1 || e.Fields[0].Field != "display_name" {
+			t.Errorf("refused with %v, want the field display_name", err)
+		}
+	}
+	_, err := users.Create(ctx, in)
+	refused(err)
+	u, err := users.Create(ctx, identity.UserInput{Username: "bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = users.Update(ctx, u.ID, in, func(identity.User) error { return nil })
+	refused(err)
 }
 
 // A change of an account whose transaction runs again is recorded once, and the

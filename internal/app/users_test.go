@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -252,6 +253,37 @@ func TestAccountChangesWhileAnotherIsMade(t *testing.T) {
 			}
 		})
 	}
+}
+
+// Saves of one account that does not ask for a version, and its deletion, take
+// turns: none is refused because of another.
+func TestSavesAtOnceDoNotConflict(t *testing.T) {
+	t.Parallel()
+	s := apptest.New(t)
+	admin := s.Admin()
+	var bob user
+	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("bob", "viewer"), &bob)
+	path, header := "/api/v1/users/"+bob.ID, http.Header{"If-Match": {"*"}}
+
+	var all sync.WaitGroup
+	send := func(method string, body any, want ...int) {
+		all.Go(func() {
+			res := admin.Do(context.Background(), method, path, body, header)
+			_ = res.Body.Close()
+			if !slices.Contains(want, res.StatusCode) {
+				t.Errorf("%s: answered %s, want %v", method, res.Status, want)
+			}
+		})
+	}
+	for i := range 24 {
+		if i == 16 {
+			send("DELETE", nil, http.StatusNoContent)
+		}
+		// With a password, which is hashed before the change is stored.
+		send("PUT", map[string]any{"username": "bob", "roles": []string{"viewer"}, "display_name": fmt.Sprint("Bob ", i),
+			"password": newPassword}, http.StatusOK, http.StatusNotFound)
+	}
+	all.Wait()
 }
 
 // userChanges are all changes of accounts, made by c to the user with the ID.
