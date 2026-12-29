@@ -76,7 +76,9 @@ First version.
   - Accounts that exist keep their names and get no address.
   - **The server does not start when `auth.oidc.jit_role` is a role that may
     manage users,** such as `admin`. With `provisioning: link` the role is not
-    used, and the server starts.
+    used, and the server starts. The role is checked after the database has been
+    changed, so choose it before an upgrade that also moves the accounts. A
+    start that stops for it is mended by changing the setting.
   - **An application made from the template has to:**
     - Choose another `jit_role`, before the upgrade, if the one it has may manage
       users.
@@ -143,7 +145,12 @@ First version.
     - Look for `users.disabled` in its own migrations too. The template's run
       first, so one of yours that uses the column fails on a new database, and
       on an old one that does not have it yet. Before you upgrade, make sure that
-      no migration that still waits to run uses the old column.
+      no migration that still waits to run uses the old column. SQLite may
+      accept a view or trigger that uses it, and fail only later.
+    - To change a migration of its own that has run already, do not edit the SQL
+      file: the server then refuses to start (`applied migration was changed`).
+      Put a Go migration with the same number in its place, in the `Go` list of
+      its set in `migrations.Sets`, and delete the file.
     - Give a core migration of its own with version 5 another place: the
       template uses that number now.
     - Raise `github.com/aurimasniekis/go-x/auth/sqlstore` to v0.9.4, add
