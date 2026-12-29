@@ -19,6 +19,22 @@ First version.
     `web/e2e/flow.spec.ts`.
   - In a form of its own with `FormErrors`, remove a message it prints itself
     for a field that is not shown: it now appears twice.
+- **Takes go-x `auth/webapi` v0.10.0.** Signing in looks and works the same, and
+  the database does not change. What differs:
+  - Two first single sign-ons of one person at the same time make one account
+    with one `user.signup` audit entry, not two.
+  - A single sign-on that cannot reach the provider is in the audit log, as a
+    failed `login` or `session.reauth` with the reason `sso_unavailable`.
+  - When the database's answer to a password change is lost, the server reads
+    the account again. If the new password is stored, the change succeeds. If
+    the server cannot tell, it ends the other sessions of the account.
+  - An API token asked for with a lifetime out of range gets a clearer message.
+  - **An application made from the template has to:**
+    - Raise `github.com/aurimasniekis/go-x/auth/webapi` to v0.10.0 and run
+      `go mod tidy`. Leave `auth/sqlstore` at v0.3.0.
+    - Call `webapi.ReportExisting` in `CreateFederated` of its user store when
+      the identity is linked already (`internal/identity/store.go`), or two
+      sign-ups are still recorded.
 - Takes ts-x-ui 0.6.0. The Users page now says itself what disabling or
   deleting an account, a new password and a two-factor reset end, so the
   template no longer has questions of its own for this. `GET /features` has

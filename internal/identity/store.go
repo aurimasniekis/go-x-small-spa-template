@@ -66,8 +66,10 @@ func (st *Store) UserByIdentity(ctx context.Context, issuer, subject string) (we
 // CreateFederated implements webapi.UserStore.
 func (st *Store) CreateFederated(ctx context.Context, c oidc.Claims) (webapi.User, error) {
 	var id string
+	var existed bool
 	err := st.db.Tx(store.Unconfirmed(ctx), "user.create_federated", func(tx *sqlitedb.Tx) error {
 		err := tx.QueryRowContext(ctx, `SELECT user_id FROM user_identities WHERE issuer = ? AND subject = ?`, c.Issuer, c.Subject).Scan(&id)
+		existed = err == nil
 		if !errors.Is(err, sql.ErrNoRows) {
 			return err // nil: another first sign-in linked it already
 		}
@@ -92,6 +94,11 @@ func (st *Store) CreateFederated(ctx context.Context, c oidc.Claims) (webapi.Use
 	})
 	if err != nil {
 		return webapi.User{}, err
+	}
+	// Only now: a transaction that is tried again may create the account. The
+	// sign-in API then records no sign-up for this one.
+	if existed {
+		webapi.ReportExisting(ctx)
 	}
 	u, err := st.UserByID(ctx, id)
 	if errors.Is(err, webapi.ErrNotFound) {
