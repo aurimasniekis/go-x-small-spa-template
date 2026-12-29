@@ -11,10 +11,10 @@ First version.
   above the form, with the field's name, also on the setup page and on the
   password form. A refused role in the user dialog is shown at the Role field.
   The question for turning off two-factor sign-in says that the user is signed
-  out too. Where an error stays on the screen while it loads again, "Try again" shows that it is running.
-  Long webhook addresses are cut short in the list, and the full address is in
-  the title and in the drawer. A timeline that follows the clock goes on doing so when a phone is
-  turned late in the day.
+  out too. Where an error stays on the screen while it loads again, "Try again"
+  shows that it is running. Long webhook addresses are cut short in the list,
+  and the full address is in the title and in the drawer. A timeline that
+  follows the clock goes on doing so when a phone is turned late in the day.
 - Takes ts-x-ui 0.6.0. The Users page now says itself what disabling or
   deleting an account, a new password and a two-factor reset end, so the
   template no longer has questions of its own for this. `GET /features` has
