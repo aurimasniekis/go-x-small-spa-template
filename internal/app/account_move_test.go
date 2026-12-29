@@ -101,17 +101,22 @@ func TestMoveRefusesAccounts(t *testing.T) {
 		"a table in the way":  {"CREATE TABLE Auth_Groups (id TEXT)", []string{"auth_groups", "rename"}},
 		"an index in the way": {"CREATE INDEX user_roles_role ON garden_notes (body)", []string{"user_roles_role", "rename"}},
 
+		"the name of the token index": {"CREATE INDEX auth_api_tokens_public_id ON garden_notes (body)", []string{"auth_api_tokens_public_id", "rename"}},
+
 		"roles without an account":  {"INSERT INTO user_roles VALUES ('usr_gone', 'admin')", []string{"user_roles", "usr_gone"}},
 		"identity without account":  {"INSERT INTO user_identities VALUES ('i', 's', 'usr_gone', 1)", []string{"user_identities", "usr_gone"}},
 		"a code without an account": {"INSERT INTO user_recovery_codes (user_id, digest) VALUES ('usr_gone', x'00')", []string{"user_recovery_codes", "usr_gone"}},
 		"an empty role":             {"INSERT INTO user_roles VALUES ('" + qUserID + "', '')", []string{qUserID, "empty role"}},
 
-		"a view of disabled":          {"CREATE VIEW active AS SELECT id FROM users WHERE disabled = 0", []string{"view active", "disabled_at"}},
-		"a quoted name":               {`CREATE VIEW active AS SELECT id FROM users WHERE "disabled" = 0`, []string{"view active", "disabled_at"}},
-		"a trigger on disabled":       {"CREATE TRIGGER off AFTER UPDATE ON users WHEN new.disabled = 1 BEGIN SELECT 1; END", []string{"trigger off", "disabled_at"}},
-		"a trigger of the column":     {"CREATE TRIGGER off AFTER UPDATE OF disabled ON users BEGIN DELETE FROM garden_notes; END", []string{"trigger off", "disabled_at"}},
-		"a view on another view":      {"CREATE VIEW people AS SELECT * FROM users; CREATE VIEW active AS SELECT id FROM people WHERE disabled = 0", []string{"view active", "disabled_at"}},
-		"a trigger that disables":     {"CREATE TRIGGER off AFTER INSERT ON garden_notes BEGIN UPDATE users SET disabled = 1; END", []string{"trigger off", "disabled_at"}},
+		"a view of disabled":      {"CREATE VIEW active AS SELECT id FROM users WHERE disabled = 0", []string{"view active", "disabled_at"}},
+		"a quoted name":           {`CREATE VIEW active AS SELECT id FROM users WHERE "disabled" = 0`, []string{"view active", "disabled_at"}},
+		"a trigger on disabled":   {"CREATE TRIGGER off AFTER UPDATE ON users WHEN new.disabled = 1 BEGIN SELECT 1; END", []string{"trigger off", "disabled_at"}},
+		"a trigger of the column": {"CREATE TRIGGER off AFTER UPDATE OF disabled ON users BEGIN DELETE FROM garden_notes; END", []string{"trigger off", "disabled_at"}},
+		"a view on another view":  {"CREATE VIEW people AS SELECT * FROM users; CREATE VIEW active AS SELECT id FROM people WHERE disabled = 0", []string{"view active", "disabled_at"}},
+		"a trigger that disables": {"CREATE TRIGGER off AFTER INSERT ON garden_notes BEGIN UPDATE users SET disabled = 1; END", []string{"trigger off", "disabled_at"}},
+		"a quoted name through a view": {`CREATE VIEW people AS SELECT * FROM users; CREATE TRIGGER off BEFORE INSERT ON garden_notes
+			WHEN EXISTS (SELECT 1 FROM people WHERE id = new.author_id AND "disabled" = 1) BEGIN SELECT RAISE(ABORT, 'not allowed'); END`,
+			[]string{"trigger off", "disabled_at"}},
 		"an index on disabled":        {"CREATE INDEX off ON users (disabled)", []string{"index off", "disabled_at"}},
 		"an index of enabled persons": {"CREATE INDEX off ON users (username) WHERE disabled = 0", []string{"index off", "disabled_at"}},
 	} {

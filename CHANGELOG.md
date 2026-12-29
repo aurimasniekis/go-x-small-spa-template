@@ -13,39 +13,57 @@ First version.
   `auth/sqlstore` v0.9.4. If you run an application already, read this first:
   - **Back up before the upgrade.** Use the `backup` command, and keep the backup
     somewhere else, together with the master key. The first start changes the
-    database, and the version before cannot open it any more.
+    database, and the version before cannot open it any more. Nor can it open a
+    new database of this version: it says `unexpected column public_id`.
+  - **Have free disk space of about four times the database.**
   - **Going back means restoring that backup.** What was stored since is not in
     it. The server also makes a copy of its own before it changes anything,
     below `snapshots` next to the database, but it replaces old copies with newer
-    ones. It needs free disk space for one more copy of the database.
-  - If something does not fit, or the server is stopped half way, the database is
-    as it was, and the version before can still open it. 10,000 accounts take
+    ones.
+  - **The move of the accounts is one step.** When it is refused, the database is
+    as it was, and the version before can still open it. When the server is
+    stopped during this step, nothing of the step is kept. 10,000 accounts take
     about a second.
+  - **A later step of the same start can still fail.** The version before cannot
+    open the database then either. This can happen when a waiting migration of
+    your own uses `users.disabled`, when the disk gets full, or when an
+    application that skipped releases is stopped between two migrations. Fix the
+    cause and start again, or restore the backup.
   - **The server refuses to start, and names what it found,** when the database has:
     - a column of your own in `users`, `user_roles`, `user_identities` or
       `user_recovery_codes`,
     - a table, view, trigger or index of your own that uses
       `user_recovery_codes`,
-    - a view, trigger or index of your own that uses `users.disabled`,
+    - a view, trigger or index of your own that uses `users.disabled`. Some
+      that only name `users` and `disabled`, or `"disabled"` in double quotes,
+      are refused too, to be safe,
     - something of your own named `auth_groups`, `auth_group_roles`,
-      `auth_group_members` or like one of their indexes, `user_roles_role` or
-      `user_recovery_codes_new`,
+      `auth_group_members` or like one of their indexes, `user_roles_role`,
+      `user_recovery_codes_new` or `auth_api_tokens_public_id`,
     - a role, linked identity or recovery code of an account that does not exist,
       or an empty role.
+  - A view or trigger of your own that was broken already, or a trigger that
+    refuses updates of `users`, can also stop the move. Nothing is changed then.
+  - **To remove something first,** do it in a release before this one, or by
+    hand with the server stopped. A migration of your own in the same release
+    comes too late, because the template's migrations run first.
   - The log has a warning when no enabled administrator has a password or a
     linked identity. `create-admin` adds one.
   - Ending a session that has ended already still succeeds, and adds no
     `session.revoke` entry to the audit log.
   - **An application made from the template has to:**
     - Move columns it added to the four tables above to a table of its own,
-      before the upgrade. Tables that refer to `users` stay as they are.
+      before the upgrade. Tables that refer to `users` stay as they are. Adding a
+      column to `users` in a migration of its own does not work on new databases
+      either.
     - Replace `users.disabled` in its own SQL by `users.disabled_at`: the time in
       Unix milliseconds, 0 for an enabled account. Remove views, triggers and
       indexes that use the old column before the upgrade, and add them again
       after it.
     - Look for `users.disabled` in its own migrations too. The template's run
       first, so one of yours that uses the column fails on a new database, and
-      on an old one that does not have it yet.
+      on an old one that does not have it yet. Before you upgrade, make sure that
+      no migration that still waits to run uses the old column.
     - Give a core migration of its own with version 5 another place: the
       template uses that number now.
     - Raise `github.com/aurimasniekis/go-x/auth/sqlstore` to v0.9.4, add

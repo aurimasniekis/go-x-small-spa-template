@@ -33,6 +33,9 @@ var accountColumns = []struct {
 	{"user_recovery_codes", []string{"id", "user_id", "digest", "used_at"}},
 }
 
+// The index that the move adds to a table of API tokens without public IDs.
+const publicIDIndex = "auth_api_tokens_public_id"
+
 // accountNames are the tables and indexes that the move and the installation of
 // go-x auth/sqlusers after it add. That one leaves an index out when its name is
 // taken, and fails for a table when there is no way back any more.
@@ -51,12 +54,15 @@ var (
 	disabledQuoted   = regexp.MustCompile(`(?i)"disabled"`)
 )
 
-const disabledAdvice = "uses users.disabled; remove it first, and add it again with disabled_at, which is 0 for an enabled account"
+// disabledAdvice has to be true for an object that is refused only because of
+// the words in it, too.
+const disabledAdvice = "remove it before the upgrade and add it again after it, with disabled_at where it means the account " +
+	"(0 is an enabled account)"
 
 const (
 	addPublicID = `
 ALTER TABLE auth_api_tokens ADD COLUMN public_id TEXT;
-CREATE UNIQUE INDEX auth_api_tokens_public_id ON auth_api_tokens (public_id);`
+CREATE UNIQUE INDEX ` + publicIDIndex + ` ON auth_api_tokens (public_id);`
 
 	// The SQL is that of go-x auth/sqlusers v0.5.0, copied: a later version of
 	// it must not change what this migration does. Zero-padded, the new IDs of
@@ -173,7 +179,8 @@ func (m *accountMove) run(ctx context.Context) error {
 	}
 	if err := m.exec(ctx, "remove the old column", `ALTER TABLE users DROP COLUMN disabled`); err != nil {
 		if strings.Contains(err.Error(), "after drop column") {
-			return fmt.Errorf("the accounts were not changed: a view, trigger or index of your own %s: %w", disabledAdvice, err)
+			return fmt.Errorf(`the accounts were not changed: a view, trigger or index of your own names the accounts and "disabled"; %s: %w`,
+				disabledAdvice, err)
 		}
 		return err
 	}
@@ -206,7 +213,15 @@ func (m *accountMove) checkNames(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	for _, n := range accountNames {
+	taken := accountNames
+	tokens, err := m.tokenColumns(ctx)
+	if err != nil {
+		return err
+	}
+	if !slices.Contains(tokens, "public_id") {
+		taken = append(slices.Clone(taken), publicIDIndex)
+	}
+	for _, n := range taken {
 		if slices.Contains(names, n) {
 			return fmt.Errorf("the name %s is taken, and go-x needs it for the accounts; rename what has it first", n)
 		}
@@ -234,17 +249,23 @@ func (m *accountMove) checkUses(ctx context.Context) error {
 		if recoveryCodesUse.MatchString(text) {
 			return fmt.Errorf("the %s %s uses the table user_recovery_codes, which is built again; remove it first", kind, name)
 		}
+		accounts := usersUse.MatchString(text) && disabledUse.MatchString(text)
 		var uses bool
 		switch kind {
 		case "trigger":
-			uses = usersUse.MatchString(text) && disabledUse.MatchString(text)
+			// Through a view it reaches the column without naming users.
+			uses = accounts || disabledQuoted.MatchString(text)
 		case "view":
 			uses = disabledQuoted.MatchString(text)
 		case "index":
 			uses = strings.EqualFold(table, "users") && disabledUse.MatchString(text)
 		}
 		if uses {
-			return fmt.Errorf("the %s %s %s", kind, name, disabledAdvice)
+			words := `"disabled" in double quotes`
+			if accounts {
+				words = `the accounts and "disabled"`
+			}
+			return fmt.Errorf("the %s %s names %s; %s", kind, name, words, disabledAdvice)
 		}
 	}
 	return rows.Err()
@@ -274,7 +295,7 @@ func (m *accountMove) checkRows(ctx context.Context) error {
 // addTokenPublicID adds what go-x auth/sqlstore expects of a table of API tokens
 // that is there already. A new database gets the table after the migrations.
 func (m *accountMove) addTokenPublicID(ctx context.Context) error {
-	columns, err := m.texts(ctx, `SELECT name FROM pragma_table_info('auth_api_tokens')`)
+	columns, err := m.tokenColumns(ctx)
 	if err != nil {
 		return err
 	}
@@ -282,6 +303,12 @@ func (m *accountMove) addTokenPublicID(ctx context.Context) error {
 		return nil
 	}
 	return m.exec(ctx, "add the public ID of API tokens", addPublicID)
+}
+
+// tokenColumns returns the columns of the table of API tokens, none when there
+// is no table yet.
+func (m *accountMove) tokenColumns(ctx context.Context) ([]string, error) {
+	return m.texts(ctx, `SELECT name FROM pragma_table_info('auth_api_tokens')`)
 }
 
 func (m *accountMove) exec(ctx context.Context, what, query string) error {
