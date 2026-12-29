@@ -96,7 +96,7 @@ First version.
   - An API token asked for with a lifetime out of range gets a clearer message.
   - **An application made from the template has to:**
     - Raise `github.com/aurimasniekis/go-x/auth/webapi` to v0.10.0 and run
-      `go mod tidy`. Leave `auth/sqlstore` at v0.3.0.
+      `go mod tidy`.
     - Call `webapi.ReportExisting` in `CreateFederated` of its user store when
       the identity is linked already (`internal/identity/store.go`), or two
       sign-ups are still recorded.
@@ -150,7 +150,7 @@ First version.
     callback no longer lists a 401. Generate your clients again.
   - **An application made from the template has to:**
     - Raise `github.com/aurimasniekis/go-x/auth/webapi` to v0.9.0 and run
-      `go mod tidy`. Leave `auth/sqlstore` at v0.3.0.
+      `go mod tidy`.
     - Pass `webapi.WithStrictAudit()` to `webapi.New` (`internal/app/app.go`).
     - Take over the changes of `internal/identity/store.go` and `tokens.go`.
       A user store or token store of its own, and every wrapper around one, has
