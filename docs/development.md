@@ -51,8 +51,10 @@ with `-race`). Move slow work, such as hashing a password, out of it.
 `make test-store-limit` runs the store packages without `-race`, where the
 limit is 100ms; CI runs it too. The limit is in wall time, so the target runs
 one test at a time and, on Linux, keeps the databases in `/dev/shm`: a busy
-processor or disk must not look like slow code. A transaction that hashes one
-password can stay under 100ms on a fast machine, so the limit does not replace
+processor or disk must not look like slow code. Where `/dev/shm` cannot be
+written, `make test-store-limit STORE_TEST_EXEC=` keeps the databases in the
+normal temporary directory. A transaction that hashes one
+password usually stays under 100ms, so the limit does not replace
 reading what a transaction does. On a slow machine, set `SQLITETEST_TX_MAX`, for
 example to `300ms`; `-race` multiplies it by five.
 

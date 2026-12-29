@@ -27,8 +27,8 @@ func (f *failures) Errorf(format string, args ...any) {
 }
 
 func TestSlowWorkInATransactionFails(t *testing.T) {
-	// One hash with the default cost takes about the limit: less on a fast
-	// machine. Four times the passes fail on any machine.
+	// One hash with the default cost usually takes less than the limit. Four
+	// times the passes fail on any machine.
 	params := password.DefaultParams()
 	params.Time *= 4
 	hasher, err := password.New(password.WithParams(params))
