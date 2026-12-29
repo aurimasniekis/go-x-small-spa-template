@@ -284,8 +284,7 @@ func (s *Users) confirm(ctx context.Context, tx *sqlitedb.Tx, w sqlusers.Write) 
 }
 
 // versionTries is how often withVersion starts again. Only changes made
-// elsewhere get in between, such as users changing their own password, so it is
-// not reached.
+// elsewhere get in between, such as a two-factor reset, so it is not reached.
 const versionTries = 100
 
 // withVersion calls change with the account as it is now. go-x takes a change

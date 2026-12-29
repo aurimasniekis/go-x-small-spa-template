@@ -6,6 +6,26 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- **Accounts move to go-x `auth/sqlusers`.** The three entries below and the
+  one for go-x `auth/webapi` v0.10.0 are the steps of one move. Each says what
+  differs and what to take over. **The database step has no way back: without a
+  backup from before, you cannot return to the version before.** To take all
+  steps at once, in this order:
+  1. While the old version still runs, do what has to happen before the upgrade:
+     choose another `jit_role` if the one you have may manage users, move
+     columns of your own out of the account tables, and stop using
+     `users.disabled`. The entries say how.
+  2. Raise `auth/webapi` to v0.10.0, `auth/sqlstore` to v0.9.4 and
+     `auth/sqlusers` to v0.5.0, run `go mod tidy`, and take over the files the
+     entries name, as the template has them now. The call of
+     `webapi.ReportExisting` asked for below is then part of `auth/sqlusers`.
+  3. Try the new version on a copy of your database.
+  4. Stop the server, back up with the `backup` command of the old version, and
+     keep the copy and the master key somewhere else.
+  5. Start the new version. Read the log, sign in, and look at the Users page.
+
+  To take one step at a time, go from the oldest entry to the newest, and take
+  the files from the template's commit of that step.
 - **Accounts are managed through go-x `auth/sqlusers`.** The database and the
   paths and fields of the API do not change. What differs:
   - **Nobody can change their own roles** (403). Another administrator does it.
@@ -30,6 +50,8 @@ First version.
       `internal/app/caller.go`. `identity.NewUsers` now also returns an error,
       `identity.RolesTx` is a method of `identity.Users`, and
       `identity.NormalizeUsername` and `identity.ValidUsername` are gone.
+      `internal/httpapi/users.go` and the `create-admin` command in `cmd` only
+      have new texts: take them too, and run `make gen`.
     - Check operations of its own that call `identity.Users` to change accounts:
       the caller now needs `users:manage` for that, whatever the operation
       requires. With an API token, the token needs it too.
@@ -76,7 +98,8 @@ First version.
   - **Going back means restoring that backup.** What was stored since is not in
     it. The server also makes a copy of its own before it changes anything,
     below `snapshots` next to the database, but it replaces old copies with newer
-    ones.
+    ones. An older backup can still be restored into this version: the next
+    start moves it again.
   - **The move of the accounts is one step.** When it is refused, the database is
     as it was, and the version before can still open it. When the server is
     stopped during this step, nothing of the step is kept. 10,000 accounts take
@@ -125,8 +148,8 @@ First version.
       template uses that number now.
     - Raise `github.com/aurimasniekis/go-x/auth/sqlstore` to v0.9.4, add
       `github.com/aurimasniekis/go-x/auth/sqlusers` v0.5.0, and run
-      `go mod tidy`. Take over `migrations`, `internal/store/store.go` and
-      `internal/identity` in the same step.
+      `go mod tidy`. Take over `migrations`, `internal/store/store.go`,
+      `internal/storetest` and `internal/identity` in the same step.
     - Try it on a copy of its database first.
 - Takes ts-x-ui 0.6.1, which only fixes bugs. A refusal of a field that is not
   on the screen now shows above the form, with the field's name, also on the

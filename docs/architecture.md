@@ -89,6 +89,19 @@ repository.
     chain measures each batch as it deletes it, so cleanups that run at the
     same time each state what they removed. A cleanup of webhook deliveries
     works the same way, 500 at a time.
+- **Accounts are go-x `auth/sqlusers`.** `identity.Store` is what signing in
+  and a user's own account use. `identity.Users` is how accounts are managed,
+  with the module's rules: the last administrator stays, nobody changes their
+  own roles, and only an administrator changes or makes one.
+  - These writes use the module's transactions, not `store.Tx`. The caller is
+    confirmed there with `store.Confirmation`, the version of the form is
+    compared with the account that transaction reads, and `identity.Store`
+    records the change in it.
+  - go-x takes a change only with the current version, so changes of one account
+    in `identity.Users` take turns. Never call `Update` or `Delete` inside a
+    write transaction.
+  - The account tables belong to the module, which checks them at every start.
+    Write accounts through these two types, never with SQL.
 - **Account changes confirm the session.** The sign-in API puts a check in
   the context of each account change a signed-in user asks for, and when they
   create or revoke an API token of their own. The account store and the token
