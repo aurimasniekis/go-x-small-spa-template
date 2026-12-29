@@ -6,6 +6,19 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- Takes ts-x-ui 0.6.1, which only fixes bugs. A refusal of a field that is not
+  on the screen now shows above the form, with the field's name, also on the
+  setup page and on the password form. A refused role in the user dialog is
+  shown at the Role field. The question for turning off two-factor sign-in says
+  that the user is signed out too. Long webhook addresses are cut short in the
+  list, and the full address is in the title and in the drawer.
+  **An application made from the template has to:**
+  - Set `@aurimasniekis/ts-x-ui` to 0.6.1 in `web/package.json` and in
+    `minimumReleaseAgeExclude` of `web/pnpm-workspace.yaml`, and install.
+  - Take over the two texts of the two-factor question in
+    `web/e2e/flow.spec.ts`.
+  - In a form of its own with `FormErrors`, remove a message it prints itself
+    for a field that is not shown: it now appears twice.
 - **Takes go-x `auth/webapi` v0.10.0.** Signing in looks and works the same, and
   the database does not change. What differs:
   - Two first single sign-ons of one person at the same time make one account
