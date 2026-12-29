@@ -14,7 +14,8 @@ require (
 	github.com/aurimasniekis/go-x/auth/rbac v0.1.0
 	github.com/aurimasniekis/go-x/auth/session v0.7.0
 	github.com/aurimasniekis/go-x/auth/setup v0.1.0
-	github.com/aurimasniekis/go-x/auth/sqlstore v0.3.0
+	github.com/aurimasniekis/go-x/auth/sqlstore v0.9.4
+	github.com/aurimasniekis/go-x/auth/sqlusers v0.5.0
 	github.com/aurimasniekis/go-x/auth/token v0.11.0
 	github.com/aurimasniekis/go-x/auth/webapi v0.10.0
 	github.com/aurimasniekis/go-x/backoff v0.2.0
@@ -57,6 +58,7 @@ require (
 
 require (
 	github.com/antithesishq/antithesis-sdk-go v0.9.0-default-no-op // indirect
+	github.com/aurimasniekis/go-x/auth/oauth v0.7.1 // indirect
 	github.com/aurimasniekis/go-x/clock v0.1.1 // indirect
 	github.com/aurimasniekis/go-x/fsguard v0.1.0 // indirect
 	github.com/aurimasniekis/go-x/sse v0.1.1 // indirect

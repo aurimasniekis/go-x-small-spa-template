@@ -8,6 +8,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/aurimasniekis/go-x/auth/sqlusers"
 	"github.com/aurimasniekis/go-x/keyring"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
@@ -49,6 +50,9 @@ func TestMigrationSets(t *testing.T) {
 	}
 	one := map[string]string{"0001_things.sql": `CREATE TABLE things (id INTEGER PRIMARY KEY, user_id TEXT REFERENCES users (id)) STRICT;`}
 	s := open(set("things_migrations", one))
+	if err := sqlusers.Verify(t.Context(), s.DB, store.AccountTables()); err != nil {
+		t.Error(err)
+	}
 	if _, err := s.Write().ExecContext(t.Context(), `INSERT INTO things (id) VALUES (7)`); err != nil {
 		t.Fatal(err)
 	}

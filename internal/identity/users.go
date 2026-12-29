@@ -70,7 +70,7 @@ func NewUsers(st *Store, h *password.Hasher, s *session.Manager, t *token.Manage
 	return &Users{store: st, hasher: h, sessions: s, tokens: t, engine: e}
 }
 
-const userColumns = `u.id, u.username, u.display_name, u.disabled, u.password_hash <> '', u.totp_enabled, u.created_at, u.updated_at,
+const userColumns = `u.id, u.username, u.display_name, u.disabled_at <> 0, u.password_hash <> '', u.totp_enabled, u.created_at, u.updated_at,
 	coalesce((SELECT group_concat(role, ',' ORDER BY role) FROM user_roles WHERE user_id = u.id), '')`
 
 func scanUser(scan func(...any) error) (User, error) {
@@ -104,7 +104,7 @@ func (s *Users) Get(ctx context.Context, id string) (User, error) {
 // state of an existing account records one in the same transaction.
 func (s *Users) RolesNow(ctx context.Context, id string) ([]rbac.Role, error) {
 	rows, err := s.store.db.Read().QueryContext(ctx, `SELECT r.role FROM user_roles r JOIN users u ON u.id = r.user_id
-		WHERE u.id = ? AND u.disabled = 0`, id)
+		WHERE u.id = ? AND u.disabled_at = 0`, id)
 	return store.Collect(rows, err, func(r *sql.Rows) (role rbac.Role, err error) {
 		err = r.Scan(&role)
 		return role, err
@@ -115,7 +115,7 @@ func (s *Users) RolesNow(ctx context.Context, id string) ([]rbac.Role, error) {
 // exists and is enabled.
 func RolesTx(ctx context.Context, tx *sqlitedb.Tx, id string) (roles []rbac.Role, enabled bool, err error) {
 	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ? AND disabled = 0`, id).Scan(&n); err != nil || n == 0 {
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ? AND disabled_at = 0`, id).Scan(&n); err != nil || n == 0 {
 		return nil, false, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT role FROM user_roles WHERE user_id = ?`, id)
@@ -191,8 +191,8 @@ func insertUser(ctx context.Context, tx *sqlitedb.Tx, u *User, hash string) erro
 	}
 	now := tx.NowMillis()
 	u.ID = id
-	if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, username, display_name, password_hash, disabled, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, id, u.Username, u.DisplayName, hash, u.Disabled, now, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, username, display_name, password_hash, disabled_at, created_at, updated_at)
+		VALUES (?, ?, ?, ?, iif(?, ?, 0), ?, ?)`, id, u.Username, u.DisplayName, hash, u.Disabled, now, now, now); err != nil {
 		if sqlitedb.IsConstraint(err) {
 			return apperr.New(apperr.CodeAlreadyExists, "a user named %q exists", u.Username)
 		}
@@ -217,7 +217,7 @@ func setRoles(ctx context.Context, tx *sqlitedb.Tx, id string, roles []rbac.Role
 func keepAdmin(ctx context.Context, tx *sqlitedb.Tx) error {
 	var n int
 	err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users u JOIN user_roles r ON r.user_id = u.id
-		WHERE u.disabled = 0 AND r.role = ?`, string(RoleAdmin)).Scan(&n)
+		WHERE u.disabled_at = 0 AND r.role = ?`, string(RoleAdmin)).Scan(&n)
 	if err == nil && n == 0 {
 		return apperr.New(apperr.CodeConflict, "this is the last enabled administrator")
 	}
@@ -307,9 +307,10 @@ func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(
 		if err := match(cur); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET username = ?, display_name = ?, disabled = ?, updated_at = ?,
-			password_hash = CASE WHEN ? <> '' THEN ? ELSE password_hash END WHERE id = ?`,
-			in.Username, in.DisplayName, in.Disabled, tx.NowMillis(), hash, hash, id); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET username = ?1, display_name = ?2, updated_at = ?4, version = version + 1,
+			disabled_at = CASE WHEN NOT ?3 THEN 0 WHEN disabled_at = 0 THEN ?4 ELSE disabled_at END,
+			password_hash = CASE WHEN ?5 <> '' THEN ?5 ELSE password_hash END WHERE id = ?6`,
+			in.Username, in.DisplayName, in.Disabled, tx.NowMillis(), hash, id); err != nil {
 			if sqlitedb.IsConstraint(err) {
 				return apperr.New(apperr.CodeAlreadyExists, "a user named %q exists", in.Username)
 			}
@@ -383,6 +384,9 @@ func (s *Users) ResetTwoFactor(ctx context.Context, id string) error {
 			return err
 		}
 		if err := disableTOTP(ctx, tx, id); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET version = version + 1 WHERE id = ?`, id); err != nil {
 			return err
 		}
 		if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "changed by an administrator"); err != nil {

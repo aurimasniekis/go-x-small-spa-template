@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strconv"
 	"strings"
 	"time"
 
@@ -39,7 +38,7 @@ const signInColumns = `id, username, display_name, password_hash, totp_secret, t
 
 func signIn(ctx context.Context, q querier, where string, args ...any) (webapi.User, error) {
 	var u webapi.User
-	err := q.QueryRowContext(ctx, `SELECT `+signInColumns+` FROM users WHERE disabled = 0 AND `+where, args...).
+	err := q.QueryRowContext(ctx, `SELECT `+signInColumns+` FROM users WHERE disabled_at = 0 AND `+where, args...).
 		Scan(&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &u.TOTPSecret, &u.TOTPEnabled, &u.TOTPLastStep)
 	if errors.Is(err, sql.ErrNoRows) {
 		return webapi.User{}, fmt.Errorf("%w: user", webapi.ErrNotFound)
@@ -185,12 +184,8 @@ func (st *Store) AdvanceTOTPStep(ctx context.Context, userID string, prev, next 
 
 // UseRecoveryCode implements webapi.UserStore.
 func (st *Store) UseRecoveryCode(ctx context.Context, userID, codeID string, digest []byte) (bool, error) {
-	id, err := strconv.ParseInt(codeID, 10, 64)
-	if err != nil {
-		return false, nil //nolint:nilerr // not an ID of ours, so not a usable code
-	}
 	return st.swap(ctx, "recovery.use", `UPDATE user_recovery_codes SET used_at = ?
-		WHERE id = ? AND user_id = ? AND digest = ? AND used_at = 0`, time.Now().UnixMilli(), id, userID, digest)
+		WHERE id = ? AND user_id = ? AND digest = ? AND used_at = 0`, time.Now().UnixMilli(), codeID, userID, digest)
 }
 
 // BeginTOTP implements webapi.UserStore.
@@ -260,7 +255,11 @@ func replaceCodes(ctx context.Context, tx *sqlitedb.Tx, userID string, digests [
 		return err
 	}
 	for _, d := range digests {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO user_recovery_codes (user_id, digest) VALUES (?, ?)`, userID, d); err != nil {
+		id, err := ulid.NewPrefixed("urc")
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO user_recovery_codes (id, user_id, digest) VALUES (?, ?, ?)`, id, userID, d); err != nil {
 			return err
 		}
 	}
@@ -269,7 +268,7 @@ func replaceCodes(ctx context.Context, tx *sqlitedb.Tx, userID string, digests [
 
 // LoadGrants implements rbac.GrantLoader.
 func (st *Store) LoadGrants(ctx context.Context) ([]rbac.Grant, error) {
-	rows, err := st.db.Read().QueryContext(ctx, `SELECT r.user_id, r.role FROM user_roles r JOIN users u ON u.id = r.user_id WHERE u.disabled = 0`)
+	rows, err := st.db.Read().QueryContext(ctx, `SELECT r.user_id, r.role FROM user_roles r JOIN users u ON u.id = r.user_id WHERE u.disabled_at = 0`)
 	return store.Collect(rows, err, func(r *sql.Rows) (rbac.Grant, error) {
 		g := rbac.Grant{Domain: Domain}
 		var role string

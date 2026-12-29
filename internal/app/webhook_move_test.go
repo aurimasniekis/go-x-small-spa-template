@@ -26,7 +26,11 @@ import (
 
 // migrateFile opens a database as the server does, and closes it.
 func migrateFile(ctx context.Context, file string, log *slog.Logger) error {
-	kek, err := keyring.NewLocalWrapper([]byte(oldFileKey))
+	return migrateWith(ctx, oldFileKey, file, log)
+}
+
+func migrateWith(ctx context.Context, key, file string, log *slog.Logger) error {
+	kek, err := keyring.NewLocalWrapper([]byte(key))
 	if err != nil {
 		return err
 	}
@@ -254,6 +258,30 @@ func (h stopHere) WithAttrs([]slog.Attr) slog.Handler       { return h }
 
 const killFile, killAt = "TEST_MOVE_FILE", "TEST_MOVE_STOP_AT"
 
+// killInMove runs a test in another process, which moves the file, and kills it
+// at a message that it logs inside the transaction.
+func killInMove(t *testing.T, test, file, message string) {
+	t.Helper()
+	cmd := osexec.CommandContext(t.Context(), os.Args[0], "-test.run=^"+test+"$") //nolint:gosec // the test that asks for it
+	cmd.Env = append(os.Environ(), killFile+"="+file, killAt+"="+message)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	line, err := bufio.NewReader(out).ReadString('\n')
+	if kill := cmd.Process.Kill(); kill != nil {
+		t.Fatal(kill)
+	}
+	_, _ = io.Copy(io.Discard, out)
+	_ = cmd.Wait() // it says that it was killed
+	if err != nil || !strings.HasPrefix(line, "stopped inside the move") {
+		t.Fatalf("the other process said %q: %v", line, err)
+	}
+}
+
 // When the server is killed in the middle of the move, the next start does it
 // again: every delivery is there, and what waits is sent once.
 func TestKilledMove(t *testing.T) {
@@ -267,24 +295,7 @@ func TestKilledMove(t *testing.T) {
 			// Enough that pages reach the disk before the end.
 			file := oldFile(t, manyDeliveries(10_000))
 			before := contents(t, file)
-			cmd := osexec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestKilledMove$") //nolint:gosec // this test itself
-			cmd.Env = append(os.Environ(), killFile+"="+file, killAt+"="+message)
-			out, err := cmd.StdoutPipe()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := cmd.Start(); err != nil {
-				t.Fatal(err)
-			}
-			line, err := bufio.NewReader(out).ReadString('\n')
-			if kill := cmd.Process.Kill(); kill != nil {
-				t.Fatal(kill)
-			}
-			_, _ = io.Copy(io.Discard, out)
-			_ = cmd.Wait() // it says that it was killed
-			if err != nil || !strings.HasPrefix(line, "stopped inside the move") {
-				t.Fatalf("the other process said %q: %v", line, err)
-			}
+			killInMove(t, "TestKilledMove", file, message)
 			sameContents(t, "after the kill", contents(t, file), before)
 
 			changeFile(t, file, `DELETE FROM webhook_deliveries WHERE id LIKE 'whd_02%'`)

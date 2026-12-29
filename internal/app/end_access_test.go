@@ -212,7 +212,7 @@ func TestEnablingRevokesTokens(t *testing.T) {
 	token.Want(http.StatusOK, "GET", myPreferences, nil, nil)
 	path := "/api/v1/users/" + bob.ID
 	// Disabled with its tokens left as they are.
-	execSQL(t, s, `UPDATE users SET disabled = 1 WHERE id = ?`, bob.ID)
+	execSQL(t, s, `UPDATE users SET disabled_at = 1 WHERE id = ?`, bob.ID)
 	unrevoked := func() {
 		t.Helper()
 		var n int

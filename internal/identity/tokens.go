@@ -34,22 +34,23 @@ func (t Tokens) Insert(ctx context.Context, r token.Record[webapi.TokenScope], d
 
 // Revoke implements token.Store.
 func (t Tokens) Revoke(ctx context.Context, id string, at time.Time) error {
+	_, err := t.RevokeReport(ctx, id, at)
+	return err
+}
+
+// RevokeReport implements token.RevokeReporter. Without it the one of the
+// embedded store would revoke without confirming anybody.
+func (t Tokens) RevokeReport(ctx context.Context, id string, at time.Time) (bool, error) {
 	// The owner of a token never changes, so it can be read before.
 	r, err := t.Get(ctx, id)
 	if err != nil {
-		return err
+		return false, err
 	}
-	return t.users.change(ctx, "token.revoke", r.OwnerID, func(tx *sqlitedb.Tx) (bool, error) {
-		// RevokeTx does not say whether the token or one below it was still
-		// in use, so the rows it changed are counted.
-		var before, after int64
-		if err := tx.QueryRowContext(ctx, `SELECT total_changes()`).Scan(&before); err != nil {
-			return false, err
-		}
-		if err := t.RevokeTx(ctx, tx, id, at); err != nil {
-			return false, err
-		}
-		err := tx.QueryRowContext(ctx, `SELECT total_changes()`).Scan(&after)
-		return after > before, err
+	var revoked bool
+	err = t.users.change(ctx, "token.revoke", r.OwnerID, func(tx *sqlitedb.Tx) (bool, error) {
+		var err error
+		revoked, err = t.RevokeReportTx(ctx, tx, id, at)
+		return revoked, err
 	})
+	return revoked && err == nil, err
 }

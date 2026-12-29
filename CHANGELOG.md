@@ -6,6 +6,53 @@ This project follows [Semantic Versioning](https://semver.org).
 
 First version.
 
+- **The account tables have the form of go-x `auth/sqlusers`.** Accounts,
+  passwords, two-factor, recovery codes, linked identities, roles, sessions, API
+  tokens, preferences and webhooks stay as they are, and everybody stays signed
+  in. The API does not change. Takes go-x `auth/sqlusers` v0.5.0 and
+  `auth/sqlstore` v0.9.4. If you run an application already, read this first:
+  - **Back up before the upgrade.** Use the `backup` command, and keep the backup
+    somewhere else, together with the master key. The first start changes the
+    database, and the version before cannot open it any more.
+  - **Going back means restoring that backup.** What was stored since is not in
+    it. The server also makes a copy of its own before it changes anything,
+    below `snapshots` next to the database, but it replaces old copies with newer
+    ones. It needs free disk space for one more copy of the database.
+  - If something does not fit, or the server is stopped half way, the database is
+    as it was, and the version before can still open it. 10,000 accounts take
+    about a second.
+  - **The server refuses to start, and names what it found,** when the database has:
+    - a column of your own in `users`, `user_roles`, `user_identities` or
+      `user_recovery_codes`,
+    - a table, view, trigger or index of your own that uses
+      `user_recovery_codes`,
+    - a view, trigger or index of your own that uses `users.disabled`,
+    - something of your own named `auth_groups`, `auth_group_roles`,
+      `auth_group_members` or like one of their indexes, `user_roles_role` or
+      `user_recovery_codes_new`,
+    - a role, linked identity or recovery code of an account that does not exist,
+      or an empty role.
+  - The log has a warning when no enabled administrator has a password or a
+    linked identity. `create-admin` adds one.
+  - Ending a session that has ended already still succeeds, and adds no
+    `session.revoke` entry to the audit log.
+  - **An application made from the template has to:**
+    - Move columns it added to the four tables above to a table of its own,
+      before the upgrade. Tables that refer to `users` stay as they are.
+    - Replace `users.disabled` in its own SQL by `users.disabled_at`: the time in
+      Unix milliseconds, 0 for an enabled account. Remove views, triggers and
+      indexes that use the old column before the upgrade, and add them again
+      after it.
+    - Look for `users.disabled` in its own migrations too. The template's run
+      first, so one of yours that uses the column fails on a new database, and
+      on an old one that does not have it yet.
+    - Give a core migration of its own with version 5 another place: the
+      template uses that number now.
+    - Raise `github.com/aurimasniekis/go-x/auth/sqlstore` to v0.9.4, add
+      `github.com/aurimasniekis/go-x/auth/sqlusers` v0.5.0, and run
+      `go mod tidy`. Take over `migrations`, `internal/store/store.go` and
+      `internal/identity` in the same step.
+    - Try it on a copy of its database first.
 - **Takes go-x `auth/webapi` v0.10.0.** Signing in looks and works the same, and
   the database does not change. What differs:
   - Two first single sign-ons of one person at the same time make one account
