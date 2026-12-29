@@ -326,17 +326,19 @@ func TestChangeOfAllowedCaller(t *testing.T) {
 func TestAdministratorChangesOwnAccount(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
-		name  string
-		body  map[string]any
-		after int
+		name          string
+		body          map[string]any
+		status, after int
 	}{
-		{"password", map[string]any{"username": "carol", "roles": []string{"admin"}, "password": "another long passphrase"}, http.StatusUnauthorized},
-		{"roles", map[string]any{"username": "carol", "roles": []string{"viewer"}}, http.StatusForbidden},
-		{"disabled", map[string]any{"username": "carol", "roles": []string{"admin"}, "disabled": true}, http.StatusUnauthorized},
+		{"password", map[string]any{"username": "carol", "roles": []string{"admin"}, "password": "another long passphrase"}, http.StatusOK, http.StatusUnauthorized},
+		{"roles", map[string]any{"username": "carol", "roles": []string{"viewer"}}, http.StatusForbidden, http.StatusOK},
+		{"more roles", map[string]any{"username": "carol", "roles": []string{"admin", "viewer"}}, http.StatusForbidden, http.StatusOK},
+		{"name", map[string]any{"username": "carol", "display_name": "Carol", "roles": []string{"admin"}}, http.StatusOK, http.StatusOK},
+		{"disabled", map[string]any{"username": "carol", "roles": []string{"admin"}, "disabled": true}, http.StatusOK, http.StatusUnauthorized},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := newCaller(t, false)
-			c.client.Put(http.StatusOK, "/api/v1/users/"+c.id, tc.body, nil)
+			c.client.Put(tc.status, "/api/v1/users/"+c.id, tc.body, nil)
 			c.client.Want(tc.after, "GET", "/api/v1/users", nil, nil)
 		})
 	}

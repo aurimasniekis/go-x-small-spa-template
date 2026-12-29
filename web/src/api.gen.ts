@@ -977,7 +977,9 @@ export interface paths {
         put?: never;
         /**
          * Create a user
-         * @description Requires `users:manage`.
+         * @description A user created as disabled cannot sign in before an update enables them. Only an administrator can create an administrator: others who may manage users get 403.
+         *
+         *     Requires `users:manage`.
          */
         post: operations["create-user"];
         delete?: never;
@@ -1000,7 +1002,7 @@ export interface paths {
         get: operations["get-user"];
         /**
          * Update a user
-         * @description A new password or disabling the account ends its sessions and revokes its API tokens for good: enabling the account again brings none back. Disabling also turns off the webhooks the account added, and enabling leaves them off. A change of roles or names revokes nothing.
+         * @description A new password or disabling the account ends its sessions and revokes its API tokens for good: enabling the account again brings none back. Disabling also turns off the webhooks the account added, and enabling leaves them off. A change of roles or names revokes nothing. Nobody can change their own roles (403): another administrator does it. Only an administrator can change an administrator or make somebody one (403). The last administrator who can sign in cannot be disabled or lose the role (409). Saving what is stored already changes and records nothing.
          *
          *     Requires `users:manage`.
          */
@@ -1008,7 +1010,7 @@ export interface paths {
         post?: never;
         /**
          * Delete a user
-         * @description Also ends the user's sessions, revokes their API tokens and turns off the webhooks they added.
+         * @description Also ends the user's sessions, revokes their API tokens and turns off the webhooks they added. Only an administrator can delete an administrator (403), and the last one who can sign in stays (409).
          *
          *     Requires `users:manage`.
          */
@@ -1029,7 +1031,7 @@ export interface paths {
         put?: never;
         /**
          * Turn a user's second factor off
-         * @description Also ends the user's sessions and revokes their API tokens for good, with or without a second factor to turn off.
+         * @description Also ends the user's sessions and revokes their API tokens for good, with or without a second factor to turn off. Only an administrator can do this to an administrator (403).
          *
          *     Requires `users:manage`.
          */
@@ -1641,6 +1643,7 @@ export interface components {
             password?: string;
             /** @description Role IDs, as GET /access lists them */
             roles: string[] | null;
+            /** @description A new name has 2 to 64 characters of a-z, 0-9, dot, dash and underscore. A shorter one that the user has already can be kept. */
             username: string;
         };
         HttpapiWebhookWithSecret: {

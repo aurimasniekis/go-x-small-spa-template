@@ -86,6 +86,9 @@ func WrapUsers(o *Options, wrap func(*identity.Store) webapi.UserStore) { o.wrap
 // AddOperations declares more of the API as the server starts.
 func AddOperations(o *Options, add func(*httpapi.Operations)) { o.addOperations = add }
 
+// AddPermissions gives roles more than the modules do.
+func AddPermissions(o *Options, add ...identity.Permission) { o.addPermissions = add }
+
 // OnlyAuthenticate signs a request in and nothing more.
 func OnlyAuthenticate(a *App) func(http.Handler) http.Handler { return a.auth.Authenticate() }
 

@@ -57,8 +57,9 @@ func execSQL(t *testing.T, s *apptest.Server, query string, args ...any) {
 
 type endedEntry struct {
 	Details struct {
-		AccessEnded   bool `json:"access_ended"`
-		TokensRevoked *int `json:"tokens_revoked"`
+		AccessEnded     bool `json:"access_ended"`
+		TokensRevoked   *int `json:"tokens_revoked"`
+		PasswordChanged bool `json:"password_changed"`
 	} `json:"details"`
 }
 
@@ -114,6 +115,8 @@ func TestAdminActionsRevokeTokens(t *testing.T) {
 				closed(t, events)
 				if e := lastEnding(t, admin, ending.action); !e.Details.AccessEnded || e.Details.TokensRevoked == nil || *e.Details.TokensRevoked != 2 {
 					t.Errorf("recorded %+v", e.Details)
+				} else if e.Details.PasswordChanged != (ending.name == "password reset") {
+					t.Errorf("recorded password_changed %t", e.Details.PasswordChanged)
 				}
 				if ending.name == "disabling" {
 					admin.Put(http.StatusOK, "/api/v1/users/"+bob.ID, bobChange(nil), nil)
@@ -253,7 +256,7 @@ func TestEnablingRevokesTokens(t *testing.T) {
 
 	// The account is active now: saving it again keeps its new tokens.
 	fresh := s.WithToken(s.SignIn("bob", apptest.AdminPassword).Token("*:*"))
-	admin.Put(http.StatusOK, path, bobChange(nil), nil)
+	admin.Put(http.StatusOK, path, bobChange(map[string]any{"display_name": "Bob"}), nil)
 	fresh.Want(http.StatusOK, "GET", myPreferences, nil, nil)
 	if e := lastEnding(t, admin, "user.update"); e.Details.TokensRevoked != nil {
 		t.Errorf("recorded %+v", e.Details)

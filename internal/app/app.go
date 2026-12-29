@@ -105,8 +105,10 @@ type App struct {
 	handler    http.Handler
 	// addOperations is Options.addOperations.
 	addOperations func(*httpapi.Operations)
-	mgmt          http.Handler
-	listener      net.Listener
+	// addPermissions is Options.addPermissions.
+	addPermissions []identity.Permission
+	mgmt           http.Handler
+	listener       net.Listener
 }
 
 // Options tune New.
@@ -127,6 +129,8 @@ type Options struct {
 	wrapUsers func(*identity.Store) webapi.UserStore
 	// addOperations declares more of the API after the modules', for tests.
 	addOperations func(*httpapi.Operations)
+	// addPermissions gives roles more than the modules do, for tests.
+	addPermissions []identity.Permission
 }
 
 // New opens the database and wires every service. Close releases it.
@@ -142,7 +146,8 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &App{Store: st, cfg: cfg, log: o.Log, listener: o.Listener, recheck: o.StreamRecheck, addOperations: o.addOperations}
+	a := &App{Store: st, cfg: cfg, log: o.Log, listener: o.Listener, recheck: o.StreamRecheck,
+		addOperations: o.addOperations, addPermissions: o.addPermissions}
 	if err := a.wire(ctx, o); err != nil {
 		return nil, errors.Join(err, st.Close())
 	}
@@ -222,7 +227,7 @@ func collect[T any](list []modules.Module, of func(modules.Module) []T) []T {
 }
 
 func (a *App) permissions() []identity.Permission {
-	return collect(a.modules, func(m modules.Module) []identity.Permission { return m.Permissions })
+	return append(collect(a.modules, func(m modules.Module) []identity.Permission { return m.Permissions }), a.addPermissions...)
 }
 
 func (a *App) wireAuth(ctx context.Context, o Options) error {
@@ -256,7 +261,14 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 		return err
 	}
 	a.engine, a.rolePermissions = engine, engine.RolePermissions
-	a.Users = identity.NewUsers(users, hasher, a.sessions, tokens, engine)
+	// First, because its errors name the setting that is wrong.
+	sso, err := a.ssoOptions(o.OIDC)
+	if err != nil {
+		return err
+	}
+	if a.Users, err = identity.NewUsers(users, hasher, a.sessions, tokens, engine); err != nil {
+		return err
+	}
 	if err := a.bootstrap(ctx); err != nil {
 		return err
 	}
@@ -266,10 +278,6 @@ func (a *App) wireAuth(ctx context.Context, o Options) error {
 		return err
 	}
 	recovery, err := a.Store.Keys.MAC(store.KeyRecovery, []byte("recovery-codes"))
-	if err != nil {
-		return err
-	}
-	sso, err := a.ssoOptions(o.OIDC)
 	if err != nil {
 		return err
 	}

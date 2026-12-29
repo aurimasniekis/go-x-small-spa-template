@@ -16,6 +16,7 @@ import (
 	"time"
 	_ "time/tzdata" // zone names work without the system's zoneinfo (distroless images)
 
+	"github.com/aurimasniekis/go-x/apperr"
 	"github.com/aurimasniekis/go-x/auth/rbac"
 	"github.com/aurimasniekis/go-x/buildinfo"
 	"github.com/aurimasniekis/go-x/cli"
@@ -141,6 +142,11 @@ func createAdmin(ctx context.Context, args []string, stdout, stderr io.Writer) e
 		return errors.New("no password given")
 	}
 	u, err := a.Users.Create(store.System(ctx, "cli"), identity.UserInput{Username: *username, Roles: []rbac.Role{identity.RoleAdmin}, Password: pw})
+	var taken *apperr.Error
+	if errors.As(err, &taken) && taken.Code == apperr.CodeAlreadyExists {
+		// Without the cause, which says the same in the library's words.
+		return errors.New(taken.Message)
+	}
 	if err != nil {
 		return err
 	}

@@ -364,7 +364,8 @@ func TestTokensFromBefore(t *testing.T) {
 
 // template:end
 
-// A name of one letter stays valid: it can be added and saved again.
+// A name of one letter that is there already can be saved again. A new one needs
+// two characters.
 func TestOneLetterName(t *testing.T) {
 	t.Parallel()
 	s, _ := openAccounts(t)
@@ -374,8 +375,13 @@ func TestOneLetterName(t *testing.T) {
 	if saved.Username != "q" || saved.DisplayName != "Q. Example" {
 		t.Errorf("saved %+v", saved)
 	}
-	admin.Want(http.StatusCreated, "POST", "/api/v1/users", newUser("z", "viewer"), nil)
-	s.SignIn("z", apptest.AdminPassword)
+	admin.Put(http.StatusOK, "/api/v1/users/"+qUserID, map[string]any{"username": " Q ", "display_name": "Q.", "roles": []string{"viewer"}}, &saved)
+	if saved.Username != "q" || saved.DisplayName != "Q." {
+		t.Errorf("saved %+v", saved)
+	}
+	s.SignIn("q", apptest.AdminPassword)
+	fieldRefused(t, admin, newUser("z", "viewer"), "username")
+	admin.Put(http.StatusUnprocessableEntity, "/api/v1/users/"+qUserID, map[string]any{"username": "z", "roles": []string{"viewer"}}, nil)
 }
 
 func TestAccountCreatedDisabled(t *testing.T) {

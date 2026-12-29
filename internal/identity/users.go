@@ -2,10 +2,7 @@ package identity
 
 import (
 	"context"
-	"database/sql"
 	"errors"
-	"regexp"
-	"slices"
 	"strings"
 	"time"
 
@@ -13,19 +10,20 @@ import (
 	"github.com/aurimasniekis/go-x/auth/password"
 	"github.com/aurimasniekis/go-x/auth/rbac"
 	"github.com/aurimasniekis/go-x/auth/session"
+	"github.com/aurimasniekis/go-x/auth/sqlusers"
 	"github.com/aurimasniekis/go-x/auth/token"
 	"github.com/aurimasniekis/go-x/auth/webapi"
 	"github.com/aurimasniekis/go-x/sqlitedb"
-	"github.com/aurimasniekis/go-x/ulid"
 
 	"github.com/aurimasniekis/go-x-small-spa-template/internal/store"
 )
 
 // User is an account as administrators see it.
 type User struct {
-	ID               string      `json:"id"`
-	Username         string      `json:"username"`
-	DisplayName      string      `json:"display_name"`
+	ID          string `json:"id"`
+	Username    string `json:"username"`
+	DisplayName string `json:"display_name"`
+	// Roles are those given to the account itself, not what a group adds.
 	Roles            []rbac.Role `json:"roles"`
 	Disabled         bool        `json:"disabled"`
 	HasPassword      bool        `json:"has_password"`
@@ -34,27 +32,20 @@ type User struct {
 	UpdatedAt        time.Time   `json:"updated_at"`
 }
 
-var usernameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-
-// NormalizeUsername returns the stored form of a username.
-func NormalizeUsername(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
-
-// ValidUsername checks a normalized username.
-func ValidUsername(s string) error {
-	if !usernameRE.MatchString(s) {
-		return errors.New("must be 1 to 64 characters of a-z, 0-9, dot, dash and underscore, starting with a letter or digit")
-	}
-	return nil
+func userOf(a sqlusers.Account) User {
+	return User{ID: a.ID, Username: a.Username, DisplayName: a.DisplayName, Roles: a.Roles, Disabled: a.Disabled,
+		HasPassword: a.HasPassword, TwoFactorEnabled: a.TwoFactor, CreatedAt: a.CreatedAt, UpdatedAt: a.UpdatedAt}
 }
 
-// Users manages accounts. Sign-in itself is go-x auth/webapi.
+// Users manages accounts with the rules of go-x auth/sqlusers. Added here are
+// the confirmation of an operation's caller, entity tags, and errors that name
+// the field of the form. Store records the changes. Sign-in itself is go-x
+// auth/webapi.
 type Users struct {
-	store    *Store
-	hasher   *password.Hasher
-	sessions *session.Manager
-	tokens   *token.Manager[webapi.TokenScope]
-	engine   *rbac.Engine
-	ended    AccountEnded
+	store   *Store
+	service *sqlusers.Service
+	ended   AccountEnded
+	turns   accountLocks
 }
 
 // AccountEnded stops what goes on in the name of an account, in the transaction
@@ -65,88 +56,88 @@ type AccountEnded func(ctx context.Context, tx *sqlitedb.Tx, id string, deleted 
 // Call it before the server starts.
 func (s *Users) OnAccountEnd(f AccountEnded) { s.ended = f }
 
-// NewUsers returns the account service.
-func NewUsers(st *Store, h *password.Hasher, s *session.Manager, t *token.Manager[webapi.TokenScope], e *rbac.Engine) *Users {
-	return &Users{store: st, hasher: h, sessions: s, tokens: t, engine: e}
+// NewUsers returns the account service. Whoever holds a role that may manage
+// users can use it. Only administrators can change administrators or make
+// somebody one.
+func NewUsers(st *Store, h *password.Hasher, sm *session.Manager, t *token.Manager[webapi.TokenScope], e *rbac.Engine) (*Users, error) {
+	s := &Users{store: st}
+	p := sqlusers.Policy{Admin: RoleAdmin, Default: st.jitRole, Domain: Domain}
+	for _, r := range roles {
+		p.Roles = append(p.Roles, r.ID)
+		if r.ID != RoleAdmin && rbac.Covers(e.RolePermissions(r.ID), []rbac.Permission{UsersManage}) {
+			p.Managers = append(p.Managers, r.ID)
+		}
+	}
+	var err error
+	s.service, err = sqlusers.NewService(st.Store, p, sqlusers.WithHasher(h), sqlusers.WithRBAC(e),
+		sqlusers.WithSessions(sm), sqlusers.WithTokens(t), sqlusers.WithRevoke(s.end), sqlusers.WithConfirm(s.confirm))
+	return s, err
 }
 
-const userColumns = `u.id, u.username, u.display_name, u.disabled_at <> 0, u.password_hash <> '', u.totp_enabled, u.created_at, u.updated_at,
-	coalesce((SELECT group_concat(role, ',' ORDER BY role) FROM user_roles WHERE user_id = u.id), '')`
-
-func scanUser(scan func(...any) error) (User, error) {
-	var u User
-	var roles string
-	var created, updated int64
-	if err := scan(&u.ID, &u.Username, &u.DisplayName, &u.Disabled, &u.HasPassword, &u.TwoFactorEnabled, &created, &updated, &roles); err != nil {
-		return u, err
+// end is called whenever the access of an account ends, also by a new password
+// or a two-factor reset, which leave alone what goes on in its name.
+func (s *Users) end(ctx context.Context, tx *sqlitedb.Tx, id, reason string) error {
+	deleted := reason == "account_deleted"
+	if s.ended == nil || !deleted && reason != "account_disabled" {
+		return nil
 	}
-	u.CreatedAt, u.UpdatedAt, u.Roles = sqlitedb.FromMillis(created), sqlitedb.FromMillis(updated), []rbac.Role{}
-	for _, r := range strings.FieldsFunc(roles, func(r rune) bool { return r == ',' }) {
-		u.Roles = append(u.Roles, rbac.Role(r))
-	}
-	return u, nil
+	return s.ended(ctx, tx, id, deleted)
 }
+
+// listPage is the largest page go-x reads.
+const listPage = 1000
 
 // List returns every user, by name.
 func (s *Users) List(ctx context.Context) ([]User, error) {
-	rows, err := s.store.db.Read().QueryContext(ctx, `SELECT `+userColumns+` FROM users u ORDER BY u.username`)
-	return store.Collect(rows, err, func(r *sql.Rows) (User, error) { return scanUser(r.Scan) })
+	out := []User{}
+	for after := ""; ; {
+		page, err := s.service.List(ctx, sqlusers.Filter{After: after, Limit: listPage})
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range page {
+			out = append(out, userOf(a))
+			after = a.Username
+		}
+		if len(page) < listPage {
+			return out, nil
+		}
+	}
 }
 
 // Get returns one user.
 func (s *Users) Get(ctx context.Context, id string) (User, error) {
-	return getUser(ctx, s.store.db.Read(), id)
-}
-
-// RolesNow returns the roles an account holds as they are stored: none while it
-// is disabled, or when it does not exist. An open change stream follows them by
-// the "user" entries of the change feed, so whatever changes the roles or the
-// state of an existing account records one in the same transaction.
-func (s *Users) RolesNow(ctx context.Context, id string) ([]rbac.Role, error) {
-	rows, err := s.store.db.Read().QueryContext(ctx, `SELECT r.role FROM user_roles r JOIN users u ON u.id = r.user_id
-		WHERE u.id = ? AND u.disabled_at = 0`, id)
-	return store.Collect(rows, err, func(r *sql.Rows) (role rbac.Role, err error) {
-		err = r.Scan(&role)
-		return role, err
-	})
-}
-
-// RolesTx returns the roles an account holds as tx reads them, and whether it
-// exists and is enabled.
-func RolesTx(ctx context.Context, tx *sqlitedb.Tx, id string) (roles []rbac.Role, enabled bool, err error) {
-	var n int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users WHERE id = ? AND disabled_at = 0`, id).Scan(&n); err != nil || n == 0 {
-		return nil, false, err
-	}
-	rows, err := tx.QueryContext(ctx, `SELECT role FROM user_roles WHERE user_id = ?`, id)
-	roles, err = store.Collect(rows, err, func(r *sql.Rows) (role rbac.Role, err error) {
-		err = r.Scan(&role)
-		return role, err
-	})
-	return roles, true, err
-}
-
-type querier interface {
-	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
-}
-
-func getUser(ctx context.Context, q querier, id string) (User, error) {
-	u, err := scanUser(q.QueryRowContext(ctx, `SELECT `+userColumns+` FROM users u WHERE u.id = ?`, id).Scan)
-	if errors.Is(err, sql.ErrNoRows) {
-		return u, apperr.New(apperr.CodeNotFound, "no such user")
-	}
-	return u, err
+	a, err := s.service.Get(ctx, id)
+	return userOf(a), explain(err, UserInput{})
 }
 
 // Any reports whether an account exists.
-func (s *Users) Any(ctx context.Context) (bool, error) {
-	return anyUser(ctx, s.store.db.Read())
+func (s *Users) Any(ctx context.Context) (bool, error) { return s.service.HasUsers(ctx) }
+
+// RolesNow returns the roles an account holds as they are stored, those of its
+// groups too: none while it is disabled, or when it does not exist. An open
+// change stream follows them by the "user" entries of the change feed, so
+// whatever changes the roles or the state of an existing account records one in
+// the same transaction.
+func (s *Users) RolesNow(ctx context.Context, id string) ([]rbac.Role, error) {
+	held, _, err := granted(s.service.Get(ctx, id))
+	return held, err
 }
 
-func anyUser(ctx context.Context, q querier) (bool, error) {
-	var n int
-	err := q.QueryRowContext(ctx, `SELECT count(*) FROM (SELECT 1 FROM users LIMIT 1)`).Scan(&n)
-	return n > 0, err
+// RolesTx is RolesNow as tx reads them. It also returns whether the account
+// exists and is enabled.
+func (s *Users) RolesTx(ctx context.Context, tx *sqlitedb.Tx, id string) (held []rbac.Role, enabled bool, err error) {
+	return granted(s.service.GetTx(ctx, tx, id))
+}
+
+func granted(a sqlusers.Account, err error) ([]rbac.Role, bool, error) {
+	if errors.Is(err, sqlusers.ErrNotFound) {
+		return nil, false, nil
+	}
+	if err != nil || a.Disabled {
+		return nil, false, err
+	}
+	return a.EffectiveRoles, true, nil
 }
 
 // UserInput is what an administrator sets on an account.
@@ -159,278 +150,211 @@ type UserInput struct {
 	Password string
 }
 
-func (s *Users) check(ctx context.Context, in *UserInput) (hash string, err error) {
-	var v apperr.Validation
-	in.Username, in.DisplayName = NormalizeUsername(in.Username), strings.TrimSpace(in.DisplayName)
-	if err := ValidUsername(in.Username); err != nil {
-		v.Add("username", "%s", err.Error())
-	}
-	v.Check(len(in.DisplayName) <= 200, "display_name", "must be at most 200 bytes")
-	slices.Sort(in.Roles)
-	in.Roles = slices.Compact(in.Roles)
-	for _, r := range in.Roles {
-		v.Check(ValidRole(r), "roles", "unknown role %q", r)
-	}
-	if in.Password != "" {
-		var short *password.TooShortError
-		var long *password.TooLongError
-		switch hash, err = s.hasher.Hash(ctx, in.Password); {
-		case errors.As(err, &short), errors.As(err, &long):
-			v.Add("password", "%s", err.Error())
-		case err != nil:
-			return "", err
-		}
-	}
-	return hash, v.Err()
-}
-
-func insertUser(ctx context.Context, tx *sqlitedb.Tx, u *User, hash string) error {
-	id, err := ulid.NewPrefixed("usr")
-	if err != nil {
-		return err
-	}
-	now := tx.NowMillis()
-	u.ID = id
-	if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, username, display_name, password_hash, disabled_at, created_at, updated_at)
-		VALUES (?, ?, ?, ?, iif(?, ?, 0), ?, ?)`, id, u.Username, u.DisplayName, hash, u.Disabled, now, now, now); err != nil {
-		if sqlitedb.IsConstraint(err) {
-			return apperr.New(apperr.CodeAlreadyExists, "a user named %q exists", u.Username)
-		}
-		return err
-	}
-	return setRoles(ctx, tx, id, u.Roles)
-}
-
-func setRoles(ctx context.Context, tx *sqlitedb.Tx, id string, roles []rbac.Role) error {
-	if _, err := tx.ExecContext(ctx, `DELETE FROM user_roles WHERE user_id = ?`, id); err != nil {
-		return err
-	}
-	for _, r := range roles {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO user_roles (user_id, role) VALUES (?, ?)`, id, string(r)); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// keepAdmin fails when no enabled administrator would be left.
-func keepAdmin(ctx context.Context, tx *sqlitedb.Tx) error {
-	var n int
-	err := tx.QueryRowContext(ctx, `SELECT count(*) FROM users u JOIN user_roles r ON r.user_id = u.id
-		WHERE u.disabled_at = 0 AND r.role = ?`, string(RoleAdmin)).Scan(&n)
-	if err == nil && n == 0 {
-		return apperr.New(apperr.CodeConflict, "this is the last enabled administrator")
-	}
-	return err
-}
-
-func (s *Users) record(ctx context.Context, tx *sqlitedb.Tx, action string, u User, details map[string]any) error {
-	return s.store.db.Record(ctx, tx, store.Change{Kind: "user", Action: action, ID: u.ID, Name: u.Username, Details: details,
-		Event: map[string]any{"id": u.ID, "username": u.Username, "roles": u.Roles, "disabled": u.Disabled}})
-}
-
-// reload puts the stored roles in force for requests, once a change to them is
-// committed: a caller that has hung up by then must not leave the old ones.
-func (s *Users) reload(ctx context.Context) error {
-	return s.engine.Reload(context.WithoutCancel(ctx))
-}
-
 // ErrSetUp is returned by CreateFirst when an account exists.
 var ErrSetUp = apperr.New(apperr.CodeNotFound, "the server is already set up")
 
-// Create adds an account.
+// Create adds an account. One that is disabled can never sign in before it is
+// enabled.
 func (s *Users) Create(ctx context.Context, in UserInput) (User, error) {
-	return s.create(ctx, in, nil)
+	var made sqlusers.Account
+	err := s.write(ctx, sqlusers.OpCreate, in, nil, func(ctx context.Context) (err error) {
+		made, err = s.service.Create(ctx, sqlusers.NewAccount{Username: in.Username, DisplayName: in.DisplayName,
+			Roles: in.Roles, Password: in.Password, Disabled: in.Disabled})
+		return err
+	})
+	return userOf(made), err
 }
 
 // CreateFirst adds the first administrator, or fails with ErrSetUp when any
 // account exists. The check and the insert are one write transaction, so of
 // two callers only one succeeds.
 func (s *Users) CreateFirst(ctx context.Context, in UserInput) (User, error) {
-	if in.Password == "" {
-		var v apperr.Validation
-		v.Add("password", "must not be empty")
-		return User{}, v.Err()
-	}
-	in.Roles, in.Disabled = []rbac.Role{RoleAdmin}, false
-	// The check below is its own: whoever asks, no account may exist.
-	return s.create(store.Unconfirmed(ctx), in, func(tx *sqlitedb.Tx) error {
-		any, err := anyUser(ctx, tx)
-		if err == nil && any {
-			return ErrSetUp
-		}
+	var made sqlusers.Account
+	// The check of go-x is enough: whoever asks, no account may exist.
+	err := s.write(store.Unconfirmed(ctx), sqlusers.OpCreateFirst, in, nil, func(ctx context.Context) (err error) {
+		made, err = s.service.CreateFirst(ctx, sqlusers.NewAccount{Username: in.Username, DisplayName: in.DisplayName, Password: in.Password})
 		return err
 	})
+	return userOf(made), err
 }
 
-func (s *Users) create(ctx context.Context, in UserInput, allowed func(*sqlitedb.Tx) error) (User, error) {
-	hash, err := s.check(ctx, &in)
-	if err != nil {
-		return User{}, err
-	}
-	var u User
-	err = s.store.db.Tx(ctx, "user.create", func(tx *sqlitedb.Tx) error {
-		if allowed != nil {
-			if err := allowed(tx); err != nil {
-				return err
-			}
-		}
-		n := User{Username: in.Username, DisplayName: in.DisplayName, Roles: in.Roles, Disabled: in.Disabled}
-		if err := insertUser(ctx, tx, &n, hash); err != nil {
-			return err
-		}
-		if u, err = getUser(ctx, tx, n.ID); err != nil {
-			return err
-		}
-		return s.record(ctx, tx, "create", u, map[string]any{"roles": u.Roles})
-	})
-	if err != nil {
-		return User{}, err
-	}
-	return u, s.reload(ctx)
-}
-
-// Update replaces what an administrator controls on an account. A new
-// password or disabling the account ends its sessions and revokes its API
-// tokens. Enabling it revokes the tokens it still holds.
+// Update replaces what an administrator controls on an account. match gets the
+// account as the transaction of the change reads it, and refuses a change that
+// is based on another state. A new password or disabling the account ends its
+// sessions and revokes its API tokens. Enabling it revokes the tokens it still
+// holds. An update that changes nothing is not recorded.
 func (s *Users) Update(ctx context.Context, id string, in UserInput, match func(User) error) (User, error) {
-	hash, err := s.check(ctx, &in)
-	if err != nil {
-		return User{}, err
-	}
-	var u User
-	err = s.store.db.Tx(ctx, "user.update", func(tx *sqlitedb.Tx) error {
-		cur, err := getUser(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if err := match(cur); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET username = ?1, display_name = ?2, updated_at = ?4, version = version + 1,
-			disabled_at = CASE WHEN NOT ?3 THEN 0 WHEN disabled_at = 0 THEN ?4 ELSE disabled_at END,
-			password_hash = CASE WHEN ?5 <> '' THEN ?5 ELSE password_hash END WHERE id = ?6`,
-			in.Username, in.DisplayName, in.Disabled, tx.NowMillis(), hash, id); err != nil {
-			if sqlitedb.IsConstraint(err) {
-				return apperr.New(apperr.CodeAlreadyExists, "a user named %q exists", in.Username)
+	var saved sqlusers.Account
+	err := s.write(ctx, sqlusers.OpUpdate, in, match, func(ctx context.Context) error {
+		return s.withVersion(ctx, id, func(cur sqlusers.Account) (err error) {
+			name := in.Username
+			if fold(name) == cur.Username {
+				// A name that is kept does not have to be valid for a new account.
+				name = cur.Username
 			}
-			return err
-		}
-		if err := setRoles(ctx, tx, id, in.Roles); err != nil {
-			return err
-		}
-		if err := keepAdmin(ctx, tx); err != nil {
-			return err
-		}
-		if hash != "" || in.Disabled {
-			if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "changed by an administrator"); err != nil {
-				return err
+			change := sqlusers.Change{Username: &name, DisplayName: &in.DisplayName, Roles: &in.Roles, Disabled: &in.Disabled}
+			if in.Password != "" {
+				change.Password, change.EndAccess = &in.Password, true
 			}
-		}
-		// Only when it becomes disabled, as for its tokens below: what a person
-		// turned on again since is not turned off by another change.
-		if in.Disabled && !cur.Disabled && s.ended != nil {
-			if err := s.ended(ctx, tx, id, false); err != nil {
-				return err
-			}
-		}
-		if u, err = getUser(ctx, tx, id); err != nil {
+			saved, err = s.service.Update(ctx, id, change, cur.Version)
 			return err
-		}
-		details := map[string]any{"roles": u.Roles, "disabled": u.Disabled, "password_changed": hash != ""}
-		switch {
-		// Only when the account becomes disabled: a later change of a disabled
-		// account is not another end of its access.
-		case hash != "" || in.Disabled && !cur.Disabled:
-			if err := s.endTokens(ctx, tx, id, details); err != nil {
-				return err
-			}
-		// A disabled account can still hold tokens that nothing revoked. They
-		// must not start to work again.
-		case cur.Disabled && !in.Disabled:
-			n, err := s.tokens.RevokeOwnerTx(ctx, tx, id)
-			if err != nil {
-				return err
-			}
-			details["tokens_revoked"] = n
-		}
-		return s.record(ctx, tx, "update", u, details)
+		})
 	})
-	if err != nil {
-		return User{}, err
-	}
-	return u, s.reload(ctx)
-}
-
-// endTokens revokes the account's API tokens, which nothing undoes, in the
-// transaction of the change that ends its access, and says so in the details of
-// the audit entry.
-func (s *Users) endTokens(ctx context.Context, tx *sqlitedb.Tx, id string, details map[string]any) error {
-	n, err := s.tokens.RevokeOwnerTx(ctx, tx, id)
-	details["access_ended"], details["tokens_revoked"] = true, n
-	return err
+	return userOf(saved), err
 }
 
 // ResetTwoFactor turns a user's second factor off, for a lost device, and ends
 // their sessions and API tokens, so that whoever else acts as them does not
 // stay.
 func (s *Users) ResetTwoFactor(ctx context.Context, id string) error {
-	// One transaction, as a password reset is: no reset is kept when the
-	// sessions or tokens cannot be ended. webapi.UserStore allows that because
-	// they are in the same database and SQLite's writers take turns.
-	return s.store.db.Tx(ctx, "user.reset_two_factor", func(tx *sqlitedb.Tx) error {
-		u, err := getUser(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `UPDATE users SET totp_enabled = 0, totp_secret = NULL, totp_last_step = 0,
-			version = version + 1 WHERE id = ?`, id); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM user_recovery_codes WHERE user_id = ?`, id); err != nil {
-			return err
-		}
-		if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "changed by an administrator"); err != nil {
-			return err
-		}
-		details := map[string]any{}
-		if err := s.endTokens(ctx, tx, id, details); err != nil {
-			return err
-		}
-		return s.record(ctx, tx, "reset_two_factor", u, details)
+	return s.write(ctx, sqlusers.OpResetTwoFactor, UserInput{}, nil, func(ctx context.Context) error {
+		_, err := s.service.ResetTwoFactor(ctx, id, sqlusers.WithEndAccess())
+		return err
 	})
 }
 
 // Delete removes an account, its sessions and its API tokens.
 func (s *Users) Delete(ctx context.Context, id string) error {
-	err := s.store.db.Tx(ctx, "user.delete", func(tx *sqlitedb.Tx) error {
-		u, err := getUser(ctx, tx, id)
-		if err != nil {
-			return err
-		}
-		if _, err := s.sessions.RevokeUserTx(ctx, tx, id, "", "account deleted"); err != nil {
-			return err
-		}
-		details := map[string]any{}
-		if err := s.endTokens(ctx, tx, id, details); err != nil {
-			return err
-		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM users WHERE id = ?`, id); err != nil {
-			return err
-		}
-		if err := keepAdmin(ctx, tx); err != nil {
-			return err
-		}
-		// Before the event of the deletion, so that they do not get it.
-		if s.ended != nil {
-			if err := s.ended(ctx, tx, id, true); err != nil {
-				return err
-			}
-		}
-		return s.record(ctx, tx, "delete", u, details)
+	return s.write(ctx, sqlusers.OpDelete, UserInput{}, nil, func(ctx context.Context) error {
+		return s.withVersion(ctx, id, func(cur sqlusers.Account) error { return s.service.Delete(ctx, id, cur.Version) })
 	})
+}
+
+// attempt is one call of write, for confirm.
+type attempt struct {
+	match func(User) error
+	// confirmed is set when the caller may make the change.
+	confirmed bool
+}
+
+type attemptKey struct{}
+
+// write calls do, which makes one change through the service, and turns its
+// errors into those of the server. A refusal of the caller is recorded.
+func (s *Users) write(ctx context.Context, op sqlusers.Op, in UserInput, match func(User) error, do func(context.Context) error) error {
+	a := &attempt{match: match}
+	// go-x looks at the roles of the caller, not at what an API token is limited
+	// to, so the permission is asked for here, whatever the operation requires.
+	ctx = context.WithValue(store.Require(ctx, UsersManage), attemptKey{}, a)
+	err := do(ctx)
+	switch {
+	case errors.Is(err, webapi.ErrSessionEnded):
+		err = store.ErrAccessEnded
+	case errors.Is(err, sqlusers.ErrNotAdmin) && !a.confirmed:
+		// Refused before the transaction, to spare the hash of a password. Ask
+		// again for the reason, which the answer and the audit log give.
+		if why := s.store.db.ReadTx(ctx, action(op), func(tx *sqlitedb.Tx) error { return s.ask(ctx, tx, op) }); why != nil {
+			err = why
+		}
+	}
+	s.store.db.Refused(ctx, action(op), err)
+	return explain(err, in)
+}
+
+// action is the name of a change in the audit log, such as user.create.
+func action(op sqlusers.Op) string { return "user." + string(op) }
+
+// ask confirms the caller of ctx in tx.
+func (s *Users) ask(ctx context.Context, tx *sqlitedb.Tx, op sqlusers.Op) error {
+	check, err := s.store.db.Confirmation(ctx, action(op))
+	if err != nil || check == nil {
+		return err
+	}
+	return check(ctx, tx)
+}
+
+// confirm comes first in the transaction of every change.
+func (s *Users) confirm(ctx context.Context, tx *sqlitedb.Tx, w sqlusers.Write) error {
+	if err := s.ask(ctx, tx, w.Op); err != nil {
+		return err
+	}
+	a, ok := ctx.Value(attemptKey{}).(*attempt)
+	if !ok {
+		return nil
+	}
+	a.confirmed = true
+	if a.match == nil {
+		return nil
+	}
+	cur, err := s.service.GetTx(ctx, tx, w.TargetID)
 	if err != nil {
 		return err
 	}
-	return s.reload(ctx)
+	return a.match(userOf(cur))
+}
+
+// versionTries is how often withVersion starts again. Only changes made
+// elsewhere get in between, such as users changing their own password, so it is
+// not reached.
+const versionTries = 100
+
+// withVersion calls change with the account as it is now. go-x takes a change
+// only with the current version. Whether the caller has seen that version is for
+// match to say, in the transaction, so one that rose since is read again.
+//
+// The changes made here take turns by account: saves at the same time would
+// otherwise pass each other again and again, hashing the password every time.
+// Never call it inside a write transaction, which the holder of a turn may be
+// waiting for.
+func (s *Users) withVersion(ctx context.Context, id string, change func(sqlusers.Account) error) error {
+	unlock, err := s.turns.lock(ctx, id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	for try := 1; ; try++ {
+		cur, err := s.service.Get(ctx, id)
+		// That there is no such account is said by the change, once it has
+		// confirmed the caller.
+		if err != nil && !errors.Is(err, sqlusers.ErrNotFound) {
+			return err
+		}
+		if err = change(cur); try == versionTries || !errors.Is(err, sqlusers.ErrVersion) {
+			return err
+		}
+	}
+}
+
+// fold returns the form in which usernames are stored.
+func fold(username string) string { return strings.ToLower(strings.TrimSpace(username)) }
+
+// explain returns the errors of go-x that a person can do something about in the
+// words of the interface, and names the field of in that is wrong.
+func explain(err error, in UserInput) error {
+	var v apperr.Validation
+	var short *password.TooShortError
+	var long *password.TooLongError
+	switch {
+	case errors.Is(err, sqlusers.ErrInvalidUsername):
+		v.Add("username", "must be 2 to 64 characters of a-z, 0-9, dot, dash and underscore")
+	case errors.Is(err, sqlusers.ErrInvalidDisplayName):
+		v.Add("display_name", "must be at most 200 characters")
+	case errors.Is(err, sqlusers.ErrUnknownRole):
+		for _, r := range in.Roles {
+			v.Check(ValidRole(r), "roles", "unknown role %q", r)
+		}
+	case errors.As(err, &short):
+		v.Add("password", "%s", short.Error())
+	case errors.As(err, &long):
+		v.Add("password", "%s", long.Error())
+	case errors.Is(err, password.ErrInvalidCharacters):
+		v.Add("password", "has a character that cannot be used in a password")
+	case errors.Is(err, sqlusers.ErrPasswordRequired):
+		v.Add("password", "must not be empty")
+	case errors.Is(err, sqlusers.ErrUsernameTaken):
+		return apperr.Wrap(apperr.CodeAlreadyExists, err, "a user named %q exists", fold(in.Username))
+	case errors.Is(err, sqlusers.ErrNotFound):
+		return apperr.Wrap(apperr.CodeNotFound, err, "no such user")
+	case errors.Is(err, sqlusers.ErrOwnRole):
+		return apperr.Wrap(apperr.CodeForbidden, err, "you cannot change your own roles; ask another administrator to do it")
+	case errors.Is(err, sqlusers.ErrLastAdmin):
+		return apperr.Wrap(apperr.CodeConflict, err, "this is the last administrator who can sign in; make another user an administrator first")
+	case errors.Is(err, sqlusers.ErrVersion):
+		return apperr.Wrap(apperr.CodeConflict, err, "the user is being changed by others; try again")
+	case errors.Is(err, sqlusers.ErrUsersExist):
+		return ErrSetUp
+	default:
+		return err
+	}
+	return v.Err()
 }
