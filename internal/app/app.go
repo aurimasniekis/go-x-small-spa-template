@@ -172,9 +172,11 @@ func masterKey(cfg config.Config, log *slog.Logger) (keyring.KeyWrapper, error) 
 }
 
 func (a *App) wire(ctx context.Context, o Options) error {
-	// stops_webhooks is no module: it tells the interface that disabling or
-	// deleting an account turns off the webhooks it added.
-	a.modules, a.features = []modules.Module{a.core()}, map[string]bool{"stops_webhooks": true}
+	// The first two are no modules: they tell the interface what happens to an
+	// account that loses access, so that it says so before. Disabling, a new
+	// password and a two-factor reset revoke API tokens for good, and disabling
+	// or deleting turns off the webhooks the account added.
+	a.modules, a.features = []modules.Module{a.core()}, map[string]bool{"keeps_api_tokens": false, "stops_webhooks": true}
 	for _, m := range a.optional() {
 		if a.features[m.id] = m.on; m.on {
 			a.modules = append(a.modules, m.build())

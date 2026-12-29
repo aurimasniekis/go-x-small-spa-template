@@ -678,7 +678,7 @@ components:
         features:
           additionalProperties:
             type: boolean
-          description: "Every optional module, and whether it is on; stops_webhooks: disabling or deleting an account turns off the webhooks it added"
+          description: "Every optional module, and whether it is on; keeps_api_tokens: false, as disabling an account, a new password and a two-factor reset revoke its API tokens for good; stops_webhooks: disabling or deleting an account turns off the webhooks it added"
           type: object
         name:
           description: Name of this installation

@@ -1524,7 +1524,7 @@ export interface components {
             older_than_days: number;
         };
         HttpapiFeatures: {
-            /** @description Every optional module, and whether it is on; stops_webhooks: disabling or deleting an account turns off the webhooks it added */
+            /** @description Every optional module, and whether it is on; keeps_api_tokens: false, as disabling an account, a new password and a two-factor reset revoke its API tokens for good; stops_webhooks: disabling or deleting an account turns off the webhooks it added */
             features: {
                 [key: string]: boolean;
             };

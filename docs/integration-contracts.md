@@ -147,7 +147,10 @@ has `disabled_reason`:
 A webhook that a person had turned off keeps no reason. Enabling the account
 again turns nothing on: a person who may manage webhooks does that, which clears
 the reason. Losing the permission for webhooks, a password reset and a two-factor
-reset change nothing. `GET /features` has `stops_webhooks: true`.
+reset change nothing. `GET /features` has `stops_webhooks: true`, and
+`keeps_api_tokens: false` because [API tokens](#endpoints)
+are revoked for good. ts-x-ui says both before an account is disabled or
+changed.
 
 With Terraform, a webhook turned off like this shows as drift, and applying a
 configuration turns it on again unless it has `enabled = false`. Look at the plan.
