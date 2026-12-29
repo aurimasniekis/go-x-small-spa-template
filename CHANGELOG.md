@@ -15,8 +15,12 @@ First version.
   - Set `@aurimasniekis/ts-x-ui` to 0.6.0 in `web/package.json` and in
     `minimumReleaseAgeExclude` of `web/pnpm-workspace.yaml`, and install.
   - Add `"keeps_api_tokens": false` beside `"stops_webhooks": true` in
-    `internal/app/app.go`. Without it the page does not say that API tokens are
-    revoked.
+    `internal/app/app.go`. Without it the page says that API tokens work again
+    once the account is enabled.
+  - Give both facts to `AuthProvider` in `web/src/main.tsx` too, as
+    `features={{ keeps_api_tokens: false, stops_webhooks: true }}` from a
+    constant. Without it the page says the wrong thing when `GET /features`
+    fails. What is given there wins over the server, so change both together.
   - Take over `web/src/routes/_app.settings.users.tsx`, or keep of an own
     version only what the library does not say.
   - Read the changelog of ts-x-ui 0.6.0 for the rest. A message of its own for
@@ -35,7 +39,7 @@ First version.
   - If it disables or deletes accounts in code of its own, do it through
     `identity.Users`.
   - Take ts-x-ui 0.6.0 and its questions for disabling and deleting an account;
-    see below.
+    see its entry above.
 - **An account is not changed without its audit entry.** Takes go-x
   `auth/webapi` v0.9.0 with `WithStrictAudit`. A password change, two-factor
   changes, a used recovery code, linking and unlinking an identity, the account

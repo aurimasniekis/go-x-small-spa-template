@@ -331,6 +331,53 @@ test('before an account loses its access, the page says what ends', async ({ pag
   await picture(page, 'webhook-account-disabled')
 })
 
+test.describe('when the server does not say which features it has', () => {
+  test.use({ refusals: /status of (4\d\d|503)/ })
+
+  test('the page still says what an account loses', async ({ page }) => {
+    let asked = 0
+    await page.route('**/api/v1/features', (route) => {
+      asked++
+      return route.fulfill({ status: 503, contentType: 'application/problem+json', json: { status: 503, title: 'Service Unavailable' } })
+    })
+    await signIn(page)
+    const { request } = page.context()
+    const made = await request.post('/api/v1/users', { data: { username: 'uma', roles: ['admin'], password: 'a-third-password' }, headers: await csrf(page) })
+    expect(made.status(), await made.text()).toBe(201)
+
+    // Shown as having a second factor, so that the page offers to turn it off.
+    await page.route(/\/api\/v1\/users$/, async (route) => {
+      const list = (await (await route.fetch()).json()) as { items: { username: string; two_factor_enabled: boolean }[] }
+      for (const u of list.items) if (u.username === 'uma') u.two_factor_enabled = true
+      await route.fulfill({ json: list })
+    })
+    await page.goto('/settings/users')
+    const row = page.getByRole('row', { name: /uma/ })
+    const actions = row.getByRole('button', { name: /Actions|More/ })
+
+    // The page waits until it has given up asking.
+    await row.getByRole('button', { name: 'uma', exact: true }).click({ timeout: 15_000 })
+    const edit = page.getByRole('dialog')
+    await expect(edit.getByText('A new password signs the user out everywhere and revokes their API tokens for good.')).toBeVisible()
+    await expect(edit.getByText('Turning this off revokes their API tokens for good and turns off the webhooks they added. Enabling the account brings back neither.')).toBeVisible()
+    await edit.getByRole('button', { name: 'Cancel' }).click()
+
+    const question = page.getByRole('alertdialog')
+    for (const [action, says] of [
+      ['Turn off two-factor', 'Their API tokens are revoked for good.'],
+      ['Delete', 'Their sessions and API tokens go with the account, and the webhooks they added are turned off.'],
+      ['Disable', 'They are signed out, their API tokens are revoked for good and the webhooks they added are turned off. Enabling the account again brings back neither.'],
+    ] as const) {
+      await actions.click()
+      await page.getByRole('menuitem', { name: action }).click()
+      await expect(question).toContainText(says)
+      await page.keyboard.press('Escape')
+      await expect(question).toBeHidden()
+    }
+    expect(asked, 'GET /features was asked and refused').toBeGreaterThan(0)
+  })
+})
+
 test.describe('a sign-out the server could not do', () => {
   test.use({ refusals: /status of (4\d\d|500)/ })
 
