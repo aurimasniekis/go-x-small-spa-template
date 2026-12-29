@@ -154,6 +154,8 @@ func (w *Webhooks) Retry(ctx context.Context, id string) (Delivery, error) {
 	w.expect(id, told)
 	defer w.forget(id, told)
 	err := w.st.Tx(ctx, "webhook.retry", func(tx *sqlitedb.Tx) error {
+		// A try that was rolled back may have seen the delivery on its way.
+		tried = 0
 		d, err := getDelivery(ctx, tx, id)
 		if err != nil {
 			return err
