@@ -61,6 +61,7 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args any) (answer st
 // The MCP server is the API: the token decides which tools exist and what
 // they may do, and writes are audited as the token's owner.
 func TestMCP(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	full := connect(t, s, admin.Token("*:*"))

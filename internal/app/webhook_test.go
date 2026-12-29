@@ -27,6 +27,7 @@ func allowLoopback(admin *apptest.Client, allowed bool) {
 }
 
 func TestWebhookFilters(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	hook := func(name string, filters ...string) map[string]any {
@@ -73,6 +74,7 @@ func TestWebhookFilters(t *testing.T) {
 }
 
 func TestWebhookTimeoutAndAttempts(t *testing.T) {
+	t.Parallel()
 	release := make(chan struct{})
 	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		select {
@@ -111,6 +113,7 @@ func TestWebhookTimeoutAndAttempts(t *testing.T) {
 
 // The network settings count when a delivery is sent, not when it was queued.
 func TestForbiddenAddressOfWaitingDelivery(t *testing.T) {
+	t.Parallel()
 	got := make(chan struct{}, 10)
 	target := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { got <- struct{}{} }))
 	defer target.Close()
@@ -136,6 +139,7 @@ func TestForbiddenAddressOfWaitingDelivery(t *testing.T) {
 
 // The limits of a new or changed webhook. What it already has is kept.
 func TestWebhookLimits(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	hook := func(url string, filters []string) map[string]any {
@@ -194,6 +198,7 @@ func TestWebhookLimits(t *testing.T) {
 
 // The pause before the next attempt doubles.
 func TestWebhookPauseGrows(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)
@@ -231,6 +236,7 @@ func TestWebhookPauseGrows(t *testing.T) {
 // What a delivery leaves behind: the webhook's state, the change feed, and an
 // error that does not show the URL.
 func TestWebhookAfterDelivery(t *testing.T) {
+	t.Parallel()
 	var fail atomic.Bool
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		if fail.Load() {
@@ -296,6 +302,7 @@ func TestWebhookAfterDelivery(t *testing.T) {
 
 // A receiver that has not answered yet does not hold up the others.
 func TestSlowReceiverDelaysNobody(t *testing.T) {
+	t.Parallel()
 	arrived, release := make(chan struct{}, 2), make(chan struct{})
 	// Each of the two answers only after both requests have arrived.
 	handler := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {

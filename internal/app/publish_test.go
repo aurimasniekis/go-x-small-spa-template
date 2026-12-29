@@ -29,6 +29,7 @@ type received struct {
 }
 
 func TestWebhooks(t *testing.T) {
+	t.Parallel()
 	var fail atomic.Bool
 	got := make(chan received, 20)
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -195,6 +196,7 @@ func natsServer(t *testing.T) (ns *server.Server, account nkeys.KeyPair) {
 }
 
 func TestPulse(t *testing.T) {
+	t.Parallel()
 	ns, account := natsServer(t)
 	url := ns.ClientURL()
 	s := apptest.New(t)

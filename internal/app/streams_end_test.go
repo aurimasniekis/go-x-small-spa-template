@@ -30,6 +30,7 @@ func (w endAfterChange) Write(b []byte) (int, error) {
 // A stream that has ended sends no more, also of the changes it has read
 // already.
 func TestEndedStreamSendsNoMore(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	token := issue(t, s.Admin(), "*", "*").Token
 	ctx := store.System(t.Context(), "test")

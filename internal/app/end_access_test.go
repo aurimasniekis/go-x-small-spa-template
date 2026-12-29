@@ -77,6 +77,7 @@ const myPreferences = "/api/v1/preferences"
 // What ends the access of an account revokes its API tokens and nobody
 // else's, ends the streams opened with them and says so in the audit log.
 func TestAdminActionsRevokeTokens(t *testing.T) {
+	t.Parallel()
 	const recheck = 50 * time.Millisecond
 	for _, ending := range lockOuts {
 		for _, secondFactor := range []bool{false, true} {
@@ -128,6 +129,7 @@ func TestAdminActionsRevokeTokens(t *testing.T) {
 
 // When the tokens cannot be revoked, nothing changes.
 func TestAdminActionsNeedTokensRevoked(t *testing.T) {
+	t.Parallel()
 	for _, ending := range lockOuts {
 		t.Run(ending.name, func(t *testing.T) {
 			s := apptest.New(t)
@@ -172,6 +174,7 @@ func TestAdminActionsNeedTokensRevoked(t *testing.T) {
 // Other changes of an account, and a password changed by its owner, leave its
 // tokens alone.
 func TestOtherChangesKeepTokens(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	var bob user
@@ -202,6 +205,7 @@ func TestOtherChangesKeepTokens(t *testing.T) {
 // A disabled account can hold tokens that nothing revoked. Enabling it revokes
 // them, in the same transaction, and only then.
 func TestEnablingRevokesTokens(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	var bob user
@@ -259,6 +263,7 @@ func TestEnablingRevokesTokens(t *testing.T) {
 // An administrator who ends their own access with their own token is answered
 // as usual, and the token is over.
 func TestAdminEndsOwnAccessWithToken(t *testing.T) {
+	t.Parallel()
 	for _, ending := range lockOuts {
 		t.Run(ending.name, func(t *testing.T) {
 			s := apptest.New(t)

@@ -27,6 +27,7 @@ func webhookTo(t *testing.T, admin *apptest.Client, url string, more map[string]
 // The answer says whether a delivery arrived: a redirect is not followed and
 // is no success.
 func TestDeliveryByAnswer(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { t.Error("a redirect was followed") }))
 	defer other.Close()
@@ -63,6 +64,7 @@ func TestDeliveryByAnswer(t *testing.T) {
 
 // The pause grows to six hours and no further.
 func TestWebhookPauseEnds(t *testing.T) {
+	t.Parallel()
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) }))
 	defer target.Close()
 	s := apptest.New(t)
@@ -86,6 +88,7 @@ func TestWebhookPauseEnds(t *testing.T) {
 // they forbid the address, and when they cannot be read, the attempt fails and
 // counts.
 func TestSettingsAtEveryAttempt(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		change func(*testing.T, *apptest.Server, *apptest.Client)
@@ -123,6 +126,7 @@ func TestSettingsAtEveryAttempt(t *testing.T) {
 // A webhook whose address the settings forbid by now can still be turned off
 // and renamed. Turning it on again needs an allowed address.
 func TestForbiddenWebhookCanBeTurnedOff(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	w := webhookTo(t, admin, "http://127.0.0.1:9", nil)
@@ -162,6 +166,7 @@ func TestWebhookTestStillWaiting(t *testing.T) {
 // "Send again" for a delivery that is on its way at that moment does not send
 // it twice: it returns how that attempt ends.
 func TestRetryWhileSending(t *testing.T) {
+	t.Parallel()
 	arrived, release := make(chan struct{}, 10), make(chan struct{})
 	var calls atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -198,6 +203,7 @@ func TestRetryWhileSending(t *testing.T) {
 
 // Sending again starts the count over also for one that is not given up yet.
 func TestRetryStartsOver(t *testing.T) {
+	t.Parallel()
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusInternalServerError) }))
 	defer target.Close()
 	s := apptest.New(t)
@@ -222,6 +228,7 @@ func TestRetryStartsOver(t *testing.T) {
 
 // The signing secret is in no column as it is.
 func TestStoredSecretIsSealed(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	allowLoopback(admin, true)

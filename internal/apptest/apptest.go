@@ -6,12 +6,17 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -48,8 +53,60 @@ type Server struct {
 	logs    buffer
 }
 
-// New starts a server on an empty data directory with every module on, but
-// without background work: see Server.Work. It stops with the test.
+// PasswordParams make password hashing cost next to nothing. A test signs in
+// again and again, and the race detector makes each real hash slow.
+func PasswordParams() *password.Params {
+	return &password.Params{Memory: 64, Time: 1, Threads: 1, KeyLen: 32, SaltLen: 16}
+}
+
+// emptyDatabase is the database of a server that has started once on nothing:
+// migrated, with no account and no key. Migrating is most of a start under the
+// race detector, so New begins each server with a copy of it.
+var emptyDatabase = sync.OnceValues(func() (_ []byte, err error) {
+	dir, err := os.MkdirTemp("", "apptest-")
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(dir)) }()
+	ctx := context.Background()
+	cfg := config.Config{
+		Data: config.Data{Dir: dir}, Features: config.AllFeatures(),
+		HTTP: config.HTTP{ExternalURL: "http://127.0.0.1"},
+	}
+	a, err := app.New(ctx, cfg, app.Options{Log: slog.New(slog.DiscardHandler), PasswordParams: PasswordParams()})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { err = errors.Join(err, a.Close()) }()
+	// Each server makes its own keys, under its own master key.
+	for _, q := range []string{"DELETE FROM keyring_keys", "DELETE FROM keyring_canary"} {
+		if _, err := a.Store.Write().ExecContext(ctx, q); err != nil {
+			return nil, err
+		}
+	}
+	copied := filepath.Join(dir, "copy.db")
+	if err := a.Store.Snapshot(ctx, copied); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(copied)
+})
+
+// seed puts the empty database where cfg has it, unless one is there already.
+func seed(cfg config.Config) error {
+	path := cfg.DatabasePath()
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	b, err := emptyDatabase()
+	if err != nil {
+		return fmt.Errorf("prepare the empty database: %w", err)
+	}
+	return os.WriteFile(path, b, 0o600)
+}
+
+// New starts a server with every module on and no data, but for the migrated
+// database, and without background work: see Server.Work. It stops with the
+// test.
 // configure functions change the configuration before the server starts.
 func New(tb testing.TB, configure ...func(*config.Config)) *Server {
 	tb.Helper()
@@ -76,6 +133,10 @@ func NewWith(tb testing.TB, options func(*app.Options), configure ...func(*confi
 		http.Error(w, "the server is restarting", http.StatusServiceUnavailable)
 	}))
 	s.cfg.HTTP.ExternalURL = "http://" + srv.Listener.Addr().String()
+	if err := seed(s.cfg); err != nil {
+		srv.Close()
+		tb.Fatal(err)
+	}
 	if err := s.open(); err != nil {
 		srv.Close()
 		tb.Fatal(err)
@@ -93,8 +154,7 @@ func NewWith(tb testing.TB, options func(*app.Options), configure ...func(*confi
 }
 
 func (s *Server) open() error {
-	cheap := password.OWASPMinimumParams()
-	o := app.Options{Info: buildinfo.Info{Version: "test", Commit: "0123abc"}, Log: slog.New(slog.DiscardHandler), PasswordParams: &cheap}
+	o := app.Options{Info: buildinfo.Info{Version: "test", Commit: "0123abc"}, Log: slog.New(slog.DiscardHandler), PasswordParams: PasswordParams()}
 	if s.options != nil {
 		s.options(&o)
 	}

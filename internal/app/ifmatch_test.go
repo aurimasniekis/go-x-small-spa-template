@@ -10,6 +10,7 @@ import (
 
 // The forms of the settings, users and webhooks pages save with If-Match.
 func TestIfMatchSettings(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	apptest.CheckIfMatch(t, admin, "/api/v1/settings/general", func(n int) any {
@@ -18,6 +19,7 @@ func TestIfMatchSettings(t *testing.T) {
 }
 
 func TestIfMatchUsers(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	var bob user
@@ -28,6 +30,7 @@ func TestIfMatchUsers(t *testing.T) {
 }
 
 func TestIfMatchWebhooks(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	admin.Put(http.StatusOK, "/api/v1/settings/webhooks", map[string]any{"allow_http": true, "allowed_networks": []string{"127.0.0.0/8"}}, nil)

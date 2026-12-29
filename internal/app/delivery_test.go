@@ -14,6 +14,7 @@ import (
 // What is queued for a webhook that was turned off since waits, and is sent
 // once it is on again. Events that happen meanwhile are not for it.
 func TestDeliveryOfDisabledWebhook(t *testing.T) {
+	t.Parallel()
 	calls := make(chan string, 10)
 	target := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		calls <- r.Header.Get(config.Name + "-Delivery-Id")

@@ -30,6 +30,7 @@ func testListener(perm rbac.Permission) *listener {
 
 // Whatever is missing about a stream's caller, it hears nothing.
 func TestListenerNeedsEverything(t *testing.T) {
+	t.Parallel()
 	perm := rbac.Permission{Object: "users", Action: "manage"}
 	for name, c := range map[string]struct {
 		change func(*listener)
@@ -54,6 +55,7 @@ func TestListenerNeedsEverything(t *testing.T) {
 // Roles are read at the first change, at one of the caller's own account and
 // after a jump in the numbers, not for every change.
 func TestListenerReadsRolesSeldom(t *testing.T) {
+	t.Parallel()
 	l := testListener(rbac.Permission{Object: "users", Action: "manage"})
 	reads, read := 0, l.readRoles
 	l.readRoles = func(ctx context.Context, id string) ([]rbac.Role, error) {
@@ -87,6 +89,7 @@ func TestListenerReadsRolesSeldom(t *testing.T) {
 // One failed read ends the stream for good: what comes after the undecided
 // change is not sent, though the roles could be read again.
 func TestListenerEndsWhenRolesAreUnknown(t *testing.T) {
+	t.Parallel()
 	l := testListener(rbac.Permission{Object: "users", Action: "manage"})
 	broken, read := false, l.readRoles
 	l.readRoles = func(ctx context.Context, id string) ([]rbac.Role, error) {

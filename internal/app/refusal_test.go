@@ -42,6 +42,7 @@ func denied(t *testing.T, s *apptest.Server) []auditEvent {
 // A 401 or 403 that a change gives for a reason of its own is not recorded as
 // the end of its caller's access. A refusal of the caller is, also wrapped.
 func TestOnlyRefusedCallersAreRecordedAsSuch(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		err    error
@@ -76,6 +77,7 @@ func TestOnlyRefusedCallersAreRecordedAsSuch(t *testing.T) {
 
 // A refused change is recorded also when its caller has hung up by then.
 func TestRefusalIsRecordedAfterHangUp(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	asCaller(t, s, func(ctx context.Context) {
 		ctx, hangUp := context.WithCancel(ctx)

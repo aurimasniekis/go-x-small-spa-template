@@ -49,6 +49,7 @@ func holdAfterCommit(t *testing.T, s *apptest.Server) (entered <-chan struct{}, 
 // A caller that hangs up once their change is committed does not leave the old
 // roles in force.
 func TestRolesLoadOutlivesCaller(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	ctx, cancel := context.WithCancel(store.System(t.Context(), "test"))
 	defer cancel()
@@ -65,6 +66,7 @@ func TestRolesLoadOutlivesCaller(t *testing.T) {
 // Streams learn of new roles from the change feed, so whatever changes the
 // roles or the state of an account is in it, or did not happen.
 func TestAccountChangesAreInTheFeed(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	ctx := store.System(t.Context(), "test")
 	var fail error
@@ -119,6 +121,7 @@ func TestAccountChangesAreInTheFeed(t *testing.T) {
 
 // A disabled account hears nothing, and again once it is enabled.
 func TestChangeStreamFollowsDisabling(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	var bob user
@@ -139,6 +142,7 @@ func TestChangeStreamFollowsDisabling(t *testing.T) {
 
 // A token whose limits cannot be read opens no stream.
 func TestChangeStreamNeedsTokenScope(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	token := s.WithToken(s.Admin().Token("*:*"))
 	app.FailTokenScope(s.App, errors.New("broken"))
@@ -154,6 +158,7 @@ func TestChangeStreamNeedsTokenScope(t *testing.T) {
 // Revoking the token of a running tool call does not stop the tool, so its
 // answer still arrives.
 func TestRevokedTokenKeepsToolAnswer(t *testing.T) {
+	t.Parallel()
 	const create = `"name":"create_user","arguments":{"body":{"username":"bob","roles":["viewer"],"password":"` + apptest.AdminPassword + `"}}`
 	for version, request := range map[string]struct {
 		params string

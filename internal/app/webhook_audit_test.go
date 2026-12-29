@@ -13,6 +13,7 @@ import (
 // A test and a delivery sent again send data out: each is in the audit log
 // before it is sent, and when the entry cannot be written nothing is sent.
 func TestWebhookSendingIsAudited(t *testing.T) {
+	t.Parallel()
 	var calls atomic.Int32
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		calls.Add(1)

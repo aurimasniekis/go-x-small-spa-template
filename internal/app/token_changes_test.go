@@ -11,6 +11,7 @@ import (
 // asks for it is live and the account enabled: that is asked in the
 // transaction that writes.
 func TestTokenChangeNeedsSessionAtWrite(t *testing.T) {
+	t.Parallel()
 	const path = "/api/v1/auth/tokens"
 	create := map[string]any{"name": "late", "permissions": []map[string]string{{"object": "*", "action": "*"}}}
 	for _, e := range endings() {
@@ -50,6 +51,7 @@ func TestTokenChangeNeedsSessionAtWrite(t *testing.T) {
 
 // While the session holds, both are stored, also while others write.
 func TestTokenChangeOfLiveSession(t *testing.T) {
+	t.Parallel()
 	const path = "/api/v1/auth/tokens"
 	c := newCaller(t, false)
 	nothing := func(*sqlitedb.Tx) error { return nil }

@@ -128,6 +128,7 @@ func until(t *testing.T, events <-chan int64, last int64) (got []int64) {
 // While others make changes all the time, a stream hears of none made after
 // its caller lost the role, and of all made after they got it back.
 func TestChangeStreamRacesRoles(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	// A viewer hears of storage: that shows how far a silent stream is.
 	app.RedefineRoles(s.App)(identity.RoleViewer, []rbac.Permission{identity.StorageRead})
@@ -203,6 +204,7 @@ func TestChangeStreamRacesRoles(t *testing.T) {
 
 // People who save accounts all the time do not hold up what others hear.
 func TestAccountChangesDoNotDelayStreams(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	id, _ := bobAdmin(t, s)
 	events := numbers(t, s.Admin(), latest(t, s))
@@ -271,6 +273,7 @@ func ends(t *testing.T, events <-chan int64) {
 // A stream that cannot read the roles ends before the change it could not
 // decide about, and the client hears of it when it resumes.
 func TestChangeStreamEndsWhenRolesAreUnknown(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	id, token := bobAdmin(t, s)
 	bob := s.WithToken(token)
@@ -336,6 +339,7 @@ func serve(ctx context.Context, t *testing.T, s *apptest.Server, token string, a
 // The cleanup may remove the entry that tells a slow stream of its caller's new
 // roles. It hears of nothing made after it all the same.
 func TestChangeStreamSurvivesCleanup(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	id, token := bobAdmin(t, s)
 	from := latest(t, s)
@@ -379,6 +383,7 @@ func TestChangeStreamSurvivesCleanup(t *testing.T) {
 // Whenever a stream ends, also while it reads the roles or because it cannot,
 // it has told of every change before the last one it told of.
 func TestChangeStreamEndsWithoutSkipping(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	id, token := bobAdmin(t, s)
 	from := latest(t, s)

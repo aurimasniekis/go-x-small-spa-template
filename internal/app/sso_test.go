@@ -44,6 +44,7 @@ func signInSSO(t *testing.T, s *apptest.Server, idp *oidctest.IDP) (*apptest.Cli
 }
 
 func TestSingleSignOn(t *testing.T) {
+	t.Parallel()
 	idp := oidctest.New(t)
 	linked := ssoServer(t, idp, func(*config.OIDC) {})
 	if _, end := signInSSO(t, linked, idp); end.Path != "/sign-in" || end.Query().Get("sso_error") == "" {
@@ -65,6 +66,7 @@ func TestSingleSignOn(t *testing.T) {
 }
 
 func TestSingleSignOnWithoutProviderIsRecorded(t *testing.T) {
+	t.Parallel()
 	idp := oidctest.New(t)
 	// The server cannot use a provider that names another issuer.
 	idp.ModifyDiscovery(func(doc map[string]any) { doc["issuer"] = "https://other.example.com" })

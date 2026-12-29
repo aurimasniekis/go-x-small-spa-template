@@ -65,6 +65,7 @@ func cleanups(t *testing.T, s *apptest.Server) []audit.Event {
 // The preview, the answer and the record are what the storage page loses. What
 // waits stays, however old.
 func TestDeliveryCleanup(t *testing.T) {
+	t.Parallel()
 	const n = 1_300
 	s := apptest.New(t)
 	admin := s.Admin()
@@ -102,6 +103,7 @@ func TestDeliveryCleanup(t *testing.T) {
 // A cleanup confirms its caller in the transaction of each batch. Once their
 // access ends it removes no more and records what went before that.
 func TestDeliveryCleanupNeedsCallerInEveryBatch(t *testing.T) {
+	t.Parallel()
 	all := endings()
 	for _, name := range []string{"token revoked", "owner's role removed", "owner disabled"} {
 		for _, tc := range []struct {
@@ -149,6 +151,7 @@ func TestDeliveryCleanupNeedsCallerInEveryBatch(t *testing.T) {
 
 // Two cleanups at the same time each count what they removed themselves.
 func TestOverlappingDeliveryCleanups(t *testing.T) {
+	t.Parallel()
 	const n = 1_300
 	s := apptest.New(t)
 	raw := issue(t, s.Admin(), "*", "*").Token
@@ -175,6 +178,7 @@ func TestOverlappingDeliveryCleanups(t *testing.T) {
 
 // Deliveries go when their time is over also while the module is off.
 func TestDeliveryRetentionWhileOff(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	seedDeliveries(t, s, 700)
 	s.Reconfigure(func(c *config.Config) { c.Features.Webhooks = false })

@@ -65,6 +65,7 @@ func accountState(t *testing.T, s *apptest.Server, userID string) string {
 // A change that stays is stored with its audit entry or not at all, and has
 // exactly one entry that names who made it.
 func TestAccountChangeAndItsEntryAreOne(t *testing.T) {
+	t.Parallel()
 	// attempt makes the request once and says whether the client was told that
 	// it failed (false) or that it was done (true).
 	type attempt func() bool
@@ -213,6 +214,7 @@ func TestAccountChangeAndItsEntryAreOne(t *testing.T) {
 
 // The account a first single sign-on makes is stored with its entry.
 func TestSingleSignOnAccountAndItsEntryAreOne(t *testing.T) {
+	t.Parallel()
 	for how := range auditFailures {
 		t.Run(how, func(t *testing.T) {
 			t.Parallel()
@@ -260,6 +262,7 @@ func TestSingleSignOnAccountAndItsEntryAreOne(t *testing.T) {
 // A new session or API token is not handed out when its entry cannot be
 // stored.
 func TestNothingHandedOutWithoutEntry(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	mend := breakAudit(t, s, "write", "login")
@@ -286,6 +289,7 @@ func TestNothingHandedOutWithoutEntry(t *testing.T) {
 // A sign-out that cannot end the session says so and leaves the browser signed
 // in, to try again. Ending access never waits for the audit log.
 func TestSignOutThatFails(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	browser := s.SignIn(apptest.AdminName, apptest.AdminPassword)

@@ -12,6 +12,7 @@ import (
 )
 
 func TestTerraLink(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	admin := s.Admin()
 	fixtures := conformance.Fixtures{Resources: map[string]conformance.ResourceFixture{

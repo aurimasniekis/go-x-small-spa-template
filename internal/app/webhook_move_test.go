@@ -90,6 +90,7 @@ func sameContents(t *testing.T, what string, got, want map[string]string) {
 // The move replaces filters by the events they match. It runs before there are
 // modules to ask, so the names it gets have to be those of all of them.
 func TestMigrationsKnowAllEvents(t *testing.T) {
+	t.Parallel()
 	got, want := app.EventNames(), app.ModuleEvents(apptest.New(t).App)
 	slices.Sort(got)
 	slices.Sort(want)
@@ -99,6 +100,7 @@ func TestMigrationsKnowAllEvents(t *testing.T) {
 }
 
 func TestMoveWithoutWebhooks(t *testing.T) {
+	t.Parallel()
 	s := openOldFile(t, `DELETE FROM webhook_deliveries`, `DELETE FROM webhooks`)
 	admin := s.Admin()
 	var hooks list[publish.Webhook]
@@ -122,6 +124,7 @@ func manyDeliveries(n int) string {
 // Events go to several webhooks: their body is stored once, and is still that
 // of each delivery.
 func TestMoveOfManyDeliveries(t *testing.T) {
+	t.Parallel()
 	const added = 40_000
 	file := oldFile(t, manyDeliveries(added))
 	db, err := sql.Open("sqlite", file)
@@ -152,6 +155,7 @@ func TestMoveOfManyDeliveries(t *testing.T) {
 // A move that fails leaves the database as it was, so that the version before
 // can still open it, and works once the cause is gone.
 func TestFailedMoveChangesNothing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, breaks, repairs, message string }{
 		{
 			"an event with two bodies", `UPDATE webhook_deliveries SET event_id = 'evt_01j00000000000000000000002' WHERE id = 'whd_01j00000000000000000000001'`,
@@ -183,6 +187,7 @@ func TestFailedMoveChangesNothing(t *testing.T) {
 
 // Deliveries whose webhook is gone have no address. They do not stop the move.
 func TestMoveDropsDeliveriesWithoutWebhook(t *testing.T) {
+	t.Parallel()
 	s := openOldFile(t, `PRAGMA foreign_keys = off`, `INSERT INTO webhook_deliveries (id, webhook_id, event_id, event_type, payload, status, attempts, next_attempt_at, created_at)
 		VALUES ('whd_01j00000000000000000000007', 'whk_gone', 'evt_01j00000000000000000000007', 'user.created', CAST('{}' AS BLOB), 'pending', 0, 1, 1)`)
 	checkOldFile(t, s.Admin())
@@ -192,6 +197,7 @@ func TestMoveDropsDeliveriesWithoutWebhook(t *testing.T) {
 // Every stored webhook has a form after the move that can be changed and turned
 // off. It never gets events that it did not get before.
 func TestMoveAdaptsWebhooks(t *testing.T) {
+	t.Parallel()
 	many := func(filter string) string { return `["` + strings.Repeat(filter+`","`, 100) + filter + `"]` }
 	users := []string{"user.created", "user.updated", "user.deleted"}
 	for _, tc := range []struct {
@@ -257,6 +263,7 @@ const killFile, killAt = "TEST_MOVE_FILE", "TEST_MOVE_STOP_AT"
 // When the server is killed in the middle of the move, the next start does it
 // again: every delivery is there, and what waits is sent once.
 func TestKilledMove(t *testing.T) {
+	t.Parallel()
 	if file := os.Getenv(killFile); file != "" { // the process to be killed
 		t.Fatal(migrateFile(t.Context(), file, slog.New(stopHere{slog.DiscardHandler, os.Getenv(killAt)})))
 	}

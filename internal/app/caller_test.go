@@ -324,6 +324,7 @@ func TestChangeOfAllowedCaller(t *testing.T) {
 // An administrator who changes their own account is answered for what they
 // did, and the next request finds the new state.
 func TestAdministratorChangesOwnAccount(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name  string
 		body  map[string]any
@@ -344,6 +345,7 @@ func TestAdministratorChangesOwnAccount(t *testing.T) {
 // A request with a caller cannot write when nothing can confirm the caller,
 // or when nothing said what the change needs.
 func TestChangeFailsClosed(t *testing.T) {
+	t.Parallel()
 	s := apptest.New(t)
 	raw := issue(t, s.Admin(), "*", "*").Token
 	for name, wrap := range map[string]func(http.Handler) http.Handler{
