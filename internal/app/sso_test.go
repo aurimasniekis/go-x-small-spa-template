@@ -3,6 +3,8 @@ package app_test
 import (
 	"net/http"
 	"net/url"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/aurimasniekis/go-x/auth/oidc"
@@ -59,5 +61,23 @@ func TestSingleSignOn(t *testing.T) {
 	}
 	if c.Want(http.StatusOK, "GET", "/api/v1/auth/me", nil, &me); !me.Authenticated || len(me.Roles) != 1 || me.Roles[0] != "viewer" {
 		t.Errorf("signed in as %+v", me)
+	}
+}
+
+func TestSingleSignOnWithoutProviderIsRecorded(t *testing.T) {
+	idp := oidctest.New(t)
+	// The server cannot use a provider that names another issuer.
+	idp.ModifyDiscovery(func(doc map[string]any) { doc["issuer"] = "https://other.example.com" })
+	s := ssoServer(t, idp, func(*config.OIDC) {})
+	res := s.Anonymous().NoRedirects().Do(t.Context(), http.MethodGet, "/api/v1/auth/sso/sso/start", nil, nil)
+	_ = res.Body.Close()
+	if to := res.Header.Get("Location"); !strings.Contains(to, "sso_error=unavailable") {
+		t.Fatalf("answered %d to %q", res.StatusCode, to)
+	}
+	admin := s.Admin()
+	var log list[auditEvent]
+	admin.Want(http.StatusOK, "GET", "/api/v1/audit-events?action=login&limit=10", nil, &log)
+	if !slices.ContainsFunc(log.Items, func(e auditEvent) bool { return e.Outcome == "failure" && e.Reason == "sso_unavailable" }) {
+		t.Errorf("recorded %+v", log.Items)
 	}
 }

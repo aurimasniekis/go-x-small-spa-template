@@ -46,6 +46,11 @@ func TestStore(t *testing.T) {
 	webapitest.Run(t, func(t *testing.T) webapitest.Seeder { return newSeeded(t) })
 }
 
+// Of two first single sign-ons of one person, only one is a sign-up.
+func TestStoreExistingReport(t *testing.T) {
+	webapitest.RunExistingReport(t, func(t *testing.T) webapitest.Seeder { return newSeeded(t) })
+}
+
 // The check and the write are one transaction: what the check registers to run
 // after its commit sees what was written.
 func TestStoreChangeCheckSharesTheWrite(t *testing.T) {
