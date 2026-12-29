@@ -1,0 +1,78 @@
+name: diag
+on:
+  push:
+    branches: [diag/write-lock-limit]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [old, shm, serial, new]
+        replica: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: make race
+      - name: Measure
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: |
+          set -u
+          nproc; df -h /tmp /dev/shm
+          flags=(); exec_=()
+          case "$VARIANT" in
+            old) ;;
+            shm) exec_=(-exec 'env TMPDIR=/dev/shm GOTMPDIR=') ;;
+            serial) flags=(-p 1 -parallel 1) ;;
+            new) flags=(-p 1 -parallel 1); exec_=(-exec 'env TMPDIR=/dev/shm GOTMPDIR=') ;;
+          esac
+          for i in $(seq 1 15); do
+            echo "pressure before $i: $(head -1 /proc/pressure/cpu) | io $(head -1 /proc/pressure/io) | $(grep -E '^(Dirty|Writeback):' /proc/meminfo | tr -s ' ' | tr '\n' ' ')"
+            SQLITETEST_TX_MAX=1ns go test -v -count=1 "${flags[@]}" "${exec_[@]}" -timeout 20m \
+              ./internal/identity ./internal/storage ./internal/scheduler ./internal/store ./internal/storetest > "run$i.log" 2>&1 || true
+            python3 - "$i" <<'E'
+          import re,sys
+          u={'ns':1e-6,'µs':1e-3,'ms':1,'s':1000}
+          v=[]
+          for l in open('run%s.log'%sys.argv[1],errors='replace'):
+              m=re.search(r'transaction "([^"]+)" held the write lock for ([\d.]+)(ns|µs|ms|s) ',l)
+              if m and m[1]!='test.slow': v.append((float(m[2])*u[m[3]],m[1]))
+          v.sort()
+          n=len(v)
+          print('RESULT run=%s n=%d p99=%.1f max=%.1f (%s) over100=%d'%(sys.argv[1],n,v[int(n*.99)][0],v[-1][0],v[-1][1],sum(x>100 for x,_ in v)))
+          E
+          done
+      - name: One default password hash
+        run: |
+          cat > internal/storetest/zz_test.go <<'E'
+          package storetest_test
+
+          import (
+          	"testing"
+          	"time"
+
+          	"github.com/aurimasniekis/go-x/auth/password"
+          )
+
+          func TestZZHash(t *testing.T) {
+          	h, err := password.New()
+          	if err != nil {
+          		t.Fatal(err)
+          	}
+          	for range 6 {
+          		s := time.Now()
+          		if _, err := h.Hash(t.Context(), "correct horse battery staple"); err != nil {
+          			t.Fatal(err)
+          		}
+          		t.Log(time.Since(s))
+          	}
+          }
+          E
+          go test -count=1 -v -run 'ZZHash|SlowWork' ./internal/storetest
