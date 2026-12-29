@@ -49,7 +49,13 @@ Only a store that a test opens with `storetest.Open` has this limit: a write
 transaction that holds the write lock for more than 100ms fails the test (500ms
 with `-race`). Move slow work, such as hashing a password, out of it.
 `make test-store-limit` runs the store packages without `-race`, where the
-limit is 100ms; CI runs it too. On a slow machine, set `SQLITETEST_TX_MAX`, for
+limit is 100ms; CI runs it too. The limit is in wall time, so the target runs
+one test at a time and, on Linux, keeps the databases in `/dev/shm`: a busy
+processor or disk must not look like slow code. Where `/dev/shm` cannot be
+written, `make test-store-limit STORE_TEST_EXEC=` keeps the databases in the
+normal temporary directory. A transaction that hashes one
+password usually stays under 100ms, so the limit does not replace
+reading what a transaction does. On a slow machine, set `SQLITETEST_TX_MAX`, for
 example to `300ms`; `-race` multiplies it by five.
 
 `make build` embeds the interface that `make web` built last, so run both

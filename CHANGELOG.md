@@ -453,6 +453,8 @@ First version.
 - Tests no longer fail on a busy machine because a write transaction waited for
   the disk: test databases do not sync. Slow work inside a transaction still
   fails them.
+- `make test-store-limit` is less sensitive to a busy machine: it runs one test
+  at a time and, on Linux, keeps the test databases in `/dev/shm`.
 - The list of resources is dimmed only while the rows of another search,
   filter, order or page are on their way, not each time a change makes it load
   again.
