@@ -76,15 +76,17 @@ First version.
   - Accounts that exist keep their names and get no address.
   - **The server does not start when `auth.oidc.jit_role` is a role that may
     manage users,** such as `admin`. With `provisioning: link` the role is not
-    used, and the server starts. The role is checked after the database has been
-    changed, so choose it before an upgrade that also moves the accounts. A
-    start that stops for it is mended by changing the setting.
+    used, and the server starts. The role is checked before the database is
+    opened, so a start that stops for it changes nothing.
   - **An application made from the template has to:**
     - Choose another `jit_role`, before the upgrade, if the one it has may manage
       users.
     - Take over `internal/identity`, `internal/app/app.go` and
       `internal/app/sso.go`. `identity.NewStore` now takes the role of new single
       sign-on accounts.
+    - Keep the `build` function of a module of its own from using the store, or
+      anything else that `New` sets: it now also runs before the store is open,
+      to learn the permissions.
     - In tests that name a write transaction of signing in, use the new names,
       such as `sqlusers.create_federated` for `user.create_federated`.
 - **The account tables have the form of go-x `auth/sqlusers`.** Accounts,

@@ -73,7 +73,9 @@ type switchable struct {
 
 // optional lists the modules the configuration can turn off. Add a product's
 // own feature here, or to core when it is always on. The functions of a module
-// run after New has set every service of a.
+// run after New has set every service of a. The build functions themselves also
+// run before the store is open: they keep what they are given and use none of
+// it.
 func (a *App) optional() []switchable {
 	f := a.cfg.Features
 	return []switchable{

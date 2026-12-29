@@ -138,6 +138,13 @@ func New(ctx context.Context, cfg config.Config, o Options) (*App, error) {
 	if err := cfg.Features.Validate(); err != nil {
 		return nil, err
 	}
+	// Before anything on disk is touched: a start that a setting stops must not
+	// leave the database migrated.
+	early := &App{cfg: cfg, log: o.Log, addPermissions: o.addPermissions}
+	early.buildModules()
+	if err := early.checkJITRole(); err != nil {
+		return nil, err
+	}
 	kek, err := masterKey(cfg, o.Log)
 	if err != nil {
 		return nil, err
@@ -176,7 +183,9 @@ func masterKey(cfg config.Config, log *slog.Logger) (keyring.KeyWrapper, error) 
 	return keyring.NewLocalWrapper(key)
 }
 
-func (a *App) wire(ctx context.Context, o Options) error {
+// buildModules sets the modules that are on and what GET /features says. New
+// also calls it before the database is open, to learn the permissions.
+func (a *App) buildModules() {
 	// The first two are no modules: they tell the interface what happens to an
 	// account that loses access, so that it says so before. Disabling, a new
 	// password and a two-factor reset revoke API tokens for good, and disabling
@@ -189,6 +198,10 @@ func (a *App) wire(ctx context.Context, o Options) error {
 			a.modules = append(a.modules, m.build())
 		}
 	}
+}
+
+func (a *App) wire(ctx context.Context, o Options) error {
+	a.buildModules()
 	if err := a.wireAuth(ctx, o); err != nil {
 		return err
 	}

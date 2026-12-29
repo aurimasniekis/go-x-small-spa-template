@@ -59,7 +59,9 @@ default because they talk to other systems. `GET /features` tells the interface.
    rule's permission. A `SignedIn` or `Public` one may ask for one of its own
    with `mcpserver.ExtPermission`.
 4. Return a `modules.Module` and add it in `internal/app/modules.go`, with a
-   switch in `internal/config` if it should have one.
+   switch in `internal/config` if it should have one. Building it must not use
+   the store: `New` also builds the modules before the database is open, to
+   learn their permissions.
 5. Give the new permissions to roles in `internal/identity`.
 6. Test it through HTTP with `apptest`: without a permission, with an old
    version, and with the module off.
